@@ -133,7 +133,7 @@ export function MaterialRequirementSection({
 
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Baris Kebutuhan</span>
                             <div className="h3 mb-0 fw-bold text-dark">{summary.total_lines}</div>
@@ -142,7 +142,7 @@ export function MaterialRequirementSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b91c1c' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b91c1c' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Belum Terpenuhi</span>
                             <div className="h3 mb-0 fw-bold text-danger">{summary.shortage_lines}</div>
@@ -151,7 +151,7 @@ export function MaterialRequirementSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Terpenuhi</span>
                             <div className="h3 mb-0 fw-bold text-success">{summary.fulfilled_lines}</div>
@@ -160,7 +160,7 @@ export function MaterialRequirementSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Perlu Pengadaan</span>
                             <div className="h3 mb-0 fw-bold text-warning">{summary.to_procure_lines}</div>
@@ -170,7 +170,7 @@ export function MaterialRequirementSection({
                 </div>
             </div>
 
-            <div className="card border-0 shadow-sm mb-4">
+            <div className="pcm-card mb-4">
                 <div className="card-body py-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-4">
@@ -230,7 +230,7 @@ export function MaterialRequirementSection({
                 </div>
             </div>
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
                         <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.9rem' }}>

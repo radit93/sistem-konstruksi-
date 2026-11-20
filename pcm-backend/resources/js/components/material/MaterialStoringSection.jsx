@@ -630,10 +630,10 @@ export function MaterialStoringSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Item Inventaris' : 'Tambah Master Item Material Storing'}
                                 </h5>
@@ -817,7 +817,7 @@ export function MaterialStoringSection({
                                         </div>
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseModal}>
                                         Batal
                                     </button>
@@ -838,10 +838,10 @@ export function MaterialStoringSection({
 
             {/* Modal Transfer Lokasi Stok */}
             {showTransferModal && transferItem && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">Transfer Lokasi Stok</h5>
                                 <button type="button" className="btn-close" onClick={handleCloseTransfer}></button>
                             </div>
@@ -894,7 +894,7 @@ export function MaterialStoringSection({
                                         />
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseTransfer}>
                                         Batal
                                     </button>
@@ -915,10 +915,10 @@ export function MaterialStoringSection({
 
             {/* Modal Riwayat Pergerakan Stok */}
             {showLedgerModal && ledgerItem && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-xl modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark">Riwayat Pergerakan Stok</h5>
                                     <div className="text-muted small">
@@ -989,7 +989,7 @@ export function MaterialStoringSection({
                                     </div>
                                 )}
                             </div>
-                            <div className="modal-footer border-top bg-light">
+                            <div className="modal-footer border-top bg-light px-4 py-3">
                                 <button type="button" className="btn btn-outline-secondary" onClick={handleCloseLedger}>
                                     Tutup
                                 </button>

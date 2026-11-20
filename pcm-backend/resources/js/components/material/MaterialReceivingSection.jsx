@@ -262,34 +262,32 @@ export function MaterialReceivingSection({
     return (
         <div className="section-material-receiving">
             {/* Header Title & Subtitle */}
-            <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                <div>
-                    <h2 className="h4 text-dark mb-1" style={{ fontWeight: 700 }}>
-                        Material Receiving Report
-                    </h2>
-                    <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) — Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
-                    </p>
-                </div>
-                <div className="d-flex flex-wrap gap-2">
+            <div className="mb-4">
+                <h2 className="h3 fw-bolder text-dark mb-0" style={{ letterSpacing: '-0.02em' }}>
+                    Material Receiving Report
+                </h2>
+                <p className="text-muted small mt-1 mb-0">
+                    Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) — Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
+                </p>
+            </div>
+            
+            <div className="d-flex justify-content-end mb-4 gap-2">
+                <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    onClick={() => setReportOpen(true)}
+                >
+                    Cetak Laporan
+                </button>
+                {canEdit && (
                     <button
                         type="button"
-                        className="btn btn-outline-primary px-3 py-2"
-                        onClick={() => setReportOpen(true)}
+                        className="btn btn-primary btn-sm"
+                        onClick={() => handleOpenModal()}
                     >
-                        Cetak Laporan
+                        + Catat Material Masuk
                     </button>
-                    {canEdit && (
-                        <button
-                            type="button"
-                            className="btn btn-primary px-3 py-2"
-                            onClick={() => handleOpenModal()}
-                            style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', fontWeight: 600 }}
-                        >
-                            + Catat Material Masuk
-                        </button>
-                    )}
-                </div>
+                )}
             </div>
 
             {/* Metric KPI Cards */}
@@ -534,10 +532,10 @@ export function MaterialReceivingSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Penerimaan Material' : 'Catat Penerimaan Material Baru'}
                                 </h5>
@@ -796,7 +794,7 @@ export function MaterialReceivingSection({
                                         </div>
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseModal}>
                                         Batal
                                     </button>

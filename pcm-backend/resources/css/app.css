@@ -7,3 +7,67 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* Consistent Material modal visual language */
+.pcm-modal,
+.pcm-report-modal {
+    background-color: rgba(15, 23, 42, 0.72) !important;
+}
+
+.pcm-modal .modal-content,
+.pcm-report-modal .modal-content {
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.pcm-modal .modal-header,
+.pcm-report-modal .modal-header {
+    min-height: 4.25rem;
+}
+
+.pcm-modal .modal-title,
+.pcm-report-modal .modal-title {
+    letter-spacing: -0.01em;
+}
+
+.pcm-modal .modal-body,
+.pcm-report-modal .modal-body {
+    background-color: #f8fafc;
+}
+
+.pcm-modal .modal-footer,
+.pcm-report-modal .modal-footer {
+    background-color: #f8fafc !important;
+}
+
+/* Consistent Material modal visual language */
+.pcm-modal,
+.pcm-report-modal {
+    background-color: rgba(15, 23, 42, 0.72) !important;
+}
+
+.pcm-modal .modal-content,
+.pcm-report-modal .modal-content {
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.pcm-modal .modal-header,
+.pcm-report-modal .modal-header {
+    min-height: 4.25rem;
+}
+
+.pcm-modal .modal-title,
+.pcm-report-modal .modal-title {
+    letter-spacing: -0.01em;
+}
+
+.pcm-modal .modal-body,
+.pcm-report-modal .modal-body {
+    background-color: #f8fafc;
+}
+
+.pcm-modal .modal-footer,
+.pcm-report-modal .modal-footer {
+    background-color: #f8fafc !important;
+}

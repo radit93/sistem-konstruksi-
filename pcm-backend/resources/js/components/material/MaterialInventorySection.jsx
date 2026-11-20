@@ -32,22 +32,116 @@ export function MaterialInventorySection({ activeProjectId, user }) {
 
     return (
         <div>
+            {/* Header Title & Subtitle */}
             <div className="mb-4">
-                <h2 className="h3 fw-bolder text-dark mb-1">Material Return & Stock Adjustment</h2>
-                <p className="text-muted small mb-0">Project #{activeProjectId} · Koreksi stok harus melalui transaksi dan approval.</p>
+                <h2 className="h3 fw-bolder text-dark mb-0" style={{ letterSpacing: '-0.02em' }}>
+                    Material Return & Stock Adjustment
+                </h2>
+                <p className="text-muted small mt-1 mb-0">
+                    Project #{activeProjectId} · Koreksi stok harus melalui transaksi dan approval yang ketat.
+                </p>
             </div>
+
             {error && <div className="alert alert-danger">{error}</div>}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-header bg-white fw-bold">Material Return</div>
-                <div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>No</th><th>Issuing</th><th>Qty</th><th>Kondisi</th><th>Status</th></tr></thead><tbody>
-                    {returns.length === 0 ? <tr><td colSpan="5" className="text-center text-muted py-4">Belum ada material return.</td></tr> : returns.map((row) => <tr key={row.id}><td>{row.return_no}</td><td>{row.issuing?.issue_no || '-'}</td><td>{row.qty} {row.unit}</td><td>{row.condition}</td><td>{row.status}</td></tr>)}
-                </tbody></table></div>
+
+            <div className="pcm-card mb-4">
+                <div className="card-header bg-light border-bottom p-3">
+                    <div className="fw-bold text-dark">Material Return</div>
+                </div>
+                <div className="table-responsive">
+                    <table className="table table-hover align-middle mb-0">
+                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                            <tr>
+                                <th className="px-3">No</th>
+                                <th>Issuing</th>
+                                <th>Qty</th>
+                                <th>Kondisi</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {returns.length === 0 ? (
+                                <tr>
+                                    <td colSpan="5" className="text-center text-muted py-4">Belum ada material return.</td>
+                                </tr>
+                            ) : (
+                                returns.map((row) => (
+                                    <tr key={row.id}>
+                                        <td className="px-3 fw-bold font-monospace text-dark">{row.return_no}</td>
+                                        <td className="text-muted small">{row.issuing?.issue_no || '-'}</td>
+                                        <td className="fw-semibold text-dark">{row.qty} {row.unit}</td>
+                                        <td>
+                                            <span className={`badge ${row.condition === 'GOOD' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                                {row.condition}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className="badge bg-light text-dark border">{row.status}</span>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div className="card border-0 shadow-sm">
-                <div className="card-header bg-white fw-bold">Stock Adjustment</div>
-                <div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th>No</th><th>Stok</th><th>Delta</th><th>Alasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
-                    {adjustments.length === 0 ? <tr><td colSpan="6" className="text-center text-muted py-4">Belum ada adjustment.</td></tr> : adjustments.map((row) => <tr key={row.id}><td>{row.adjustment_no}</td><td>{row.storing?.item_name || '-'}</td><td>{row.qty_delta}</td><td>{row.reason}</td><td>{row.status}</td><td>{canWrite && row.status === 'PENDING' && <button className="btn btn-sm btn-success" onClick={() => approve(row.id)}>Approve</button>}</td></tr>)}
-                </tbody></table></div>
+
+            <div className="pcm-card">
+                <div className="card-header bg-light border-bottom p-3">
+                    <div className="fw-bold text-dark">Stock Adjustment</div>
+                </div>
+                <div className="table-responsive">
+                    <table className="table table-hover align-middle mb-0">
+                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                            <tr>
+                                <th className="px-3">No</th>
+                                <th>Stok / Item</th>
+                                <th>Delta</th>
+                                <th>Alasan</th>
+                                <th>Status</th>
+                                <th className="text-end px-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {adjustments.length === 0 ? (
+                                <tr>
+                                    <td colSpan="6" className="text-center text-muted py-4">Belum ada adjustment.</td>
+                                </tr>
+                            ) : (
+                                adjustments.map((row) => (
+                                    <tr key={row.id}>
+                                        <td className="px-3 fw-bold font-monospace text-dark">{row.adjustment_no}</td>
+                                        <td>
+                                            <div className="fw-semibold text-dark">{row.storing?.item_name || '-'}</div>
+                                            <div className="text-muted small font-monospace">{row.storing?.standard_code || ''}</div>
+                                        </td>
+                                        <td>
+                                            <span className={`fw-bold ${row.qty_delta >= 0 ? 'text-success' : 'text-danger'}`}>
+                                                {row.qty_delta > 0 ? `+${row.qty_delta}` : row.qty_delta}
+                                            </span>
+                                        </td>
+                                        <td className="text-muted small">{row.reason}</td>
+                                        <td>
+                                            <span className={`badge ${row.status === 'APPROVED' ? 'bg-success' : row.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                                                {row.status}
+                                            </span>
+                                        </td>
+                                        <td className="text-end px-3">
+                                            {canWrite && row.status === 'PENDING' && (
+                                                <button 
+                                                    className="btn btn-sm btn-outline-success" 
+                                                    onClick={() => approve(row.id)}
+                                                >
+                                                    Approve
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );

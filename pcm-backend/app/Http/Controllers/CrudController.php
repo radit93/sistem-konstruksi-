@@ -40,6 +40,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -641,6 +642,15 @@ class CrudController extends Controller
                     'receiving_id' => 'Stok dari receiving dibuat otomatis lewat inspeksi QC.',
                 ]);
             }
+
+            Validator::make($data, [
+                'stock_in' => ['nullable', 'numeric', 'min:0'],
+                'stock_out' => ['nullable', 'numeric', 'min:0'],
+                'min_stock_alert' => ['nullable', 'numeric', 'min:0'],
+            ], [
+                'min' => ':attribute tidak boleh negatif.',
+                'numeric' => ':attribute harus berupa angka.',
+            ])->validate();
 
             $stockIn = (float) ($data['stock_in'] ?? 0);
             $stockOut = (float) ($data['stock_out'] ?? 0);

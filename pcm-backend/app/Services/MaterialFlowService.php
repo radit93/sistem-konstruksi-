@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\BillOfMaterial;
 use App\Models\Drawing;
-use App\Models\MaterialInspection;
 use App\Models\MaterialAdjustment;
+use App\Models\MaterialInspection;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
 use App\Models\MaterialReturn;
@@ -20,6 +20,10 @@ class MaterialFlowService
     public function createReturn(MaterialIssuing $issuing, array $data, User $user): MaterialReturn
     {
         return DB::transaction(function () use ($issuing, $data, $user): MaterialReturn {
+            $issuing = MaterialIssuing::query()->lockForUpdate()->findOrFail($issuing->id);
+            if ($issuing->status === 'CANCELLED') {
+                throw ValidationException::withMessages(['material_issuing_id' => 'Issuing sudah dibatalkan; material tidak bisa di-return.']);
+            }
             $stock = MaterialStoring::query()->lockForUpdate()->findOrFail($issuing->material_storing_id);
             $qty = (float) $data['qty'];
             $alreadyReturned = (float) MaterialReturn::query()->where('material_issuing_id', $issuing->id)->sum('qty');
@@ -44,6 +48,7 @@ class MaterialFlowService
                 $stock->update(['status' => 'AVAILABLE', 'last_movement_at' => now()]);
                 $this->recordMovement($stock, 'IN', $qty, $stock->unit, (float) $stock->balance, 'return', $return->id, $user, 'Material return');
             }
+
             return $return->fresh();
         });
     }
@@ -74,9 +79,24 @@ class MaterialFlowService
             $stock->update(['balance' => $balance, 'status' => $balance > 0 ? 'AVAILABLE' : 'DEPLETED', 'last_movement_at' => now()]);
             $locked->update(['status' => 'APPROVED', 'balance_after' => $balance, 'approved_by' => $user->id, 'approved_at' => now()]);
             $this->recordMovement($stock, 'ADJUSTMENT', abs((float) $locked->qty_delta), $stock->unit, $balance, 'adjustment', $locked->id, $user, $locked->reason);
+
             return $locked->fresh();
         });
     }
+
+    public function rejectAdjustment(MaterialAdjustment $adjustment, User $user): MaterialAdjustment
+    {
+        return DB::transaction(function () use ($adjustment, $user): MaterialAdjustment {
+            $locked = MaterialAdjustment::query()->lockForUpdate()->findOrFail($adjustment->id);
+            if ($locked->status !== 'PENDING') {
+                throw ValidationException::withMessages(['status' => 'Adjustment ini sudah diproses.']);
+            }
+            $locked->update(['status' => 'REJECTED', 'approved_by' => $user->id, 'approved_at' => now()]);
+
+            return $locked->fresh();
+        });
+    }
+
     public function requestInspection(MaterialReceiving $receiving, User $user): MaterialReceiving
     {
         return DB::transaction(function () use ($receiving): MaterialReceiving {
@@ -133,13 +153,23 @@ class MaterialFlowService
                     ]);
                 }
 
+                if ($acceptedQty > (float) $receiving->qty + 0.0001) {
+                    throw ValidationException::withMessages([
+                        'accepted_qty' => 'Qty yang diterima tidak boleh melebihi qty penerimaan ('.(float) $receiving->qty.' '.$receiving->unit.').',
+                    ]);
+                }
+
+                $previousAcceptedQty = $receiving->status === 'ACCEPTED'
+                    ? (float) $receiving->accepted_qty
+                    : 0.0;
+
                 $receiving->update([
                     'status' => 'ACCEPTED',
                     'accepted_qty' => $acceptedQty,
                     'stocked_at' => now(),
                 ]);
 
-                $this->stockIn($receiving, $lockedInspection, $acceptedQty, $user);
+                $this->stockIn($receiving, $lockedInspection, $acceptedQty, $previousAcceptedQty, $user);
 
                 return;
             }
@@ -254,7 +284,7 @@ class MaterialFlowService
 
             if ($stock) {
                 $newOut = (float) $stock->stock_out + (float) $issuing->qty;
-                $balance = (float) $stock->stock_in - $newOut;
+                $balance = (float) $stock->balance - (float) $issuing->qty;
 
                 $stock->update([
                     'stock_out' => $newOut,
@@ -344,7 +374,14 @@ class MaterialFlowService
                     ]);
                 }
 
-                $balance = (float) $stock->stock_in - $newOut;
+                $returnedQty = (float) MaterialReturn::query()->where('material_issuing_id', $locked->id)->sum('qty');
+                if ($newQty + 0.0001 < $returnedQty) {
+                    throw ValidationException::withMessages([
+                        'qty' => 'Qty issuing tidak boleh lebih kecil dari qty yang sudah di-return ('.$returnedQty.').',
+                    ]);
+                }
+
+                $balance = (float) $stock->balance - $delta;
 
                 $stock->update([
                     'stock_out' => $newOut,
@@ -385,11 +422,17 @@ class MaterialFlowService
                 return $locked;
             }
 
+            if (MaterialReturn::query()->where('material_issuing_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'status' => 'Issuing sudah punya material return; tidak bisa dibatalkan. Gunakan return atau koreksi stok.',
+                ]);
+            }
+
             if ($locked->material_storing_id) {
                 $stock = MaterialStoring::query()->lockForUpdate()->findOrFail($locked->material_storing_id);
                 $qty = (float) $locked->qty;
                 $newOut = max(0, (float) $stock->stock_out - $qty);
-                $balance = (float) $stock->stock_in - $newOut;
+                $balance = (float) $stock->balance + ((float) $stock->stock_out - $newOut);
 
                 $stock->update([
                     'stock_out' => $newOut,
@@ -459,10 +502,15 @@ class MaterialFlowService
         });
     }
 
+    /**
+     * Stock-in hanya menggeser selisih qty inspeksi, sehingga qty dari
+     * material return yang sudah masuk ke stock_in tidak ikut tertimpa.
+     */
     private function stockIn(
         MaterialReceiving $receiving,
         MaterialInspection $inspection,
         float $qty,
+        float $previousAcceptedQty,
         User $user
     ): MaterialStoring {
         $stock = MaterialStoring::query()
@@ -472,14 +520,15 @@ class MaterialFlowService
 
         $oldIn = $stock ? (float) $stock->stock_in : 0.0;
         $oldOut = $stock ? (float) $stock->stock_out : 0.0;
+        $delta = $stock ? $qty - $previousAcceptedQty : $qty;
 
-        if ($stock && $oldOut > 0 && abs($oldIn - $qty) > 0.0001) {
+        if ($stock && $oldOut > 0 && abs($delta) > 0.0001) {
             throw ValidationException::withMessages([
                 'accepted_qty' => 'Stok sudah keluar; qty inspeksi tidak bisa diubah.',
             ]);
         }
 
-        $balance = $qty - $oldOut;
+        $balance = $stock ? (float) $stock->balance + $delta : $qty;
 
         $attributes = [
             'project_id' => $receiving->project_id,
@@ -496,7 +545,7 @@ class MaterialFlowService
             'schedule_rating' => $receiving->schedule_rating,
             'storage_type' => $receiving->storage_type,
             'location_detail' => $receiving->storage_location,
-            'stock_in' => $qty,
+            'stock_in' => $oldIn + $delta,
             'stock_out' => $oldOut,
             'balance' => $balance,
             'status' => $balance > 0 ? 'AVAILABLE' : 'DEPLETED',
@@ -512,8 +561,6 @@ class MaterialFlowService
         } else {
             $stock = MaterialStoring::create($attributes);
         }
-
-        $delta = $qty - $oldIn;
 
         if (abs($delta) > 0.0001) {
             $this->recordMovement(

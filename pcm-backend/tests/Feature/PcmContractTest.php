@@ -11,10 +11,12 @@ use App\Models\HseLog;
 use App\Models\Inspection;
 use App\Models\Joint;
 use App\Models\LineService;
+use App\Models\MaterialAdjustment;
 use App\Models\MaterialDocument;
 use App\Models\MaterialInspection;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
+use App\Models\MaterialReturn;
 use App\Models\MaterialStandard;
 use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
@@ -556,6 +558,167 @@ class PcmContractTest extends TestCase
             MaterialInspection::where('report_no', $materialReport)->delete();
 
             if ($receiving) {
+                $receiving->delete();
+            }
+        }
+    }
+
+    public function test_material_adjustment_return_and_cancel_keep_stock_balance_consistent(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $itemCode = "MAT-BAL-{$suffix}";
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $this->assertNotNull($projectId);
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+
+            $stk = $this->postJson('/api/material-storings', [
+                'project_id' => $projectId, 'item_code' => $itemCode, 'item_name' => 'Balance Pipe',
+                'category' => 'PIPE', 'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Balance Rack', 'stock_in' => 100,
+            ], $auth)->assertCreated()->json();
+            $stock = MaterialStoring::findOrFail($stk['id']);
+
+            $issue = function (string $issueNo, float $qty) use ($stock, $projectId, $auth): MaterialIssuing {
+                $iss = $this->postJson('/api/material-issuings', [
+                    'project_id' => $projectId, 'material_storing_id' => $stock->id, 'issue_date' => '2026-11-20',
+                    'issue_no' => $issueNo, 'requestor' => 'Balance Team', 'qty' => $qty, 'unit' => 'meter',
+                ], $auth)->assertCreated()->json();
+
+                return MaterialIssuing::findOrFail($iss['id']);
+            };
+            $adjust = function (float $delta) use ($stock, $projectId, $auth): int {
+                $this->travel(2)->seconds();
+
+                return $this->postJson('/api/material-adjustments', [
+                    'project_id' => $projectId, 'material_storing_id' => $stock->id,
+                    'qty_delta' => $delta, 'reason' => 'Stock opname',
+                ], $auth)->assertCreated()->json('id');
+            };
+
+            // An approved write-off must survive later issuing and cancellation.
+            $writeOff = $adjust(-10);
+            $this->postJson("/api/material-adjustments/{$writeOff}/approve", [], $auth)->assertOk();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            $first = $issue("MIS-BAL-A-{$suffix}", 5);
+            $this->assertSame(85.0, (float) $stock->fresh()->balance);
+            $this->deleteJson("/api/material-issuings/{$first->id}", [], $auth)->assertOk();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // Only PENDING adjustments can be rejected or approved.
+            $this->postJson("/api/material-adjustments/{$writeOff}/reject", [], $auth)->assertStatus(422);
+            $this->assertDatabaseHas('material_adjustments', ['id' => $writeOff, 'status' => 'APPROVED']);
+
+            $gain = $adjust(3);
+            $this->postJson("/api/material-adjustments/{$gain}/reject", [], $auth)->assertOk();
+            $this->postJson("/api/material-adjustments/{$gain}/approve", [], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // A returned issuing cannot be cancelled, so its qty is never credited twice.
+            $second = $issue("MIS-BAL-B-{$suffix}", 10);
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $second->id, 'qty' => 10, 'condition' => 'GOOD',
+            ], $auth)->assertCreated();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+            $this->deleteJson("/api/material-issuings/{$second->id}", [], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // A cancelled issuing cannot receive a return.
+            $third = $issue("MIS-BAL-C-{$suffix}", 4);
+            $this->deleteJson("/api/material-issuings/{$third->id}", [], $auth)->assertOk();
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $third->id, 'qty' => 4, 'condition' => 'GOOD',
+            ], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+        } finally {
+            if ($stock) {
+                MaterialReturn::where('material_storing_id', $stock->id)->delete();
+                MaterialAdjustment::where('material_storing_id', $stock->id)->delete();
+                MaterialIssuing::where('material_storing_id', $stock->id)->delete();
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+        }
+    }
+
+    public function test_material_inspection_qty_and_manual_lot_are_validated(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $shipment = "SJ-QTY-{$suffix}";
+        $receiving = null;
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $this->assertNotNull($projectId);
+            $mat = $this->token('material');
+
+            // Manual lots cannot create stock out of negative numbers.
+            $this->postJson('/api/material-storings', [
+                'project_id' => $projectId, 'item_code' => "MAT-NEG-{$suffix}", 'item_name' => 'Negative Pipe',
+                'category' => 'PIPE', 'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Neg Rack', 'stock_in' => -5, 'stock_out' => -10,
+            ], ['Authorization' => "Bearer {$mat}"])->assertStatus(422)->assertJsonValidationErrors(['stock_in', 'stock_out']);
+            $this->assertDatabaseMissing('material_storings', ['item_code' => "MAT-NEG-{$suffix}"]);
+
+            $rec = $this->postJson('/api/material-receivings', [
+                'project_id' => $projectId, 'arrival_date' => '2026-11-20', 'shipment_no' => $shipment,
+                'po_no' => 'PO-QTY', 'vendor' => 'Qty Vendor', 'item_name' => 'Qty Pipe', 'description' => 'Qty test pipe', 'category' => 'PIPE',
+                'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => "HT-QTY-{$suffix}", 'qty' => 10,
+                'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_location' => 'Qty Rack',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
+            $receiving = MaterialReceiving::findOrFail($rec['id']);
+            $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], ['Authorization' => "Bearer {$mat}"])->assertOk();
+
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $inspection = [
+                'material_receiving_id' => $receiving->id, 'report_no' => "MIR-QTY-{$suffix}",
+                'inspection_date' => '2026-11-20', 'inspector_name' => 'QC Inspector', 'item_name' => 'Qty Pipe',
+                'heat_no' => "HT-QTY-{$suffix}", 'result' => 'ACCEPTED',
+            ];
+
+            // QC cannot accept more than what physically arrived.
+            $this->postJson('/api/material-inspections', $inspection + ['accepted_qty' => 1000], ['Authorization' => "Bearer {$qc}"])
+                ->assertStatus(422)->assertJsonValidationErrors(['accepted_qty']);
+            $this->assertDatabaseMissing('material_storings', ['receiving_id' => $receiving->id]);
+
+            $inspectionId = $this->postJson('/api/material-inspections', $inspection + ['accepted_qty' => 10], ['Authorization' => "Bearer {$qc}"])
+                ->assertCreated()->json('id');
+            $stock = MaterialStoring::where('receiving_id', $receiving->id)->firstOrFail();
+
+            $this->app['auth']->forgetGuards();
+            $mat = $this->token('material');
+            $iss = $this->postJson('/api/material-issuings', [
+                'project_id' => $projectId, 'material_storing_id' => $stock->id, 'issue_date' => '2026-11-20',
+                'issue_no' => "MIS-QTY-{$suffix}", 'requestor' => 'Qty Team', 'qty' => 4, 'unit' => 'meter',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $iss['id'], 'qty' => 4, 'condition' => 'GOOD',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated();
+            $this->assertSame(14.0, (float) $stock->fresh()->stock_in);
+            $this->assertSame(10.0, (float) $stock->fresh()->balance);
+
+            // Re-saving the inspection keeps the returned qty in stock.
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $this->putJson("/api/material-inspections/{$inspectionId}", ['notes' => 'Catatan revisi'], ['Authorization' => "Bearer {$qc}"])->assertOk();
+            $this->assertSame(14.0, (float) $stock->fresh()->stock_in);
+            $this->assertSame(10.0, (float) $stock->fresh()->balance);
+        } finally {
+            if ($stock) {
+                MaterialReturn::where('material_storing_id', $stock->id)->delete();
+                MaterialIssuing::where('material_storing_id', $stock->id)->delete();
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+
+            if ($receiving) {
+                MaterialInspection::where('material_receiving_id', $receiving->id)->delete();
                 $receiving->delete();
             }
         }

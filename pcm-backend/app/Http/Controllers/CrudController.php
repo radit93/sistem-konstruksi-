@@ -45,6 +45,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -743,7 +744,11 @@ class CrudController extends Controller
 
         $data = $request->all();
         if ($res === 'drawings' && $request->hasFile('file')) {
-            $path = $request->file('file')->store('drawings', 'public');
+            // Disk public: tolak apa pun selain scan drawing (cegah upload .php/.html).
+            // Nama file dibuat server dengan ekstensi yang sudah divalidasi, bukan tebakan isi file.
+            $request->validate(['file' => ['file', 'extensions:pdf,dwg,dxf,png,jpg,jpeg,zip', 'max:51200']]);
+            $upload = $request->file('file');
+            $path = $upload->storeAs('drawings', Str::random(40).'.'.strtolower($upload->getClientOriginalExtension()), 'public');
             $data['scan_path'] = '/storage/'.$path;
         }
         if ($res === 'drawings' && isset($data['fitup_specs']) && is_string($data['fitup_specs'])) {
@@ -1069,10 +1074,10 @@ class CrudController extends Controller
                 $data['permit_no'] = $this->nextHseNumber(HsePermit::class, 'permit_no', "PTW-{$jobNo}-");
             }
 
-            if ($res === 'hse-permits' && empty($data['status'])) {
-                // Default kolom DB tidak ikut terkirim pada response create,
-                // jadi status diisi eksplisit agar UI langsung tahu PENDING.
+            if ($res === 'hse-permits') {
+                // Permit baru selalu PENDING; persetujuan hanya lewat endpoint approve.
                 $data['status'] = 'PENDING';
+                unset($data['approved_by'], $data['approved_at'], $data['rejection_reason']);
             }
 
             if ($res === 'hse-manhours') {
@@ -1149,6 +1154,13 @@ class CrudController extends Controller
         if ($res === 'test-packages') {
             [$data, $testPackageJoints] = $this->prepareTestPackage($request, $data);
 
+            // Hasil uji tidak boleh lahir tanpa melewati alur status.
+            if (! in_array($data['status'], ['DRAFT', 'READY_FOR_TEST'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Paket baru hanya boleh berstatus Draft atau Siap Uji.',
+                ]);
+            }
+
             // Status READY_FOR_TEST hanya boleh lahir dari paket yang benar-benar
             // siap. DRAFT tidak diuji gate karena paket masih boleh disusun.
             if ($data['status'] !== 'DRAFT') {
@@ -1200,22 +1212,8 @@ class CrudController extends Controller
             return $this->updateTestPackage($request, $obj, $data);
         }
 
-        if ($res === 'hse-permits' && array_key_exists('status', $data)) {
-            if (in_array($data['status'], ['APPROVED', 'REJECTED'], true)
-                && ! $request->user()->hasPermission('hse.approve')) {
-                abort(403, 'Akses ditolak: butuh izin hse.approve untuk menyetujui permit.');
-            }
-
-            if ($data['status'] === 'APPROVED') {
-                $data['approved_by'] = $request->user()->id;
-                $data['approved_at'] = now();
-                $data['rejection_reason'] = null;
-            }
-
-            if ($data['status'] === 'REJECTED') {
-                $data['approved_by'] = null;
-                $data['approved_at'] = null;
-            }
+        if ($res === 'hse-permits') {
+            $this->guardHsePermitUpdate($obj, $data);
         }
 
         if ($res === 'hse-manhours') {
@@ -1230,6 +1228,9 @@ class CrudController extends Controller
             ];
 
             $this->assertManhourSane($merged, (int) $obj->project_id, (int) $obj->id);
+
+            // Total man-hours selalu hasil hitung server, tidak pernah dari klien.
+            unset($data['manhours']);
 
             if (array_key_exists('worker_count', $data) || array_key_exists('work_hours', $data)) {
                 $data['manhours'] = round(
@@ -1269,7 +1270,11 @@ class CrudController extends Controller
             $this->validateJointStatusTransition($obj, (string) $data['status'], $request->user());
         }
         if ($res === 'drawings' && $request->hasFile('file')) {
-            $path = $request->file('file')->store('drawings', 'public');
+            // Disk public: tolak apa pun selain scan drawing (cegah upload .php/.html).
+            // Nama file dibuat server dengan ekstensi yang sudah divalidasi, bukan tebakan isi file.
+            $request->validate(['file' => ['file', 'extensions:pdf,dwg,dxf,png,jpg,jpeg,zip', 'max:51200']]);
+            $upload = $request->file('file');
+            $path = $upload->storeAs('drawings', Str::random(40).'.'.strtolower($upload->getClientOriginalExtension()), 'public');
             $data['scan_path'] = '/storage/'.$path;
         }
         if ($res === 'drawings' && isset($data['fitup_specs']) && is_string($data['fitup_specs'])) {
@@ -1492,7 +1497,11 @@ class CrudController extends Controller
             abort(403, 'PIC hanya dapat memulai atau menyelesaikan tindakan perbaikan.');
         }
 
-        if ($nextStatus === 'RESOLVED') {
+        if (! $isHse && $hazard->status === 'CLOSED') {
+            abort(403, 'Temuan yang sudah ditutup HSE tidak bisa diubah PIC.');
+        }
+
+        if ($nextStatus === 'RESOLVED' || $nextStatus === 'CLOSED') {
             $action = trim((string) ($data['corrective_action'] ?? $hazard->corrective_action));
             if ($action === '') {
                 throw ValidationException::withMessages([
@@ -1579,6 +1588,12 @@ class CrudController extends Controller
         ]);
 
         $permit = $this->scope($request, HsePermit::query(), 'hse-permits')->findOrFail($id);
+
+        if (! in_array($permit->status, ['PENDING', 'APPROVED'], true)) {
+            throw ValidationException::withMessages([
+                'status' => "Permit berstatus {$permit->status} tidak bisa ditolak.",
+            ]);
+        }
 
         $permit->update([
             'status' => 'REJECTED',
@@ -1706,11 +1721,76 @@ class CrudController extends Controller
         return $number;
     }
 
+    /**
+     * Edit biasa tidak boleh menyentuh persetujuan. Satu-satunya perubahan
+     * status lewat PUT adalah menutup permit yang sudah disetujui; mengubah
+     * isi permit yang sudah disetujui mengembalikannya ke PENDING.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function guardHsePermitUpdate(HsePermit $permit, array &$data): void
+    {
+        $requested = array_key_exists('status', $data) ? strtoupper(trim((string) $data['status'])) : null;
+        unset($data['status'], $data['approved_by'], $data['approved_at'], $data['rejection_reason']);
+
+        if ($requested !== null && $requested !== $permit->status) {
+            if (! ($permit->status === 'APPROVED' && $requested === 'CLOSED')) {
+                throw ValidationException::withMessages([
+                    'status' => 'Status permit hanya berubah lewat Setujui/Tolak, atau Tutup untuk permit yang sudah disetujui.',
+                ]);
+            }
+            $data['status'] = 'CLOSED';
+
+            return;
+        }
+
+        if ($permit->status === 'CLOSED') {
+            throw ValidationException::withMessages([
+                'status' => 'Permit yang sudah ditutup tidak bisa diubah.',
+            ]);
+        }
+
+        $editable = ['permit_type', 'work_location', 'work_scope', 'line_no', 'valid_from', 'valid_to', 'applicant_name', 'applicant_company'];
+        $changed = collect($editable)->contains(
+            fn ($field) => array_key_exists($field, $data) && $this->fieldChanged($data[$field], $permit->getRawOriginal($field))
+        );
+
+        if ($permit->status === 'APPROVED' && $changed) {
+            $data['status'] = 'PENDING';
+            $data['approved_by'] = null;
+            $data['approved_at'] = null;
+        }
+    }
+
+    /**
+     * Bandingkan nilai form dengan nilai DB tanpa tertipu format:
+     * "15" vs "15.00" dan "2026-11-17T08:00" vs "2026-11-17 08:00:00" dianggap sama.
+     */
+    private function fieldChanged(mixed $incoming, mixed $stored): bool
+    {
+        $incoming = trim((string) $incoming);
+        $stored = trim((string) $stored);
+
+        if ($incoming === $stored) {
+            return false;
+        }
+        if (is_numeric($incoming) && is_numeric($stored)) {
+            return (float) $incoming !== (float) $stored;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $incoming) && preg_match('/^\d{4}-\d{2}-\d{2}/', $stored)) {
+            return strtotime($incoming) !== strtotime($stored);
+        }
+
+        return true;
+    }
+
     private function storeHseUpload(Request $request, array $data, string $fileField, string $column): array
     {
         unset($data[$fileField]);
 
         if ($request->hasFile($fileField)) {
+            // Foto/lampiran disimpan di disk public: hanya gambar dan PDF.
+            $request->validate([$fileField => ['file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240']]);
             $data[$column] = '/storage/'.$request->file($fileField)->store('hse/'.now()->format('Y/m'), 'public');
         }
 
@@ -2147,6 +2227,13 @@ class CrudController extends Controller
 
         if (blank($data['pkg_no'] ?? null)) {
             $data['pkg_no'] = $this->nextTestPackageNo((int) $data['project_id'], $existing?->id);
+        } elseif (TestPackage::query()
+            ->where('pkg_no', trim((string) $data['pkg_no']))
+            ->when($existing, fn ($query) => $query->whereKeyNot($existing->id))
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'pkg_no' => "Nomor paket {$data['pkg_no']} sudah dipakai.",
+            ]);
         }
 
         $jointIds = null;
@@ -2178,6 +2265,24 @@ class CrudController extends Controller
 
         $current = $this->normaliseTestPackageStatus($pkg->status);
         $next = $data['status'] ?? $current;
+
+        // Setelah uji dimulai, isi paket adalah rekaman mutu: hanya status
+        // dan kolom penutup (reinstated, blind, punch list) yang boleh berubah.
+        if (in_array($current, ['TEST_IN_PROGRESS', 'PASSED', 'REINSTATED', 'CLOSED'], true)) {
+            $locked = ['project_id', 'test_kind', 'test_pressure_bar', 'holding_time_min', 'line_no', 'system_name'];
+            $changed = collect($locked)->filter(
+                fn ($field) => array_key_exists($field, $data) && $this->fieldChanged($data[$field], $pkg->getRawOriginal($field))
+            );
+            $jointsChanged = $jointIds !== null
+                && collect($jointIds)->sort()->values()->all() !== $pkg->joints()->pluck('joints.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+            if ($changed->isNotEmpty() || $jointsChanged) {
+                throw ValidationException::withMessages([
+                    'status' => 'Paket yang sudah masuk tahap uji tidak bisa diubah isinya ('
+                        .$changed->merge($jointsChanged ? ['joint'] : [])->implode(', ').').',
+                ]);
+            }
+        }
 
         if ($next !== $current) {
             $reinstated = array_key_exists('reinstated', $data) ? (bool) $data['reinstated'] : (bool) $pkg->reinstated;
@@ -2217,6 +2322,20 @@ class CrudController extends Controller
 
                     $pkg->update(['status' => 'DRAFT']);
                 }
+            }
+
+            if ($next === 'TEST_IN_PROGRESS' && (! $pkg->test_pressure_bar || ! $pkg->holding_time_min)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Isi tekanan uji dan holding time sebelum memulai uji.',
+                ]);
+            }
+
+            // Paket lulus = semua joint di dalamnya lulus uji tekan.
+            if ($next === 'PASSED') {
+                Joint::query()
+                    ->whereIn('id', $pkg->joints()->pluck('joints.id'))
+                    ->where('status', 'NDT_OK')
+                    ->update(['status' => 'TESTED']);
             }
 
             return $pkg->fresh()->load([

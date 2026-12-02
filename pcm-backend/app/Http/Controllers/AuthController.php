@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 
 class AuthController extends Controller
 {
@@ -14,6 +15,11 @@ class AuthController extends Controller
         $user = User::where('email', $data['email'])->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
+            Log::warning('Percobaan login gagal', [
+                'email' => strtolower(trim((string) $data['email'])),
+                'ip' => $request->ip(),
+            ]);
+
             return response()->json(['message' => 'Email atau password salah'], 401);
         }
 

@@ -14,7 +14,9 @@ use App\Http\Controllers\MaterialMasterController;
 use App\Http\Controllers\MaterialReportController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware('throttle:login')
+    ->name('login');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -66,6 +68,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/material-documents/{materialDocument}', [MaterialDocumentController::class, 'destroy']);
 
     // Priority C: Auto-generate BOM/MTO dari isometrik drawing & piping class.
+    Route::get('/drawings/{id}/file', [CrudController::class, 'downloadDrawingFile'])->whereNumber('id');
     Route::post('/drawings/{drawing}/generate-bom', [BomGenerationController::class, 'store']);
     Route::post('/engineering-boqs/sync-from-welding-map', [BoqGenerationController::class, 'sync']);
 

@@ -1799,4 +1799,100 @@ class PcmContractTest extends TestCase
 
         ProjectMilestone::where('id', $created['id'])->delete();
     }
+
+    public function test_k01_s15_drawing_upload_validation_and_private_download(): void
+    {
+        Storage::fake('local');
+        $eng = $this->token('engineer');
+        $projectId = (int) Project::query()->value('id');
+
+        // K-01: File HTML (stored XSS) dan PHP harus ditolak (422)
+        $this->post('/api/drawings', [
+            'project_id' => $projectId,
+            'drawing_no' => 'SEC-XSS-01',
+            'file' => UploadedFile::fake()->create('xss.html', 10, 'text/html'),
+        ], [
+            'Authorization' => "Bearer {$eng}",
+            'Accept' => 'application/json',
+        ])->assertUnprocessable();
+
+        $this->post('/api/drawings', [
+            'project_id' => $projectId,
+            'drawing_no' => 'SEC-PHP-01',
+            'file' => UploadedFile::fake()->create('shell.php', 10, 'application/x-php'),
+        ], [
+            'Authorization' => "Bearer {$eng}",
+            'Accept' => 'application/json',
+        ])->assertUnprocessable();
+
+        // K-01 & S-15: File PDF valid tersimpan di disk privat ('local') dan hanya bisa diunduh lewat endpoint ber-auth
+        $pdf = UploadedFile::fake()->create('isometric.pdf', 100, 'application/pdf');
+        $created = $this->post('/api/drawings', [
+            'project_id' => $projectId,
+            'drawing_no' => 'SEC-PDF-01',
+            'file' => $pdf,
+        ], [
+            'Authorization' => "Bearer {$eng}",
+            'Accept' => 'application/json',
+        ])->assertCreated()->json();
+
+        $this->assertStringStartsWith('drawings/', $created['scan_path']);
+        Storage::disk('local')->assertExists($created['scan_path']);
+
+        // S-15: Tanpa auth harus 401
+        $this->app['auth']->forgetGuards();
+        $this->getJson("/api/drawings/{$created['id']}/file")->assertUnauthorized();
+
+        // Dengan auth harus 200 + attachment + X-Content-Type-Options: nosniff
+        $dl = $this->get("/api/drawings/{$created['id']}/file", [
+            'Authorization' => "Bearer {$eng}",
+        ])->assertOk();
+        $dl->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('attachment', (string) $dl->headers->get('Content-Disposition'));
+
+        Drawing::query()->whereKey($created['id'])->delete();
+    }
+
+    public function test_k02_database_query_exception_does_not_leak_sql(): void
+    {
+        $eng = $this->token('engineer');
+        $projectId = (int) Project::query()->value('id');
+
+        // Paksa QueryException lewat project_id invalid pada drawing (atau foreign key constraint)
+        $res = $this->postJson('/api/drawings', [
+            'project_id' => 99999999,
+            'drawing_no' => 'SEC-FK-01',
+        ], ['Authorization' => "Bearer {$eng}"]);
+
+        $this->assertContains($res->status(), [422, 500]);
+        $body = json_encode($res->json());
+        $this->assertStringNotContainsString('SQLSTATE', (string) $body);
+        $this->assertStringNotContainsString('trace', (string) $body);
+    }
+
+    public function test_k03_login_rate_limiter_blocks_after_five_attempts(): void
+    {
+        $email = 'ratelimit-test@pcm.local';
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/login', [
+                'email' => $email,
+                'password' => 'wrong-password',
+            ])->assertUnauthorized();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => $email,
+            'password' => 'wrong-password',
+        ])->assertStatus(429);
+    }
+
+    public function test_s13_security_headers_are_present(): void
+    {
+        $res = $this->get('/');
+        $res->assertHeader('X-Content-Type-Options', 'nosniff');
+        $res->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $res->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $this->assertNotEmpty($res->headers->get('Content-Security-Policy'));
+        $this->assertNull($res->headers->get('X-Powered-By'));
+    }
 }

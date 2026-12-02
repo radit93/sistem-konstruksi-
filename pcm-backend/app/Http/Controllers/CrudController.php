@@ -45,7 +45,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * One generic controller for nine resources. Writes are gated by permission
@@ -743,8 +746,7 @@ class CrudController extends Controller
 
         $data = $request->all();
         if ($res === 'drawings' && $request->hasFile('file')) {
-            $path = $request->file('file')->store('drawings', 'public');
-            $data['scan_path'] = '/storage/'.$path;
+            $data['scan_path'] = $this->storeDrawingUpload($request);
         }
         if ($res === 'drawings' && isset($data['fitup_specs']) && is_string($data['fitup_specs'])) {
             $data['fitup_specs'] = json_decode($data['fitup_specs'], true);
@@ -1269,8 +1271,11 @@ class CrudController extends Controller
             $this->validateJointStatusTransition($obj, (string) $data['status'], $request->user());
         }
         if ($res === 'drawings' && $request->hasFile('file')) {
-            $path = $request->file('file')->store('drawings', 'public');
-            $data['scan_path'] = '/storage/'.$path;
+            $oldPath = (string) ($obj->scan_path ?? '');
+            $data['scan_path'] = $this->storeDrawingUpload($request);
+            if (str_starts_with($oldPath, 'drawings/')) {
+                Storage::disk('local')->delete($oldPath);
+            }
         }
         if ($res === 'drawings' && isset($data['fitup_specs']) && is_string($data['fitup_specs'])) {
             $data['fitup_specs'] = json_decode($data['fitup_specs'], true);
@@ -1706,12 +1711,111 @@ class CrudController extends Controller
         return $number;
     }
 
+    public function downloadDrawingFile(Request $request, int $id): StreamedResponse
+    {
+        $this->checkRead($request, 'drawings');
+
+        $query = Drawing::query()->whereKey($id);
+        $user = $request->user();
+        if ($user && ! $user->isSuperAdmin() && ! $user->hasPermission('drawing.view')) {
+            $deptId = $user->department_id;
+            if ($deptId) {
+                $query->where('department_id', $deptId);
+            }
+        }
+        $drawing = $query->firstOrFail();
+
+        $scanPath = (string) ($drawing->scan_path ?? '');
+        abort_if($scanPath === '', 404, 'Berkas drawing tidak ditemukan.');
+
+        $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($drawing->drawing_no ?: 'drawing-'.$drawing->id));
+        $ext = pathinfo($scanPath, PATHINFO_EXTENSION) ?: 'pdf';
+        $downloadName = trim($safeBase, '-').'.'.$ext;
+
+        if (str_starts_with($scanPath, 'drawings/') && Storage::disk('local')->exists($scanPath)) {
+            return Storage::disk('local')->download($scanPath, $downloadName, [
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        if (str_starts_with($scanPath, '/storage/drawings/')) {
+            $rel = ltrim(substr($scanPath, strlen('/storage/')), '/');
+            if (Storage::disk('public')->exists($rel)) {
+                return Storage::disk('public')->download($rel, $downloadName, [
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+        }
+
+        abort(404, 'Berkas drawing tidak ditemukan.');
+    }
+
+    private function storeDrawingUpload(Request $request): string
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:20480'],
+        ]);
+
+        $file = $request->file('file');
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        $allowedExt = ['pdf', 'dwg', 'dxf', 'png', 'jpg', 'jpeg', 'webp', 'xlsx', 'xls', 'docx', 'doc', 'zip'];
+        $forbiddenExt = ['php', 'phtml', 'phar', 'html', 'htm', 'svg', 'js', 'mjs', 'exe', 'bat', 'cmd', 'sh', 'asp', 'aspx', 'jsp', 'cgi'];
+
+        if ($ext === '' || in_array($ext, $forbiddenExt, true) || ! in_array($ext, $allowedExt, true)) {
+            throw ValidationException::withMessages([
+                'file' => 'Format berkas tidak diizinkan. Gunakan PDF, DWG, DXF, PNG, JPG, WEBP, XLS/XLSX, DOC/DOCX, atau ZIP.',
+            ]);
+        }
+
+        $mime = strtolower((string) $file->getMimeType());
+        $blockedMimes = [
+            'text/html',
+            'application/xhtml+xml',
+            'image/svg+xml',
+            'text/x-php',
+            'application/x-php',
+            'application/x-httpd-php',
+            'application/javascript',
+            'text/javascript',
+            'application/x-msdownload',
+            'application/x-sh',
+        ];
+        if (in_array($mime, $blockedMimes, true)) {
+            throw ValidationException::withMessages([
+                'file' => 'Tipe MIME berkas terdeteksi berbahaya dan ditolak.',
+            ]);
+        }
+
+        $strictMimes = [
+            'pdf' => ['application/pdf'],
+            'png' => ['image/png'],
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'webp' => ['image/webp'],
+        ];
+        if (isset($strictMimes[$ext]) && ! in_array($mime, $strictMimes[$ext], true)) {
+            throw ValidationException::withMessages([
+                'file' => 'Isi berkas tidak sesuai dengan ekstensi .'.$ext.'.',
+            ]);
+        }
+
+        $safeName = Str::uuid()->toString().'.'.$ext;
+
+        return $file->storeAs('drawings', $safeName, 'local');
+    }
+
     private function storeHseUpload(Request $request, array $data, string $fileField, string $column): array
     {
         unset($data[$fileField]);
 
         if ($request->hasFile($fileField)) {
-            $data[$column] = '/storage/'.$request->file($fileField)->store('hse/'.now()->format('Y/m'), 'public');
+            $request->validate([
+                $fileField => ['file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
+            ]);
+            $file = $request->file($fileField);
+            $ext = strtolower((string) $file->getClientOriginalExtension()) ?: 'jpg';
+            $safeName = Str::uuid()->toString().'.'.$ext;
+            $data[$column] = '/storage/'.$file->storeAs('hse/'.now()->format('Y/m'), $safeName, 'public');
         }
 
         return $data;

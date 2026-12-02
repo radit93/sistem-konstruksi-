@@ -11,7 +11,7 @@ class DrawingUploadTest extends TestCase
 {
     public function test_engineer_can_upload_drawing_with_file_and_excel_fields(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $login = $this->postJson('/api/login', [
             'email' => 'engineer@pcm.local',
@@ -50,10 +50,9 @@ class DrawingUploadTest extends TestCase
 
         $scanPath = $response->json('scan_path');
         $this->assertNotNull($scanPath);
-        $this->assertStringStartsWith('/storage/drawings/', $scanPath);
+        $this->assertStringStartsWith('drawings/', $scanPath);
 
-        $storedRelative = str_replace('/storage/', '', $scanPath);
-        Storage::disk('public')->assertExists($storedRelative);
+        Storage::disk('local')->assertExists($scanPath);
 
         // Clean up created record for test idempotence
         Drawing::where('drawing_no', '2428-M-15-MPP-AB-SHT2')->delete();

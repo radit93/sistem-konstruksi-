@@ -928,16 +928,15 @@ export function OverviewTab({
                                                 <td className="pe-3 text-end">
                                                     <div className="d-flex justify-content-end gap-1.5">
                                                         {d.scan_path && (
-                                                            <a
-                                                                href={d.scan_path}
-                                                                target="_blank"
-                                                                rel="noreferrer"
+                                                            <button
+                                                                type="button"
                                                                 className="btn btn-outline-primary btn-sm px-2 py-1"
                                                                 aria-label={`Buka berkas isometrik ${d.drawing_no}`}
                                                                 title="Buka berkas isometrik"
+                                                                onClick={() => api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch(() => {})}
                                                             >
                                                                 <IconDoc size="sm" />
-                                                            </a>
+                                                            </button>
                                                         )}
                                                         <button
                                                             type="button"

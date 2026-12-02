@@ -110,6 +110,8 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 | **Total** | **36** | **24** | **2** | **9** | **1** |
 
 > Branch `fix/track-c-audit` menutup sembilan temuan: K-06, T-01, T-02, T-03, T-04, T-06, T-08, T-10, T-12. Temuan lain belum disentuh. Perbaikan dari `origin/stya` hanya menyentuh T-08 (sebagian), S-06 (sebagian), dan S-17 (sebagian).
+>
+> Commit: `eead8d7` (perbaikan + test regresi) dan `053582c` (rollback migrasi reversible). Verifikasi: `php artisan test --compact` 40 lulus / 440 assertion, `vendor/bin/pint --dirty` bersih, `npm run build` OK, serta `migrate:rollback --step=3` lalu `migrate` berhasil pada salinan DB.
 
 ---
 

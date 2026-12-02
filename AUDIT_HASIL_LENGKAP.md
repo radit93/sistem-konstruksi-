@@ -3,11 +3,21 @@
 **Dokumen:** konsolidasi final — daftar lengkap 36 temuan, bukti, dampak, dan rekomendasi perbaikan.
 
 **Tanggal audit:** 2 Desember 2026
-**Lingkungan:** Laravel 12 + MariaDB (port 3307) + React/esbuild, branch `neil`, commit `ceab6a5` (merge `origin/stya` @ `fb6a3a4`)
+**Lingkungan saat audit:** Laravel 12 + MariaDB (port 3307) + React/esbuild, branch `neil`, commit `ceab6a5` (merge `origin/stya` @ `fb6a3a4`)
 **Metode:** satu dataset uji (`AUD-9001`) ditelusuri end-to-end lewat API dan UI (Playwright), diverifikasi langsung ke database, ditambah probe otorisasi, integritas, dan keamanan.
-**Status kode:** tidak ada perubahan logika produksi; yang dilakukan hanya merge `origin/stya`, rebuild bundle, dan penyelesaian konflik. Database uji berisi data audit; backup tersedia di `/tmp/opencode/pcm_audit_backup.sql`.
+**Status kode saat audit:** tidak ada perubahan logika produksi; yang dilakukan hanya merge `origin/stya`, rebuild bundle, dan penyelesaian konflik. Status terkini ada pada blok update di bawah. Database uji berisi data audit; backup tersedia di `/tmp/opencode/pcm_audit_backup.sql`.
 
-> **Update 2 Des 2026 — re-audit setelah merge `origin/stya`**
+> **Update 2 Des 2026 — integrasi `stya` + `radit` + Track C ke `main`**
+> `main` dan `neil` sekarang di `db6d410`, hasil merge `origin/radit` @ `a5de231` dan `origin/stya` @ `28c3cd1` di atas Track C `ade2d55`. Test suite: **58 passed, 688 assertions**; `vendor/bin/pint --dirty` bersih; `npm run build` OK (bundle 1.1 MB); migrasi `2026_11_17_*` dan `2026_11_18_*` diterapkan, rollback tiga migrasi Track C lalu re-apply tetap berhasil pada salinan DB.
+>
+> **Status:** 21 dari 36 temuan `FIXED` — 6/6 P0, 13/13 P1, 2/17 P2. Sisa 12 `OPEN`, 2 `PARTIAL`, 1 `ENV`.
+> - Track C: K-06, T-01, T-02, T-03, T-04, T-06, T-08, T-10, T-12.
+> - `origin/stya`: K-01, K-02, K-03, S-13, S-15, plus modul HSE (permit, hazard, TBM, manhours) dan `joint_test_package`.
+> - `origin/radit`: K-04, K-05, T-05, T-07, T-09, T-11, T-13 (stok, issuing, adjustment, receiving).
+>
+> **Catatan deploy:** permission baru `hse.approve`, `hse.hazard.report`, dan `hse.hazard.respond` berasal dari `AccessCatalog`. Database lama perlu menjalankan `php artisan db:seed --class=RolePermissionSeeder` sekali; database baru mendapatkannya otomatis dari migrasi akses.
+
+> **Update 2 Des 2026 — re-audit setelah merge `origin/stya` (historis, sebelum perbaikan)**
 > Branch `neil` sekarang di `ceab6a5` (merge `origin/stya` @ `fb6a3a4`). Test suite: **33 passed, 368 assertions**. Dataset re-audit: project `AUD-9002-112518` (id 7), drawing 483, joint 223/224.
 >
 > **Hasil:** seluruh temuan P0 dan P1 masih reproducible. Perbaikan parsial dari `stya`:
@@ -40,24 +50,24 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 
 **Total: 36 temuan** — 6 kritis (P0), 13 tinggi (P1), 17 sedang/rendah (P2).
 
-**Legenda status re-audit `ceab6a5`:**
+**Legenda status re-audit (terakhir diperbarui `db6d410`):**
 
 | Status | Arti |
 |---|---|
 | `OPEN` | Masih reproducible persis seperti bukti awal |
 | `PARTIAL` | Ada perbaikan sebagian, tetapi celah utama masih terbuka |
-| `FIXED` | Diperbaiki di branch `fix/track-c-audit`; ada test regresi dan/atau verifikasi runtime |
+| `FIXED` | Diperbaiki di branch integrasi (`fix/track-c-audit`, `stya`, atau `radit`); ada test regresi dan/atau verifikasi runtime |
 | `ENV` | Temuan konfigurasi lingkungan, bukan bug kode |
 
 ### 2.1 Kritis (P0)
 
 | ID | Modul | Temuan | Bukti kunci | Status | Perbaikan |
 |---|---|---|---|---|---|
-| K-01 | Drawing / upload | File berbahaya & stored XSS | `audit_xss.html` → `201`; diakses `200 text/html`; `shell.php` → `201`; tidak ada validasi MIME/ekstensi | `OPEN` | Whitelist MIME, private disk, serve via controller `attachment`, `nosniff`, CSP |
-| K-02 | Konfigurasi / error | `APP_DEBUG=true` membocorkan SQL, path, stack trace | Duplikat `report_no` → `500` berisi `SQLSTATE`, `file`, `line`, `trace` | `OPEN` | `APP_DEBUG=false`, tangkap `QueryException` → `422`, log internal |
-| K-03 | Auth | Tidak ada rate limit login | 12 percobaan salah → semua `401`, tanpa `429`; 8 percobaan re-audit juga `401` | `OPEN` | `throttle:5,1` per email+IP, lockout, CAPTCHA, audit log |
-| K-04 | Material / stok | Cancel issuing tidak membalik retur → stok berlebih | Stok `100 → 102/10/92`; cancel → `102/0/102`; retur pada issuing `CANCELLED` tetap `201` → `103` | `OPEN` | Tolak cancel jika ada retur atau balik semua retur; retur hanya untuk `ISSUED`; ledger signed |
-| K-05 | Material / stok | Pembuatan stok manual melewati receiving & QC | `POST /material-storings` `stock_in=100` tanpa `receiving_id` → `201` | `OPEN` | Hapus create manual atau permission khusus + dokumen + audit; tandai `OPENING` |
+| K-01 | Drawing / upload | File berbahaya & stored XSS | `audit_xss.html` → `201`; diakses `200 text/html`; `shell.php` → `201`; tidak ada validasi MIME/ekstensi | `FIXED` | Whitelist MIME, private disk, serve via controller `attachment`, `nosniff`, CSP |
+| K-02 | Konfigurasi / error | `APP_DEBUG=true` membocorkan SQL, path, stack trace | Duplikat `report_no` → `500` berisi `SQLSTATE`, `file`, `line`, `trace` | `FIXED` | `APP_DEBUG=false`, tangkap `QueryException` → `422`, log internal |
+| K-03 | Auth | Tidak ada rate limit login | 12 percobaan salah → semua `401`, tanpa `429`; 8 percobaan re-audit juga `401` | `FIXED` | `throttle:5,1` per email+IP, lockout, CAPTCHA, audit log |
+| K-04 | Material / stok | Cancel issuing tidak membalik retur → stok berlebih | Stok `100 → 102/10/92`; cancel → `102/0/102`; retur pada issuing `CANCELLED` tetap `201` → `103` | `FIXED` | Tolak cancel jika ada retur atau balik semua retur; retur hanya untuk `ISSUED`; ledger signed |
+| K-05 | Material / stok | Pembuatan stok manual melewati receiving & QC | `POST /material-storings` `stock_in=100` tanpa `receiving_id` → `201` | `FIXED` | Hapus create manual atau permission khusus + dokumen + audit; tandai `OPENING` |
 | K-06 | Drawing / joint | Duplikasi `drawing_no` & joint lintas project | Drawing duplikat → `201`; joint `project_id=6` tersimpan `project_id=3`; re-audit: project invalid → `500` FK atau ditimpa diam-diam | `FIXED` | Unique `(project_id, drawing_no)`; lookup drawing per project; tolak joint tanpa drawing valid |
 
 ### 2.2 Tinggi (P1)
@@ -68,15 +78,15 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 | T-02 | Test Package | Role tidak bisa melihat joint & menandai `TESTED` | `GET /joints` → `[]`; `PUT status=TESTED` → `403`; UI `0/28` fallback | `FIXED` | Beri `joint.view` read-only; izinkan `testpackage.write` menandai `TESTED`; hapus fallback 28 |
 | T-03 | QA/QC | Inspeksi bisa melompati fabrikasi | Joint `PLANNED` → `VISUAL_OK` → `NDT_OK` tanpa fit-up/weld | `FIXED` | Inspeksi hanya jika minimal `WELDED`; validasi transisi server-side |
 | T-04 | BOM | Auto-BOM + generate BOM menduplikasi baris & qty | BOM 1356 `Pipe 4"` qty 1 dan 1357 `Pipe Seamless` qty 48, keduanya `item_no=1`; kebutuhan 49 | `FIXED` | Upsert `(drawing_id, component_type, material_standard_id)`; unique `(drawing_id, item_no)`; preview |
-| T-05 | Material / adjustment | Adjustment tidak masuk `stock_in/out` dan hilang saat cancel | `50/0/50` → adjustment `-5` → balance `45`; cancel issuing → balance `50`; `requested_by=approved_by=3` | `OPEN` | Adjustment menulis ledger; balance dari ledger; larang self-approval |
+| T-05 | Material / adjustment | Adjustment tidak masuk `stock_in/out` dan hilang saat cancel | `50/0/50` → adjustment `-5` → balance `45`; cancel issuing → balance `50`; `requested_by=approved_by=3` | `FIXED` | Adjustment menulis ledger; balance dari ledger; larang self-approval |
 | T-06 | HSE / Test Package | Tidak terpisah per project | `hse_logs`/`test_packages` tanpa `project_id`; `GET /hse?project_id=3` mengembalikan semua; respons tanpa `project_id` | `FIXED` | Migrasi `project_id` + backfill; scope query; validasi/response |
-| T-07 | Material / receiving | Form receiving rusak: label surat jalan terikat ke vendor | Label "No. Paket / Surat Jalan" → `form.vendor`; `vendors` tidak pernah dimuat; `shipment_no` dikomentari; input vendor duplikat | `OPEN` | Pisahkan `shipment_no` dan `vendor`; master vendor; hapus duplikat |
+| T-07 | Material / receiving | Form receiving rusak: label surat jalan terikat ke vendor | Label "No. Paket / Surat Jalan" → `form.vendor`; `vendors` tidak pernah dimuat; `shipment_no` dikomentari; input vendor duplikat | `FIXED` | Pisahkan `shipment_no` dan `vendor`; master vendor; hapus duplikat |
 | T-08 | QA/QC | Nomor laporan di-hardcode `QC-2428-...` | `QaqcTab.jsx` baris 238/830; re-audit: `report_no=QC-2428-...` diterima apa adanya (inspeksi 147) | `FIXED` | Generate dari `job_no`; counter server; UI tidak boleh mengirim nomor final |
-| T-09 | Material / issuing | Fallback stok tidak department-scoped | Tanpa `material_storing_id`, user Material mendapat lot CONS → `422`; lot MAT sendiri ada | `OPEN` | Fallback `where('department_id', $user->department_id)`; tampilkan pilihan lot |
+| T-09 | Material / issuing | Fallback stok tidak department-scoped | Tanpa `material_storing_id`, user Material mendapat lot CONS → `422`; lot MAT sendiri ada | `FIXED` | Fallback `where('department_id', $user->department_id)`; tampilkan pilihan lot |
 | T-10 | Validasi | Input lemah: qty negatif, duplikat, referensi | Receiving `qty=-5` → `201`; `pkg_no` duplikat → `201`; joint drawing tidak ada → `201`; project invalid → `500` FK | `FIXED` | FormRequest; `min:0.01`; `exists:`; unique index; `QueryException` → `422` |
-| T-11 | Material / issuing | Issuing tidak dibatasi sisa BOM & lot tidak sesuai | BOM 48 sudah di-issue 48; issue 20 lagi dengan lot 2" → `201`; total 68 | `OPEN` | `qty <= bom.qty - sum(issued)`; cocokkan standard/size/unit; tampilkan sisa |
+| T-11 | Material / issuing | Issuing tidak dibatasi sisa BOM & lot tidak sesuai | BOM 48 sudah di-issue 48; issue 20 lagi dengan lot 2" → `201`; total 68 | `FIXED` | `qty <= bom.qty - sum(issued)`; cocokkan standard/size/unit; tampilkan sisa |
 | T-12 | Otorisasi | Permission catalog tidak ditegakkan untuk baca | HSE/TP/Fabrication `GET /drawings`, `/inspections`, `/test-packages`, `/hse`, `/bill-of-materials` → `200` | `FIXED` | Terapkan matrix di `checkRead()` atau dokumentasikan read terbuka; test per role |
-| T-13 | Material / retur | Retur & adjustment lintas departemen | User Material (dept 3) retur terhadap issuing lot CONS (dept 4) → `201`; `approveAdjustment` tanpa cek project/department | `OPEN` | Cek `stock->department_id`; scope listing; test otorisasi |
+| T-13 | Material / retur | Retur & adjustment lintas departemen | User Material (dept 3) retur terhadap issuing lot CONS (dept 4) → `201`; `approveAdjustment` tanpa cek project/department | `FIXED` | Cek `stock->department_id`; scope listing; test otorisasi |
 
 ### 2.3 Sedang & Rendah (P2)
 
@@ -94,9 +104,9 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 | S-10 | Pesan error teknis | "Transisi status ... tidak valid", SQLSTATE | `OPEN` | Pesan manusiawi + kode error |
 | S-11 | Default status joint DB `FITUP_OK`, UI `PLANNED` | `describe joints` | `OPEN` | Samakan default |
 | S-12 | `syncWeldingMapToJoint` menyalin status tanpa validasi; `seq` bisa null | Kode service | `OPEN` | Validasi status & seq |
-| S-13 | Tidak ada security headers/CSP; versi PHP bocor | Tanpa CSP/HSTS/X-Frame-Options/X-Content-Type-Options; `X-Powered-By: PHP/8.5.4` | `OPEN` | Tambah header; matikan `expose_php` |
+| S-13 | Tidak ada security headers/CSP; versi PHP bocor | Tanpa CSP/HSTS/X-Frame-Options/X-Content-Type-Options; `X-Powered-By: PHP/8.5.4` | `FIXED` | Tambah header; matikan `expose_php` |
 | S-14 | Token di `localStorage` | `api.js` | `OPEN` | httpOnly cookie atau CSP ketat |
-| S-15 | File drawing publik tanpa auth | `/storage/drawings/...` | `OPEN` | Private disk + signed URL |
+| S-15 | File drawing publik tanpa auth | `/storage/drawings/...` | `FIXED` | Private disk + signed URL |
 | S-16 | DB root tanpa password + `--skip-grant-tables` (lokal) | Setup audit | `ENV` | Jangan dipakai di produksi; user DB terbatas |
 | S-17 | Dead code/duplikasi cabang di `store()` | `material-inspections`, `drawings` | `PARTIAL` | Bersihkan; route milestone duplikat sudah dirapikan saat merge |
 
@@ -104,14 +114,14 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 
 | Kategori | Jumlah | Open | Partial | Fixed | Env |
 |---|---:|---:|---:|---:|---:|
-| Kritis (P0) | 6 | 5 | 0 | 1 | 0 |
-| Tinggi (P1) | 13 | 5 | 0 | 8 | 0 |
-| Sedang/Rendah (P2) | 17 | 14 | 2 | 0 | 1 |
-| **Total** | **36** | **24** | **2** | **9** | **1** |
+| Kritis (P0) | 6 | 0 | 0 | 6 | 0 |
+| Tinggi (P1) | 13 | 0 | 0 | 13 | 0 |
+| Sedang/Rendah (P2) | 17 | 12 | 2 | 2 | 1 |
+| **Total** | **36** | **12** | **2** | **21** | **1** |
 
-> Branch `fix/track-c-audit` menutup sembilan temuan: K-06, T-01, T-02, T-03, T-04, T-06, T-08, T-10, T-12. Temuan lain belum disentuh. Perbaikan dari `origin/stya` hanya menyentuh T-08 (sebagian), S-06 (sebagian), dan S-17 (sebagian).
+> Integrasi `db6d410` menggabungkan tiga jalur perbaikan: Track C (K-06, T-01–T-04, T-06, T-08, T-10, T-12), `origin/stya` (K-01–K-03, S-13, S-15, plus modul HSE/test package), dan `origin/radit` (K-04, K-05, T-05, T-07, T-09, T-11, T-13). Seluruh temuan P0 dan P1 kini tertutup; sisa pekerjaan ada di P2.
 >
-> Commit: `eead8d7` (perbaikan + test regresi) dan `053582c` (rollback migrasi reversible). Verifikasi: `php artisan test --compact` 40 lulus / 440 assertion, `vendor/bin/pint --dirty` bersih, `npm run build` OK, serta `migrate:rollback --step=3` lalu `migrate` berhasil pada salinan DB.
+> Commit Track C: `eead8d7` (perbaikan + test regresi), `053582c` (rollback migrasi reversible), `ade2d55` (dokumen). Merge: `8afd204` (radit) dan `db6d410` (stya). Verifikasi akhir: 58 lulus / 688 assertion, `pint --dirty` bersih, `npm run build` OK, serta `migrate:rollback --step=3` lalu `migrate` berhasil pada salinan DB.
 
 ---
 

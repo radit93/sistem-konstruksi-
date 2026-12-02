@@ -29,6 +29,9 @@ class MaterialInventoryController extends Controller
         abort_unless((int) $issuing->project_id === (int) $data['project_id'], 422, 'Issuing berbeda project.');
         abort_unless($issuing->material_storing_id, 422, 'Issuing tidak terhubung ke lot stok.');
 
+        $stock = MaterialStoring::query()->findOrFail($issuing->material_storing_id);
+        $this->assertDepartment($request, $stock);
+
         $return = $this->flow->createReturn($issuing, $data, $request->user());
 
         return response()->json($return, 201);
@@ -47,6 +50,7 @@ class MaterialInventoryController extends Controller
 
         $stock = MaterialStoring::query()->findOrFail($data['material_storing_id']);
         abort_unless((int) $stock->project_id === (int) $data['project_id'], 422, 'Stok berbeda project.');
+        $this->assertDepartment($request, $stock);
         $adjustment = $this->flow->requestAdjustment($stock, $data, $request->user());
 
         return response()->json($adjustment, 201);
@@ -56,22 +60,37 @@ class MaterialInventoryController extends Controller
     {
         abort_unless($request->user()->hasPermission('stock.view'), 403);
         $projectId = $request->validate(['project_id' => ['required', 'integer', 'exists:projects,id']])['project_id'];
+        $user = $request->user();
 
-        return response()->json(MaterialReturn::query()->with(['issuing', 'storing'])
-            ->where('project_id', $projectId)->latest()->get());
+        $query = MaterialReturn::query()->with(['issuing', 'storing'])
+            ->where('project_id', $projectId);
+
+        if (! $user->isSuperAdmin()) {
+            $query->where('department_id', $user->department_id);
+        }
+
+        return response()->json($query->latest()->get());
     }
 
     public function indexAdjustments(Request $request): JsonResponse
     {
         abort_unless($request->user()->hasPermission('stock.view'), 403);
         $projectId = $request->validate(['project_id' => ['required', 'integer', 'exists:projects,id']])['project_id'];
+        $user = $request->user();
 
-        return response()->json(MaterialAdjustment::query()->with('storing')->where('project_id', $projectId)->latest()->get());
+        $query = MaterialAdjustment::query()->with('storing')->where('project_id', $projectId);
+
+        if (! $user->isSuperAdmin()) {
+            $query->whereHas('storing', fn ($stock) => $stock->where('department_id', $user->department_id));
+        }
+
+        return response()->json($query->latest()->get());
     }
 
     public function approveAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
         abort_unless($request->user()->hasPermission('stock.write'), 403);
+        $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->approveAdjustment($adjustment, $request->user()));
     }
@@ -79,7 +98,27 @@ class MaterialInventoryController extends Controller
     public function rejectAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
         abort_unless($request->user()->hasPermission('stock.write'), 403);
+        $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->rejectAdjustment($adjustment, $request->user()));
+    }
+
+    /**
+     * Stok hanya boleh diubah oleh departemen pemiliknya (kecuali superadmin).
+     * Lot tanpa departemen tetap boleh diproses agar data lama tidak terkunci.
+     */
+    private function assertDepartment(Request $request, MaterialStoring $stock): void
+    {
+        $user = $request->user();
+
+        if ($user->isSuperAdmin() || $stock->department_id === null) {
+            return;
+        }
+
+        abort_unless(
+            (int) $stock->department_id === (int) $user->department_id,
+            403,
+            'Stok ini milik departemen lain; hanya departemen pemilik yang boleh mengubahnya.'
+        );
     }
 }

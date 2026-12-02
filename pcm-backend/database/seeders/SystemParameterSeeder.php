@@ -137,6 +137,30 @@ class SystemParameterSeeder extends Seeder
                 'description' => 'Kolom tipe ulir dan kepala baut/mur',
                 'sort_order' => 6,
             ],
+
+            // Vendor / supplier contoh agar form penerimaan material langsung
+            // bisa dipakai setelah instalasi (vendor wajib berasal dari master).
+            [
+                'category' => 'material_vendor',
+                'code' => 'PT_BAJA_NUSANTARA',
+                'name' => 'PT Baja Nusantara',
+                'description' => 'Supplier pipa dan fitting carbon steel',
+                'sort_order' => 1,
+            ],
+            [
+                'category' => 'material_vendor',
+                'code' => 'PT_PIPA_SEJAHTERA',
+                'name' => 'PT Pipa Sejahtera',
+                'description' => 'Supplier pipa seamless dan welded',
+                'sort_order' => 2,
+            ],
+            [
+                'category' => 'material_vendor',
+                'code' => 'PT_TEKNIK_GLOBAL',
+                'name' => 'PT Teknik Global',
+                'description' => 'Supplier valve, flange, dan gasket',
+                'sort_order' => 3,
+            ],
         ];
 
         foreach ($parameters as $param) {

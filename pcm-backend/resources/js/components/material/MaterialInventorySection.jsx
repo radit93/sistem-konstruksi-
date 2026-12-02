@@ -127,13 +127,16 @@ export function MaterialInventorySection({ activeProjectId, user }) {
                                             </span>
                                         </td>
                                         <td className="text-end px-3">
-                                            {canWrite && row.status === 'PENDING' && (
+                                            {canWrite && row.status === 'PENDING' && (user?.role === 'superadmin' || Number(row.requested_by) !== Number(user?.id)) && (
                                                 <button 
                                                     className="btn btn-sm btn-outline-success" 
                                                     onClick={() => approve(row.id)}
                                                 >
                                                     Approve
                                                 </button>
+                                            )}
+                                            {canWrite && row.status === 'PENDING' && Number(row.requested_by) === Number(user?.id) && user?.role !== 'superadmin' && (
+                                                <span className="text-muted small">Menunggu approver lain</span>
                                             )}
                                         </td>
                                     </tr>

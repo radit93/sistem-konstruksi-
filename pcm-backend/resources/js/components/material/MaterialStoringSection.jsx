@@ -45,7 +45,8 @@ export function MaterialStoringSection({
         stock_out: 0,
         balance: 0,
         unit: 'meter',
-        min_stock_alert: 10
+        min_stock_alert: 10,
+        opening_reason: ''
     });
 
     const [showTransferModal, setShowTransferModal] = useState(false);
@@ -64,6 +65,8 @@ export function MaterialStoringSection({
     const [ledgerLoading, setLedgerLoading] = useState(false);
 
     const canEdit = can(user, 'stock.write');
+    /* Stok manual melewati receiving + QC, jadi hanya pemegang izin opening. */
+    const canOpening = can(user, 'stock.opening');
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -173,7 +176,8 @@ export function MaterialStoringSection({
                 stock_out: 0,
                 balance: 0,
                 unit: 'meter',
-                min_stock_alert: 5
+                min_stock_alert: 5,
+                opening_reason: ''
             });
         }
         setShowModal(true);
@@ -227,6 +231,11 @@ export function MaterialStoringSection({
             material_standard_id: form.material_standard_id || null,
             balance: (parseFloat(form.stock_in) || 0) - (parseFloat(form.stock_out) || 0)
         };
+
+        /* Alasan opening hanya relevan saat membuat lot manual, bukan saat edit. */
+        if (editingItem) {
+            delete payload.opening_reason;
+        }
 
         if (!editingItem) {
             const projectId = defaultProjectId(activeProjectId, filterProject, projects);
@@ -336,7 +345,7 @@ export function MaterialStoringSection({
                     >
                         Cetak Stock List
                     </button>
-                    {canEdit && (
+                    {canEdit && canOpening && (
                         <button
                             type="button"
                             className="btn btn-primary px-3 py-2"
@@ -843,6 +852,25 @@ export function MaterialStoringSection({
                                                 {...integerInputProps(form.min_stock_alert, (min_stock_alert) => setForm({ ...form, min_stock_alert }))}
                                             />
                                         </div>
+
+                                        {!editingItem && (
+                                            <div className="col-12">
+                                                <label className="form-label small fw-semibold text-secondary">
+                                                    Alasan Stok Awal (wajib)
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    required
+                                                    placeholder="Contoh: saldo awal migrasi data / stok opname awal proyek"
+                                                    value={form.opening_reason}
+                                                    onChange={(e) => setForm({ ...form, opening_reason: e.target.value })}
+                                                />
+                                                <div className="form-text">
+                                                    Stok manual melewati receiving dan inspeksi QC. Aksi ini tercatat sebagai OPENING di ledger.
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                                 <div className="modal-footer border-top bg-light px-4 py-3">

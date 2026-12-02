@@ -643,12 +643,28 @@ class CrudController extends Controller
             $this->validateReceivingMasters($data, true);
         }
 
+        $openingReason = null;
+
         if ($res === 'material-storings') {
             if (! empty($data['receiving_id'])) {
                 throw ValidationException::withMessages([
                     'receiving_id' => 'Stok dari receiving dibuat otomatis lewat inspeksi QC.',
                 ]);
             }
+
+            // Stok manual (opening balance) melewati receiving + QC, jadi
+            // hanya boleh dibuat oleh pemegang izin khusus dan wajib beralasan.
+            if (! $request->user()->hasPermission('stock.opening')) {
+                abort(403, 'Pembuatan stok manual hanya untuk pengguna dengan izin Input Stok Awal. Gunakan receiving + inspeksi QC.');
+            }
+
+            $openingReason = trim((string) ($data['opening_reason'] ?? ''));
+            if ($openingReason === '') {
+                throw ValidationException::withMessages([
+                    'opening_reason' => 'Alasan stok awal wajib diisi untuk pembuatan stok manual.',
+                ]);
+            }
+            unset($data['opening_reason']);
 
             $data['storage_site'] = $data['storage_site'] ?? 'WORKSHOP';
 
@@ -766,9 +782,9 @@ class CrudController extends Controller
         }
 
         if ($res === 'material-storings') {
-            $obj = DB::transaction(function () use ($model, $data, $request) {
+            $obj = DB::transaction(function () use ($model, $data, $request, $openingReason) {
                 $stock = $model::create($data);
-                $this->materialFlow->recordOpeningStock($stock, $request->user());
+                $this->materialFlow->recordOpeningStock($stock, $request->user(), $openingReason);
 
                 return $stock->refresh();
             });

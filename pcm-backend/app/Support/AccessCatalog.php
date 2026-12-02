@@ -60,6 +60,7 @@ class AccessCatalog
             ['stock.write',       'material',     'Ubah Material Control',          31],
             ['material_inspection.view',  'material', 'Lihat Inspeksi Material',       32],
             ['material_inspection.write', 'qaqc',     'Ubah Inspeksi Material',        33],
+            ['stock.opening',     'material',     'Input Stok Awal (Opening)',      34],
 
             ['joint.view',        'fabrication', 'Lihat Joint',                    40],
             ['joint.write',       'fabrication', 'Ubah Joint',                     41],

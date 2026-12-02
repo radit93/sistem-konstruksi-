@@ -31,8 +31,18 @@ return new class extends Migration
             $table->dropUnique('inspections_report_no_unique');
         });
 
+        // MariaDB memakai unique composite sebagai index penopang FK, sehingga
+        // index FK tunggal yang semula ada dibuat ulang sebelum unique dilepas.
+        Schema::table('bill_of_materials', function (Blueprint $table) {
+            $table->index('drawing_id', 'bill_of_materials_drawing_id_foreign');
+        });
+
         Schema::table('bill_of_materials', function (Blueprint $table) {
             $table->dropUnique('bill_of_materials_drawing_item_unique');
+        });
+
+        Schema::table('drawings', function (Blueprint $table) {
+            $table->index('project_id', 'drawings_project_id_foreign');
         });
 
         Schema::table('drawings', function (Blueprint $table) {

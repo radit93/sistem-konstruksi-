@@ -71,9 +71,15 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Unique (project_id, pkg_no) adalah satu-satunya index penopang FK
+        // project_id, jadi FK dilepas sebelum unique dihapus.
+        Schema::table('test_packages', function (Blueprint $table) {
+            $table->dropForeign(['project_id']);
+        });
+
         Schema::table('test_packages', function (Blueprint $table) {
             $table->dropUnique('test_packages_project_pkg_unique');
-            $table->dropConstrainedForeignId('project_id');
+            $table->dropColumn('project_id');
         });
 
         Schema::table('hse_logs', function (Blueprint $table) {

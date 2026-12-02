@@ -71,6 +71,31 @@ export const formatJointSpec = (j) => {
 /** repair_status: OPEN (masih berjalan) / CLOSED (selesai). */
 export const REPAIR_STATUS_OPTIONS = ['OPEN', 'CLOSED'];
 
+/** Label status joint yang dipakai dropdown transisi. */
+export const JOINT_STATUS_LABELS = {
+    PLANNED: 'PLANNED (Terdaftar)',
+    RECEIVED: 'RECEIVED (Material Diterima)',
+    ISSUED: 'ISSUED (Siap Fabrikasi)',
+    FITUP_OK: 'FITUP_OK (Fit-up Selesai)',
+    WELDED: 'WELDED (Pengelasan Selesai)',
+    VISUAL_OK: 'VISUAL_OK (Visual QC Lolos)',
+    NDT_OK: 'NDT_OK (NDT Lolos)',
+    REPAIR: 'REPAIR (Perbaikan Defect)',
+    TESTED: 'TESTED (Hydrotest)',
+};
+
+/**
+ * Status yang boleh dipilih untuk joint ini. Server mengirim
+ * `allowed_transitions` sesuai role dan tahap joint; frontend tidak boleh
+ * menawarkan status yang akan ditolak backend (T-01).
+ */
+export const jointStatusOptions = (joint) => {
+    const current = joint?.status || 'PLANNED';
+    const allowed = Array.isArray(joint?.allowed_transitions) ? joint.allowed_transitions : [];
+
+    return [current, ...allowed.filter((status) => status !== current)];
+};
+
 /**
  * Filler material diambil dari master Material Standard kategori Consumable
  * supaya nilainya tidak diketik bebas. Cache modul-level: satu request per

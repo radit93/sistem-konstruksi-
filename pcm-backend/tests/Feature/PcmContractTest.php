@@ -192,6 +192,7 @@ class PcmContractTest extends TestCase
 
         // Test write drawing with fitup_specs
         $dwg = $this->postJson('/api/drawings', [
+            'project_id' => Project::query()->value('id'),
             'drawing_no' => 'DWG-FITUP-01',
             'title' => 'Test Fitup Drawing',
             'line_no' => 'TEST-LINE-01',
@@ -258,7 +259,7 @@ class PcmContractTest extends TestCase
             'schedule' => 'Sch 40',
             'joint_type' => 'BW',
             'location' => 'Shop',
-            'status' => 'FITUP_OK',
+            'status' => 'WELDED',
             'dia_inch' => 4.0,
             'department_id' => $consDept,
         ]);
@@ -268,7 +269,8 @@ class PcmContractTest extends TestCase
             'report_no' => 'QC-KT', 'insp_date' => '2026-10-12', 'inspector' => 'QC', 'remarks' => 'ok',
         ], ['Authorization' => "Bearer $qc"])->assertCreated()->json();
         $this->assertSame('VISUAL', $insp['kind']);
-        Inspection::where('report_no', 'QC-KT')->delete();
+        $this->assertNotSame('QC-KT', $insp['report_no']);
+        Inspection::where('report_no', $insp['report_no'])->delete();
         $joint->delete();
     }
 
@@ -276,6 +278,7 @@ class PcmContractTest extends TestCase
     {
         $tp = $this->token('testpackage');
         $pkg = $this->postJson('/api/test-packages', [
+            'project_id' => Project::query()->value('id'),
             'pkg_no' => 'TP-KT', 'system_name' => 'Sys', 'test_kind' => 'Hydro',
             'test_pressure_bar' => 15, 'holding_time_min' => 60,
             'schedule_date' => '2026-10-20', 'status' => 'planned',
@@ -288,6 +291,7 @@ class PcmContractTest extends TestCase
     {
         $hse = $this->token('hse');
         $log = $this->postJson('/api/hse', [
+            'project_id' => Project::query()->value('id'),
             'log_date' => '2026-10-12', 'kind' => 'tbm', 'description' => 'Briefing KT',
             'action_taken' => 'APD', 'status' => 'open',
         ], ['Authorization' => "Bearer $hse"])->assertCreated()->json();
@@ -1512,5 +1516,344 @@ class PcmContractTest extends TestCase
         ], ['Authorization' => "Bearer {$fab}"])->assertStatus(422);
 
         Joint::query()->whereKey($joint->id)->delete();
+    }
+
+    // ---------------------------------------------------------------------
+    // Track C audit regression: K-06, T-01, T-02, T-03, T-04, T-06, T-08,
+    // T-10, T-12.
+    // ---------------------------------------------------------------------
+
+    public function test_track_c_drawing_uniqueness_and_joint_reference(): void
+    {
+        $eng = $this->token('engineer');
+        $projects = Project::query()->orderBy('id')->limit(2)->pluck('id');
+        $this->assertCount(2, $projects);
+        [$projectA, $projectB] = $projects;
+        $suffix = uniqid();
+        $drawingNo = "AUD-TC-DWG-{$suffix}";
+        $drawingB = "AUD-TC-DWG-B-{$suffix}";
+
+        $first = $this->postJson('/api/drawings', [
+            'project_id' => $projectA,
+            'drawing_no' => $drawingNo,
+            'title' => 'Track C drawing',
+        ], ['Authorization' => "Bearer {$eng}"])->assertCreated()->json();
+
+        // Duplikat dalam project yang sama ditolak.
+        $this->postJson('/api/drawings', [
+            'project_id' => $projectA,
+            'drawing_no' => $drawingNo,
+        ], ['Authorization' => "Bearer {$eng}"])->assertStatus(422);
+
+        // Nomor drawing yang sama di project lain tetap boleh.
+        $second = $this->postJson('/api/drawings', [
+            'project_id' => $projectB,
+            'drawing_no' => $drawingNo,
+        ], ['Authorization' => "Bearer {$eng}"])->assertCreated()->json();
+
+        $onlyInB = $this->postJson('/api/drawings', [
+            'project_id' => $projectB,
+            'drawing_no' => $drawingB,
+        ], ['Authorization' => "Bearer {$eng}"])->assertCreated()->json();
+
+        $this->app['auth']->forgetGuards();
+        $fab = $this->token('fabrication');
+
+        // Joint dengan drawing yang tidak terdaftar ditolak, bukan 500 FK.
+        $this->postJson('/api/joints', [
+            'project_id' => $projectA,
+            'drawing_no' => "DWG-DOES-NOT-EXIST-{$suffix}",
+            'seq' => 9201,
+        ], ['Authorization' => "Bearer {$fab}"])->assertStatus(422);
+
+        // Joint tidak boleh memakai drawing milik project lain.
+        $this->postJson('/api/joints', [
+            'project_id' => $projectA,
+            'drawing_no' => $drawingB,
+            'seq' => 9202,
+        ], ['Authorization' => "Bearer {$fab}"])->assertStatus(422);
+
+        // Joint valid mewarisi project dari drawing.
+        $joint = $this->postJson('/api/joints', [
+            'drawing_no' => $drawingNo,
+            'project_id' => $projectA,
+            'spool_no' => 'SP-TC',
+            'seq' => 9203,
+            'size_in' => 4,
+            'joint_type' => 'BW',
+            'erection_type' => 'SHOP_WELD',
+            'status' => 'PLANNED',
+        ], ['Authorization' => "Bearer {$fab}"])->assertCreated()->json();
+
+        $this->assertSame($projectA, $joint['project_id']);
+
+        // T-01: server mengirim transisi yang boleh dipilih role ini.
+        $this->assertSame(['RECEIVED'], $joint['allowed_transitions']);
+        $this->assertContains('WELDED', $joint['status_stepper']);
+
+        Joint::query()->whereKey($joint['id'])->delete();
+        Drawing::query()->whereKey([$first['id'], $second['id'], $onlyInB['id']])->delete();
+    }
+
+    public function test_track_c_inspection_gate_and_server_numbering(): void
+    {
+        $project = Project::query()->whereNotNull('job_no')->firstOrFail();
+        $consDept = Department::query()->where('code', 'CONS')->value('id');
+        $suffix = uniqid();
+        $drawingNo = "AUD-TC-QC-{$suffix}";
+
+        $drawing = Drawing::create([
+            'project_id' => $project->id,
+            'drawing_no' => $drawingNo,
+            'title' => 'Track C inspection drawing',
+        ]);
+
+        $joint = Joint::create([
+            'project_id' => $project->id,
+            'drawing_no' => $drawingNo,
+            'spool_no' => 'SP-TC-QC',
+            'seq' => 9301,
+            'joint_type' => 'BW',
+            'status' => 'FITUP_OK',
+            'department_id' => $consDept,
+        ]);
+
+        $qc = $this->token('qaqc');
+
+        // T-03: inspeksi visual belum boleh sebelum WELDED.
+        $this->postJson('/api/inspections', [
+            'joint_id' => $joint->id,
+            'kind' => 'VISUAL',
+            'result' => 'PASS',
+        ], ['Authorization' => "Bearer {$qc}"])->assertStatus(422);
+
+        $joint->update(['status' => 'WELDED']);
+
+        // T-08: nomor dari klien diabaikan; server memakai job_no project.
+        $visual = $this->postJson('/api/inspections', [
+            'joint_id' => $joint->id,
+            'kind' => 'VISUAL',
+            'result' => 'PASS',
+            'report_no' => 'QC-CLIENT-HARDCODED',
+        ], ['Authorization' => "Bearer {$qc}"])->assertCreated()->json();
+
+        $this->assertNotSame('QC-CLIENT-HARDCODED', $visual['report_no']);
+        $this->assertStringStartsWith('QC-'.strtoupper((string) $project->job_no).'-', $visual['report_no']);
+        $this->assertSame('VISUAL_OK', $joint->fresh()->status);
+
+        // NDT boleh setelah visual pass.
+        $ndt = $this->postJson('/api/inspections', [
+            'joint_id' => $joint->id,
+            'kind' => 'RT',
+            'result' => 'PASS',
+        ], ['Authorization' => "Bearer {$qc}"])->assertCreated()->json();
+
+        $this->assertNotSame($visual['report_no'], $ndt['report_no']);
+        $this->assertSame('NDT_OK', $joint->fresh()->status);
+
+        Inspection::query()->whereKey([$visual['id'], $ndt['id']])->delete();
+        $joint->delete();
+        $drawing->delete();
+    }
+
+    public function test_track_c_testpackage_role_and_project_scope(): void
+    {
+        $projectA = Project::query()->orderBy('id')->value('id');
+        $projectB = Project::query()->orderByDesc('id')->value('id');
+        $this->assertNotSame($projectA, $projectB);
+        $consDept = Department::query()->where('code', 'CONS')->value('id');
+        $suffix = uniqid();
+
+        $joint = Joint::create([
+            'project_id' => $projectA,
+            'drawing_no' => "AUD-TC-TP-{$suffix}",
+            'spool_no' => 'SP-TC-TP',
+            'seq' => 9401,
+            'joint_type' => 'BW',
+            'status' => 'WELDED',
+            'department_id' => $consDept,
+        ]);
+
+        $tp = $this->token('testpackage');
+
+        // T-02: role Test Package bisa membaca joint lintas departemen.
+        $joints = $this->getJson('/api/joints', ['Authorization' => "Bearer {$tp}"])
+            ->assertOk()
+            ->json();
+        $this->assertTrue(collect($joints)->contains('id', $joint->id));
+
+        // Hanya status TESTED yang boleh ditulis.
+        $this->putJson("/api/joints/{$joint->id}", ['welder' => 'HACK'],
+            ['Authorization' => "Bearer {$tp}"])->assertForbidden();
+
+        $tested = $this->putJson("/api/joints/{$joint->id}", ['status' => 'TESTED'],
+            ['Authorization' => "Bearer {$tp}"])->assertOk()->json();
+        $this->assertSame('TESTED', $tested['status']);
+
+        // T-06 + T-10: project_id wajib dan pkg_no unik per project.
+        $pkgNo = "TP-TC-{$suffix}";
+        $pkgA = $this->postJson('/api/test-packages', [
+            'project_id' => $projectA,
+            'pkg_no' => $pkgNo,
+            'system_name' => 'Track C system',
+            'test_kind' => 'Hydro',
+        ], ['Authorization' => "Bearer {$tp}"])->assertCreated()->json();
+        $this->assertSame($projectA, $pkgA['project_id']);
+
+        $this->postJson('/api/test-packages', [
+            'project_id' => $projectA,
+            'pkg_no' => $pkgNo,
+            'system_name' => 'Duplicate',
+            'test_kind' => 'Hydro',
+        ], ['Authorization' => "Bearer {$tp}"])->assertStatus(422);
+
+        $pkgB = $this->postJson('/api/test-packages', [
+            'project_id' => $projectB,
+            'pkg_no' => $pkgNo,
+            'system_name' => 'Track C system B',
+            'test_kind' => 'Hydro',
+        ], ['Authorization' => "Bearer {$tp}"])->assertCreated()->json();
+
+        $filtered = $this->getJson("/api/test-packages?project_id={$projectA}", [
+            'Authorization' => "Bearer {$tp}",
+        ])->assertOk()->json();
+        $this->assertTrue(collect($filtered)->contains('id', $pkgA['id']));
+        $this->assertFalse(collect($filtered)->contains('id', $pkgB['id']));
+
+        $joint->delete();
+        TestPackage::query()->whereKey([$pkgA['id'], $pkgB['id']])->delete();
+    }
+
+    public function test_track_c_hse_project_scope(): void
+    {
+        $projectA = Project::query()->orderBy('id')->value('id');
+        $projectB = Project::query()->orderByDesc('id')->value('id');
+        $this->assertNotSame($projectA, $projectB);
+        $suffix = uniqid();
+
+        $hse = $this->token('hse');
+
+        $logA = $this->postJson('/api/hse', [
+            'project_id' => $projectA,
+            'log_date' => '2026-12-02',
+            'kind' => 'tbm',
+            'description' => "Track C HSE A {$suffix}",
+            'status' => 'open',
+        ], ['Authorization' => "Bearer {$hse}"])->assertCreated()->json();
+        $this->assertSame($projectA, $logA['project_id']);
+
+        $logB = $this->postJson('/api/hse', [
+            'project_id' => $projectB,
+            'log_date' => '2026-12-02',
+            'kind' => 'tbm',
+            'description' => "Track C HSE B {$suffix}",
+            'status' => 'open',
+        ], ['Authorization' => "Bearer {$hse}"])->assertCreated()->json();
+
+        $filtered = $this->getJson("/api/hse?project_id={$projectA}", [
+            'Authorization' => "Bearer {$hse}",
+        ])->assertOk()->json();
+
+        $this->assertTrue(collect($filtered)->contains('id', $logA['id']));
+        $this->assertFalse(collect($filtered)->contains('id', $logB['id']));
+
+        HseLog::query()->whereKey([$logA['id'], $logB['id']])->delete();
+    }
+
+    public function test_track_c_read_permission_matrix(): void
+    {
+        $hse = $this->token('hse');
+        $this->getJson('/api/hse', ['Authorization' => "Bearer {$hse}"])->assertOk();
+        $this->getJson('/api/inspections', ['Authorization' => "Bearer {$hse}"])->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $eng = $this->token('engineer');
+        $this->getJson('/api/drawings', ['Authorization' => "Bearer {$eng}"])->assertOk();
+        $this->getJson('/api/hse', ['Authorization' => "Bearer {$eng}"])->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $mat = $this->token('material');
+        $this->getJson('/api/joints', ['Authorization' => "Bearer {$mat}"])->assertOk();
+        $this->getJson('/api/inspections', ['Authorization' => "Bearer {$mat}"])->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $fab = $this->token('fabrication');
+        $this->getJson('/api/joints', ['Authorization' => "Bearer {$fab}"])->assertOk();
+        $this->getJson('/api/inspections', ['Authorization' => "Bearer {$fab}"])->assertForbidden();
+        $this->getJson('/api/bill-of-materials', ['Authorization' => "Bearer {$fab}"])->assertForbidden();
+    }
+
+    public function test_track_c_material_receiving_rejects_negative_qty(): void
+    {
+        $mat = $this->token('material');
+        $projectId = Project::query()->value('id');
+
+        $this->postJson('/api/material-receivings', [
+            'project_id' => $projectId,
+            'arrival_date' => '2026-12-02',
+            'shipment_no' => 'SJ-TC-'.uniqid(),
+            'qty' => -5,
+        ], ['Authorization' => "Bearer {$mat}"])->assertStatus(422);
+    }
+
+    public function test_track_c_auto_bom_regeneration_is_idempotent(): void
+    {
+        $eng = $this->token('engineer');
+        $project = Project::query()->whereNotNull('job_no')->firstOrFail();
+        $engDept = Department::query()->where('code', 'ENG')->value('id');
+        $suffix = uniqid();
+
+        $drawing = Drawing::create([
+            'project_id' => $project->id,
+            'drawing_no' => "AUD-TC-BOM-{$suffix}",
+            'title' => 'Track C BOM drawing',
+            'line_no' => "TC-LINE-{$suffix}",
+            'size_range' => '4"',
+            'total_dia_inch' => 40,
+            'total_joints' => 8,
+            'department_id' => $engDept,
+        ]);
+
+        $manual = BillOfMaterial::create([
+            'project_id' => $project->id,
+            'drawing_id' => $drawing->id,
+            'item_no' => '90',
+            'component_type' => 'Manual Item',
+            'description' => 'Manual BOM row',
+            'size' => '4"',
+            'material_spec' => 'ASTM A106 Gr. B',
+            'qty' => 1,
+            'unit' => 'meter',
+            'source' => 'MANUAL',
+        ]);
+
+        $preview = $this->postJson("/api/drawings/{$drawing->id}/generate-bom?preview=1", [],
+            ['Authorization' => "Bearer {$eng}"])->assertOk()->json();
+        $this->assertTrue($preview['preview']);
+        $this->assertGreaterThan(0, $preview['count']);
+        $this->assertSame(0, $preview['replace_count']);
+
+        $first = $this->postJson("/api/drawings/{$drawing->id}/generate-bom", [],
+            ['Authorization' => "Bearer {$eng}"])->assertOk()->json();
+        $generatedCount = $first['count'];
+        $this->assertGreaterThan(0, $generatedCount);
+
+        // Generate ulang tidak boleh menumpuk baris atau qty.
+        $this->postJson("/api/drawings/{$drawing->id}/generate-bom", [],
+            ['Authorization' => "Bearer {$eng}"])->assertOk();
+
+        $rows = BillOfMaterial::query()->where('drawing_id', $drawing->id)->get();
+        $this->assertCount($generatedCount + 1, $rows);
+        $this->assertTrue($rows->contains('id', $manual->id));
+        $this->assertSame(
+            $rows->count(),
+            $rows->pluck('item_no')->unique()->count()
+        );
+
+        $generatedItemNos = $rows->where('source', 'GENERATED')->pluck('item_no')->map(fn ($v) => (int) $v);
+        $this->assertTrue($generatedItemNos->every(fn (int $itemNo): bool => $itemNo > 90));
+
+        BillOfMaterial::query()->where('drawing_id', $drawing->id)->delete();
+        $drawing->delete();
     }
 }

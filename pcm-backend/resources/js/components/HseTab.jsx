@@ -51,6 +51,11 @@ export function HseTab({ projects = [], hseLogs, user, onReload, activeProjectId
 
     const canEdit = can(user, 'hse.write');
 
+    const activeProject = projects.find(p => String(p.id) === String(activeProjectId));
+    const scopedLogs = (hseLogs || []).filter(
+        log => !activeProjectId || String(log.project_id) === String(activeProjectId)
+    );
+
     const handleSave = async (e) => {
         e.preventDefault();
         setError('');
@@ -79,7 +84,8 @@ export function HseTab({ projects = [], hseLogs, user, onReload, activeProjectId
                 <div>
                     <h3 className="fw-bold text-dark mb-1">HSE Safety & Toolbox Control</h3>
                     <p className="text-muted mb-0">
-                        Keselamatan Kerja, Catatan Briefing Lapangan, Hazard & Zero Accident Target (Job 2428)
+                        Keselamatan Kerja, Catatan Briefing Lapangan, Hazard & Zero Accident Target
+                        {activeProject ? ` (Job ${activeProject.job_no || activeProject.name})` : ''}
                     </p>
                 </div>
                 <div>
@@ -115,7 +121,7 @@ export function HseTab({ projects = [], hseLogs, user, onReload, activeProjectId
                     <div className="card p-3 shadow-sm border-0 bg-white">
                         <small className="text-muted fw-bold">TOOLBOX MEETINGS</small>
                         <h3 className="fw-bold text-info mb-0">
-                            {(hseLogs || []).filter(l => l.kind === 'tbm').length || 1}
+                            {(scopedLogs).filter(l => l.kind === 'tbm').length || 1}
                         </h3>
                         <small className="text-muted mt-1">Briefing keselamatan harian</small>
                     </div>
@@ -124,7 +130,7 @@ export function HseTab({ projects = [], hseLogs, user, onReload, activeProjectId
                     <div className="card p-3 shadow-sm border-0 bg-white">
                         <small className="text-muted fw-bold">OPEN HAZARD / ISSUE</small>
                         <h3 className="fw-bold text-warning mb-0">
-                            {(hseLogs || []).filter(l => l.status === 'open').length}
+                            {(scopedLogs).filter(l => l.status === 'open').length}
                         </h3>
                         <small className="text-muted mt-1">Tindak lanjut tertunda</small>
                     </div>
@@ -146,14 +152,14 @@ export function HseTab({ projects = [], hseLogs, user, onReload, activeProjectId
                             </tr>
                         </thead>
                         <tbody>
-                            {(hseLogs || []).length === 0 ? (
+                            {(scopedLogs).length === 0 ? (
                                 <tr>
                                     <td colSpan="6" className="text-center py-4 text-muted">
                                         Belum ada catatan log HSE. Klik "Catat Log HSE Baru" untuk menambah laporan.
                                     </td>
                                 </tr>
                             ) : (
-                                (hseLogs || []).map((l, idx) => (
+                                (scopedLogs).map((l, idx) => (
                                     <tr key={l.id || idx}>
                                         <td className="text-muted">{idx + 1}</td>
                                         <td className="fw-semibold text-dark">{l.log_date}</td>

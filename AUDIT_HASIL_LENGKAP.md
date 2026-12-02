@@ -46,6 +46,7 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 |---|---|
 | `OPEN` | Masih reproducible persis seperti bukti awal |
 | `PARTIAL` | Ada perbaikan sebagian, tetapi celah utama masih terbuka |
+| `FIXED` | Diperbaiki di branch `fix/track-c-audit`; ada test regresi dan/atau verifikasi runtime |
 | `ENV` | Temuan konfigurasi lingkungan, bukan bug kode |
 
 ### 2.1 Kritis (P0)
@@ -57,24 +58,24 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 | K-03 | Auth | Tidak ada rate limit login | 12 percobaan salah → semua `401`, tanpa `429`; 8 percobaan re-audit juga `401` | `OPEN` | `throttle:5,1` per email+IP, lockout, CAPTCHA, audit log |
 | K-04 | Material / stok | Cancel issuing tidak membalik retur → stok berlebih | Stok `100 → 102/10/92`; cancel → `102/0/102`; retur pada issuing `CANCELLED` tetap `201` → `103` | `OPEN` | Tolak cancel jika ada retur atau balik semua retur; retur hanya untuk `ISSUED`; ledger signed |
 | K-05 | Material / stok | Pembuatan stok manual melewati receiving & QC | `POST /material-storings` `stock_in=100` tanpa `receiving_id` → `201` | `OPEN` | Hapus create manual atau permission khusus + dokumen + audit; tandai `OPENING` |
-| K-06 | Drawing / joint | Duplikasi `drawing_no` & joint lintas project | Drawing duplikat → `201`; joint `project_id=6` tersimpan `project_id=3`; re-audit: project invalid → `500` FK atau ditimpa diam-diam | `OPEN` | Unique `(project_id, drawing_no)`; lookup drawing per project; tolak joint tanpa drawing valid |
+| K-06 | Drawing / joint | Duplikasi `drawing_no` & joint lintas project | Drawing duplikat → `201`; joint `project_id=6` tersimpan `project_id=3`; re-audit: project invalid → `500` FK atau ditimpa diam-diam | `FIXED` | Unique `(project_id, drawing_no)`; lookup drawing per project; tolak joint tanpa drawing valid |
 
 ### 2.2 Tinggi (P1)
 
 | ID | Modul | Temuan | Bukti kunci | Status | Perbaikan |
 |---|---|---|---|---|---|
-| T-01 | Fabrikasi | UI menawarkan transisi status yang ditolak backend | `PLANNED → FITUP_OK` → `422`; jalur valid `RECEIVED → ISSUED → FITUP_OK → WELDED` → `200` | `OPEN` | Server kirim `allowed_transitions`; dropdown hanya status valid; stepper |
-| T-02 | Test Package | Role tidak bisa melihat joint & menandai `TESTED` | `GET /joints` → `[]`; `PUT status=TESTED` → `403`; UI `0/28` fallback | `OPEN` | Beri `joint.view` read-only; izinkan `testpackage.write` menandai `TESTED`; hapus fallback 28 |
-| T-03 | QA/QC | Inspeksi bisa melompati fabrikasi | Joint `PLANNED` → `VISUAL_OK` → `NDT_OK` tanpa fit-up/weld | `OPEN` | Inspeksi hanya jika minimal `WELDED`; validasi transisi server-side |
-| T-04 | BOM | Auto-BOM + generate BOM menduplikasi baris & qty | BOM 1356 `Pipe 4"` qty 1 dan 1357 `Pipe Seamless` qty 48, keduanya `item_no=1`; kebutuhan 49 | `OPEN` | Upsert `(drawing_id, component_type, material_standard_id)`; unique `(drawing_id, item_no)`; preview |
+| T-01 | Fabrikasi | UI menawarkan transisi status yang ditolak backend | `PLANNED → FITUP_OK` → `422`; jalur valid `RECEIVED → ISSUED → FITUP_OK → WELDED` → `200` | `FIXED` | Server kirim `allowed_transitions`; dropdown hanya status valid; stepper |
+| T-02 | Test Package | Role tidak bisa melihat joint & menandai `TESTED` | `GET /joints` → `[]`; `PUT status=TESTED` → `403`; UI `0/28` fallback | `FIXED` | Beri `joint.view` read-only; izinkan `testpackage.write` menandai `TESTED`; hapus fallback 28 |
+| T-03 | QA/QC | Inspeksi bisa melompati fabrikasi | Joint `PLANNED` → `VISUAL_OK` → `NDT_OK` tanpa fit-up/weld | `FIXED` | Inspeksi hanya jika minimal `WELDED`; validasi transisi server-side |
+| T-04 | BOM | Auto-BOM + generate BOM menduplikasi baris & qty | BOM 1356 `Pipe 4"` qty 1 dan 1357 `Pipe Seamless` qty 48, keduanya `item_no=1`; kebutuhan 49 | `FIXED` | Upsert `(drawing_id, component_type, material_standard_id)`; unique `(drawing_id, item_no)`; preview |
 | T-05 | Material / adjustment | Adjustment tidak masuk `stock_in/out` dan hilang saat cancel | `50/0/50` → adjustment `-5` → balance `45`; cancel issuing → balance `50`; `requested_by=approved_by=3` | `OPEN` | Adjustment menulis ledger; balance dari ledger; larang self-approval |
-| T-06 | HSE / Test Package | Tidak terpisah per project | `hse_logs`/`test_packages` tanpa `project_id`; `GET /hse?project_id=3` mengembalikan semua; respons tanpa `project_id` | `OPEN` | Migrasi `project_id` + backfill; scope query; validasi/response |
+| T-06 | HSE / Test Package | Tidak terpisah per project | `hse_logs`/`test_packages` tanpa `project_id`; `GET /hse?project_id=3` mengembalikan semua; respons tanpa `project_id` | `FIXED` | Migrasi `project_id` + backfill; scope query; validasi/response |
 | T-07 | Material / receiving | Form receiving rusak: label surat jalan terikat ke vendor | Label "No. Paket / Surat Jalan" → `form.vendor`; `vendors` tidak pernah dimuat; `shipment_no` dikomentari; input vendor duplikat | `OPEN` | Pisahkan `shipment_no` dan `vendor`; master vendor; hapus duplikat |
-| T-08 | QA/QC | Nomor laporan di-hardcode `QC-2428-...` | `QaqcTab.jsx` baris 238/830; re-audit: `report_no=QC-2428-...` diterima apa adanya (inspeksi 147) | `PARTIAL` | Generate dari `job_no`; counter server; UI tidak boleh mengirim nomor final |
+| T-08 | QA/QC | Nomor laporan di-hardcode `QC-2428-...` | `QaqcTab.jsx` baris 238/830; re-audit: `report_no=QC-2428-...` diterima apa adanya (inspeksi 147) | `FIXED` | Generate dari `job_no`; counter server; UI tidak boleh mengirim nomor final |
 | T-09 | Material / issuing | Fallback stok tidak department-scoped | Tanpa `material_storing_id`, user Material mendapat lot CONS → `422`; lot MAT sendiri ada | `OPEN` | Fallback `where('department_id', $user->department_id)`; tampilkan pilihan lot |
-| T-10 | Validasi | Input lemah: qty negatif, duplikat, referensi | Receiving `qty=-5` → `201`; `pkg_no` duplikat → `201`; joint drawing tidak ada → `201`; project invalid → `500` FK | `OPEN` | FormRequest; `min:0.01`; `exists:`; unique index; `QueryException` → `422` |
+| T-10 | Validasi | Input lemah: qty negatif, duplikat, referensi | Receiving `qty=-5` → `201`; `pkg_no` duplikat → `201`; joint drawing tidak ada → `201`; project invalid → `500` FK | `FIXED` | FormRequest; `min:0.01`; `exists:`; unique index; `QueryException` → `422` |
 | T-11 | Material / issuing | Issuing tidak dibatasi sisa BOM & lot tidak sesuai | BOM 48 sudah di-issue 48; issue 20 lagi dengan lot 2" → `201`; total 68 | `OPEN` | `qty <= bom.qty - sum(issued)`; cocokkan standard/size/unit; tampilkan sisa |
-| T-12 | Otorisasi | Permission catalog tidak ditegakkan untuk baca | HSE/TP/Fabrication `GET /drawings`, `/inspections`, `/test-packages`, `/hse`, `/bill-of-materials` → `200` | `OPEN` | Terapkan matrix di `checkRead()` atau dokumentasikan read terbuka; test per role |
+| T-12 | Otorisasi | Permission catalog tidak ditegakkan untuk baca | HSE/TP/Fabrication `GET /drawings`, `/inspections`, `/test-packages`, `/hse`, `/bill-of-materials` → `200` | `FIXED` | Terapkan matrix di `checkRead()` atau dokumentasikan read terbuka; test per role |
 | T-13 | Material / retur | Retur & adjustment lintas departemen | User Material (dept 3) retur terhadap issuing lot CONS (dept 4) → `201`; `approveAdjustment` tanpa cek project/department | `OPEN` | Cek `stock->department_id`; scope listing; test otorisasi |
 
 ### 2.3 Sedang & Rendah (P2)
@@ -101,14 +102,14 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 
 ### 2.4 Ringkasan status
 
-| Kategori | Jumlah | Open | Partial | Env |
-|---|---:|---:|---:|---:|
-| Kritis (P0) | 6 | 6 | 0 | 0 |
-| Tinggi (P1) | 13 | 12 | 1 | 0 |
-| Sedang/Rendah (P2) | 17 | 14 | 2 | 1 |
-| **Total** | **36** | **32** | **3** | **1** |
+| Kategori | Jumlah | Open | Partial | Fixed | Env |
+|---|---:|---:|---:|---:|---:|
+| Kritis (P0) | 6 | 5 | 0 | 1 | 0 |
+| Tinggi (P1) | 13 | 5 | 0 | 8 | 0 |
+| Sedang/Rendah (P2) | 17 | 14 | 2 | 0 | 1 |
+| **Total** | **36** | **24** | **2** | **9** | **1** |
 
-> Tidak ada temuan yang sudah `FIXED` penuh. Perbaikan dari `origin/stya` hanya menyentuh T-08 (sebagian), S-06 (sebagian), dan S-17 (sebagian).
+> Branch `fix/track-c-audit` menutup sembilan temuan: K-06, T-01, T-02, T-03, T-04, T-06, T-08, T-10, T-12. Temuan lain belum disentuh. Perbaikan dari `origin/stya` hanya menyentuh T-08 (sebagian), S-06 (sebagian), dan S-17 (sebagian).
 
 ---
 
@@ -271,6 +272,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - `normalizeJointPayload` harus memakai `project_id` dari request sebagai filter lookup drawing, bukan hanya `drawing_no`.
 - Tolak joint jika drawing tidak ditemukan di project tersebut.
 
+**Status: `FIXED`.**
+
+- Migrasi `2026_12_02_000002` menambahkan unique `(project_id, drawing_no)` setelah dedupe data lama.
+- `CrudController::prepareJointPayload()` mencari drawing di dalam project request; drawing tidak dikenal atau milik project lain → `422`, dan `project_id` joint selalu diwarisi dari drawing.
+- Create/update drawing menolak duplikat dengan `422`.
+- Verifikasi: `test_track_c_drawing_uniqueness_and_joint_reference`.
+
 ---
 
 ## 5. Temuan Tinggi (P1)
@@ -289,6 +297,12 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Dropdown hanya menampilkan status berikutnya yang valid + alasan.
 - Tampilkan stepper: `PLANNED → RECEIVED → ISSUED → FITUP_OK → WELDED → TESTED`.
 
+**Status: `FIXED`.**
+
+- `CrudController` menghitung `allowed_transitions` dan `status_stepper` di server untuk `index`, `show`, dan `update` joint.
+- `FabricationTab` dan `FieldErectionTab` mengisi dropdown dari `jointStatusOptions()`; status saat ini selalu ikut agar select tidak tampil kosong.
+- Verifikasi: `test_track_c_drawing_uniqueness_and_joint_reference` (role fabrication mendapat `['RECEIVED']`, stepper memuat `WELDED`).
+
 ---
 
 ### T-02 — Role Test Package tidak bisa melihat joint & tidak bisa menandai `TESTED`
@@ -306,6 +320,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Izinkan `testpackage.write` menandai `TESTED` lewat endpoint terbatas (bukan `joint.write` penuh).
 - Hapus fallback 28; tampilkan angka nyata atau "Belum ada data".
 
+**Status: `FIXED`.**
+
+- `AccessCatalog` memberi role `testpackage` izin `joint.view` + `joint.cross`; migrasi `2026_12_02_000003` menyinkronkan role di database.
+- `checkWrite()` mengizinkan `testpackage.write` mengubah joint hanya bila payload berisi `status=TESTED`; field lain pada request yang sama → `403`.
+- `TestPackageTab` menghitung readiness dari joint non-bolted project aktif; fallback `28` dihapus.
+- Verifikasi: `test_track_c_testpackage_role_and_project_scope`.
+
 ---
 
 ### T-03 — QA/QC bisa melompati fabrikasi (`PLANNED → NDT_OK`)
@@ -320,6 +341,12 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Inspeksi hanya boleh jika joint minimal `WELDED`.
 - Validasi transisi di server: `VISUAL_OK` hanya dari `WELDED`, `NDT_OK` hanya dari `VISUAL_OK`/`WELDED`.
 - Tampilkan status fabrikasi di modal inspeksi dan blokir dengan pesan jelas.
+
+**Status: `FIXED`.**
+
+- Gate inspeksi: joint welded minimal `WELDED`, joint bolted minimal `FITUP_OK`.
+- Transisi hasil inspeksi: `VISUAL_OK` hanya dari `WELDED`/`REPAIR`; `NDT_OK` hanya dari `VISUAL_OK`/`WELDED`/`REPAIR`; selain itu `422`.
+- Verifikasi: `test_track_c_inspection_gate_and_server_numbering` (VISUAL pada joint `FITUP_OK` → `422`).
 
 ---
 
@@ -337,6 +364,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - `generate-bom` harus upsert berdasarkan `(drawing_id, component_type, material_standard_id)` atau hapus baris auto sebelum generate.
 - Unique constraint `(drawing_id, item_no)`.
 - Tampilkan preview "baris baru / baris diperbarui" sebelum commit.
+
+**Status: `FIXED`.**
+
+- `AutoBomService` menghapus baris `GENERATED`/`FITUP_AUTO` lama dalam transaksi, menolak regenerate jika baris tersebut sudah dipakai issuing, lalu menomori ulang setelah `item_no` manual tertinggi.
+- `BillOfMaterial::creating` memakai `max(item_no)+1`; migrasi menambahkan unique `(drawing_id, item_no)`.
+- `POST /drawings/{id}/generate-bom?preview=1` mengembalikan rencana baris + jumlah baris yang diganti; UI meminta konfirmasi sebelum commit.
+- Verifikasi: `test_track_c_auto_bom_regeneration_is_idempotent` (dua kali generate tidak menambah baris; item manual `90` dipertahankan).
 
 ---
 
@@ -375,6 +409,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Backfill dari relasi yang ada atau minta user memilih project.
 - Tambahkan `project_id` ke validasi dan response.
 
+**Status: `FIXED`.**
+
+- Migrasi `2026_12_02_000001` menambahkan `project_id` ke `test_packages` dan `hse_logs`, membackfill TP dari `pkg_no`/`line_no`, dan unique `(project_id, pkg_no)`.
+- Tiga baris HSE legacy dibiarkan `NULL` karena tidak punya relasi project; penulisan baru wajib `project_id` valid.
+- `HseTab` dan `TestPackageTab` memfilter serta mengirim `project_id` project aktif.
+- Verifikasi: `test_track_c_testpackage_role_and_project_scope`, `test_track_c_hse_project_scope`, dan `GET /api/hse?project_id=…` hanya mengembalikan baris project tersebut.
+
 ---
 
 ### T-07 — Form receiving rusak: label surat jalan terikat ke vendor
@@ -410,6 +451,12 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Simpan counter per project/drawing di server, bukan di client.
 - Tampilkan preview nomor sebelum simpan.
 
+**Status: `FIXED`.**
+
+- Nomor laporan dibuat server di dalam transaksi dari `job_no` project + drawing + seq + jenis inspeksi + counter, dengan pengecekan duplikat.
+- Nilai `report_no` dari klien diabaikan; `QaqcTab` hanya menampilkan pratinjau dan tidak mengirim nomor final.
+- Verifikasi: `test_track_c_inspection_gate_and_server_numbering` (`QC-CLIENT-HARDCODED` tidak dipakai; nomor berawalan `QC-{job_no}-`).
+
 ---
 
 ### T-09 — Stok fallback issuing tidak department-scoped
@@ -443,6 +490,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 - Unique index untuk `pkg_no`, `report_no`, `issue_no`, `return_no`, `adjustment_no`.
 - Tangkap `QueryException` → `422` dengan pesan field.
 
+**Status: `FIXED`.**
+
+- `validateResourceInput()` menangani drawing, joint, inspection, test package, HSE, modul material, dan BOM: qty `min:0.01`, FK `exists:`, field wajib, dan enum status.
+- Unique index untuk `(project_id, drawing_no)`, `(drawing_id, item_no)`, `(project_id, pkg_no)`, dan `inspections.report_no`.
+- `QueryException` pada create/update diterjemahkan menjadi `422` dengan pesan field, bukan `500` SQLSTATE.
+- Verifikasi: `test_track_c_material_receiving_rejects_negative_qty`, `test_track_c_drawing_uniqueness_and_joint_reference`.
+
 ---
 
 ### T-11 — Issuing tidak dibatasi sisa BOM & bisa menautkan lot yang tidak sesuai
@@ -475,6 +529,13 @@ Skor kesiapan produksi: **belum layak produksi**. Perbaikan P0 (keamanan + integ
 **Perbaikan:**
 - Terapkan permission matrix di `checkRead()` untuk semua resource, atau dokumentasikan eksplisit bahwa read terbuka untuk user login.
 - Tambahkan test otorisasi per role/resource.
+
+**Status: `FIXED`.**
+
+- `CrudController::$readPermissions` + `checkRead()` menegakkan izin baca per resource; resource tanpa izin → `403`.
+- Role diberi izin baca yang memang dibutuhkan alurnya (mis. Material dapat `drawing.view`/`stock.view`, QA/QC dapat `bill-of-materials`), sehingga tidak ada menu yang mati.
+- `app.jsx` memuat resource secara toleran: `403` menjadi nilai kosong, error lain mempertahankan data lama dan menampilkan pesan sebagian.
+- Verifikasi: `test_track_c_read_permission_matrix`; smoke Playwright role HSE, Fabrication, dan Test Package tanpa error global.
 
 ---
 

@@ -71,7 +71,11 @@ export const api = {
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            throw new Error(data.message || `Error HTTP ${res.status}`);
+            const error = new Error(data.message || `Error HTTP ${res.status}`);
+            // Pemanggil perlu membedakan 403 (resource memang tidak diizinkan)
+            // dari gangguan jaringan/server agar loading dashboard tetap jalan.
+            error.status = res.status;
+            throw error;
         }
         return data;
     },

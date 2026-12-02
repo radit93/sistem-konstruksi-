@@ -4,10 +4,10 @@ namespace App\Services;
 
 use App\Models\BillOfMaterial;
 use App\Models\Drawing;
+use App\Models\FittingStandard;
 use App\Models\LineService;
 use App\Models\MaterialStandard;
 use App\Models\PipeSchedule;
-use App\Models\FittingStandard;
 use App\Models\PipingClassTemplate;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -87,80 +87,135 @@ class AutoBomService
      */
     public function generateForDrawing(Drawing $drawing): Collection
     {
+        return DB::transaction(function () use ($drawing) {
+            $autoRows = $this->replaceableAutoRows($drawing);
+
+            if ($autoRows->isNotEmpty()) {
+                BillOfMaterial::whereKey($autoRows->modelKeys())->delete();
+            }
+
+            // Item manual yang tersisa dipertahankan; nomor item baru mulai
+            // setelah nomor manual tertinggi agar unique (drawing_id, item_no)
+            // tidak pernah bentrok.
+            $itemNo = $this->nextItemNumber($drawing);
+
+            return collect($this->buildRows($drawing, $itemNo))
+                ->map(fn (array $row): BillOfMaterial => BillOfMaterial::create($row));
+        });
+    }
+
+    /**
+     * Hitung baris yang akan dihasilkan tanpa menulis ke database. Dipakai UI
+     * untuk menampilkan preview "baris baru / baris diganti" sebelum commit.
+     *
+     * @return array{replace_count: int, items: array<int, array<string, mixed>>}
+     *
+     * @throws ValidationException
+     */
+    public function previewForDrawing(Drawing $drawing): array
+    {
+        $autoRows = $this->replaceableAutoRows($drawing);
+
+        return [
+            'replace_count' => $autoRows->count(),
+            'items' => $this->buildRows($drawing, $this->nextItemNumber($drawing)),
+        ];
+    }
+
+    /**
+     * Baris auto (FITUP_AUTO/GENERATED) adalah draft yang boleh diregenerasi.
+     * Baris yang sudah dipakai issuing tidak boleh dihapus.
+     *
+     * @return Collection<int, BillOfMaterial>
+     *
+     * @throws ValidationException
+     */
+    private function replaceableAutoRows(Drawing $drawing): Collection
+    {
+        $autoRows = BillOfMaterial::query()
+            ->where('drawing_id', $drawing->id)
+            ->whereIn('source', ['GENERATED', 'FITUP_AUTO'])
+            ->get();
+
+        if ($autoRows->contains(fn (BillOfMaterial $bom): bool => $bom->issuings()->exists())) {
+            throw ValidationException::withMessages([
+                'drawing' => 'BOM hasil generate pada drawing ini sudah dipakai untuk pengeluaran material. Batalkan pengeluaran terkait sebelum generate ulang.',
+            ]);
+        }
+
+        return $autoRows;
+    }
+
+    private function nextItemNumber(Drawing $drawing): int
+    {
+        return (int) BillOfMaterial::query()
+            ->where('drawing_id', $drawing->id)
+            ->whereNotIn('source', ['GENERATED', 'FITUP_AUTO'])
+            ->pluck('item_no')
+            ->map(fn ($value): int => (int) $value)
+            ->max();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildRows(Drawing $drawing, int $startItemNo): array
+    {
         $pipingClass = $this->resolvePipingClass($drawing);
         $templates = $this->templatesFor($pipingClass);
         $diaInch = max(1.0, (float) ($drawing->total_dia_inch ?? 0));
         $joints = max(1, (int) ($drawing->total_joints ?? 0));
         $size = $drawing->size_range ?: '4"';
         $standards = MaterialStandard::query()->get();
+        $itemNo = $startItemNo;
+        $rows = [];
 
-        return DB::transaction(function () use ($drawing, $templates, $diaInch, $joints, $size, $standards) {
-            $previous = BillOfMaterial::query()
-                ->where('drawing_id', $drawing->id)
-                ->where('source', 'GENERATED')
-                ->get();
+        foreach ($templates as $template) {
+            $itemNo++;
+            $standardId = $template->material_standard_id
+                ?: $this->resolveStandardId($standards, $template);
 
-            if ($previous->contains(fn (BillOfMaterial $bom): bool => $bom->issuings()->exists())) {
-                throw ValidationException::withMessages([
-                    'drawing' => 'BOM hasil generate pada drawing ini sudah dipakai untuk pengeluaran material. Batalkan pengeluaran terkait sebelum generate ulang.',
-                ]);
-            }
+            $qty = match ($template->basis) {
+                'PER_DI' => $diaInch * (float) $template->ratio_formula,
+                'PER_JOINT' => $joints * (float) $template->ratio_formula,
+                default => (float) $template->ratio_formula,
+            };
+            $qty = round(max($qty, 0.01), 2);
 
-            if ($previous->isNotEmpty()) {
-                BillOfMaterial::whereKey($previous->modelKeys())->delete();
-            }
+            $unitPrice = match (true) {
+                stripos($template->component_type, 'pipe') !== false => 320000,
+                stripos($template->component_type, 'elbow') !== false => 185000,
+                stripos($template->component_type, 'flange') !== false => 295000,
+                stripos($template->component_type, 'gasket') !== false => 75000,
+                stripos($template->component_type, 'bolt') !== false => 45000,
+                default => 100000,
+            };
+            $totalPrice = round($qty * $unitPrice, 2);
 
-            $itemNo = 0;
-            $generated = collect();
+            $row = [
+                'project_id' => $drawing->project_id,
+                'drawing_id' => $drawing->id,
+                'material_standard_id' => $standardId,
+                'spool_no' => 'SP-01',
+                'item_no' => (string) $itemNo,
+                'component_type' => $template->component_type,
+                'description' => $template->description,
+                'size' => $size,
+                'rating_sch' => $template->default_rating_sch,
+                'material_spec' => $template->material_spec,
+                'qty' => $qty,
+                'unit' => $template->unit,
+                'unit_price' => $unitPrice,
+                'total_price' => $totalPrice,
+                'tag_number' => $this->tagNumber($template->component_type, $itemNo),
+                'department_id' => $drawing->department_id,
+                'source' => 'GENERATED',
+            ];
 
-            foreach ($templates as $template) {
-                $itemNo++;
+            $rows[] = FittingStandard::enrichBom(PipeSchedule::enrichBom($row));
+        }
 
-                $qty = match ($template->basis) {
-                    'PER_DI' => $diaInch * (float) $template->ratio_formula,
-                    'PER_JOINT' => $joints * (float) $template->ratio_formula,
-                    default => (float) $template->ratio_formula,
-                };
-                $qty = round(max($qty, 0.01), 2);
-
-                $unitPrice = match (true) {
-                    stripos($template->component_type, 'pipe') !== false => 320000,
-                    stripos($template->component_type, 'elbow') !== false => 185000,
-                    stripos($template->component_type, 'flange') !== false => 295000,
-                    stripos($template->component_type, 'gasket') !== false => 75000,
-                    stripos($template->component_type, 'bolt') !== false => 45000,
-                    default => 100000,
-                };
-                $totalPrice = round($qty * $unitPrice, 2);
-
-                $row = [
-                    'project_id' => $drawing->project_id,
-                    'drawing_id' => $drawing->id,
-                    'material_standard_id' => $template->material_standard_id
-                        ?: $this->resolveStandardId($standards, $template),
-                    'spool_no' => 'SP-01',
-                    'item_no' => (string) $itemNo,
-                    'component_type' => $template->component_type,
-                    'description' => $template->description,
-                    'size' => $size,
-                    'rating_sch' => $template->default_rating_sch,
-                    'material_spec' => $template->material_spec,
-                    'qty' => $qty,
-                    'unit' => $template->unit,
-                    'unit_price' => $unitPrice,
-                    'total_price' => $totalPrice,
-                    'tag_number' => $this->tagNumber($template->component_type, $itemNo),
-                    'department_id' => $drawing->department_id,
-                    'source' => 'GENERATED',
-                ];
-
-                $row = PipeSchedule::enrichBom($row);
-                $row = FittingStandard::enrichBom($row);
-                $generated->push(BillOfMaterial::create($row));
-            }
-
-            return $generated;
-        });
+        return $rows;
     }
 
     /**

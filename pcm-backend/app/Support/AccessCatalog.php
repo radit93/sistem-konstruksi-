@@ -159,6 +159,7 @@ class AccessCatalog
 
             'testpackage' => [
                 'dashboard.view',
+                'joint.view', 'joint.cross',
                 'testpackage.view', 'testpackage.write',
                 'milestone.view', 'milestone.write',
             ],

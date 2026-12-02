@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Drawing;
+use App\Models\Project;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -22,8 +23,9 @@ class DrawingUploadTest extends TestCase
 
         $file = UploadedFile::fake()->create('ISO_2428_M15_SHT2.dwg', 2048, 'application/acad');
 
-        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
             ->post('/api/drawings', [
+                'project_id' => Project::query()->value('id'),
                 'drawing_no' => '2428-M-15-MPP-AB-SHT2',
                 'title' => 'Main Process Piping Line MPP-AB Sheet 2',
                 'line_no' => 'MPP-AB-2428',
@@ -68,7 +70,7 @@ class DrawingUploadTest extends TestCase
         $login->assertOk();
         $token = $login->json('token');
 
-        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson('/api/projects', [
                 'client' => 'PT Test Client',
                 'name' => 'Proyek Test Eng',

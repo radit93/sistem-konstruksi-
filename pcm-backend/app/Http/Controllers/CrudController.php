@@ -36,6 +36,7 @@ use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -249,6 +250,45 @@ class CrudController extends Controller
     ];
 
     /**
+     * Read permissions per resource. A resource without an entry is readable by
+     * any authenticated user (the project list is navigation data). Resources
+     * with an entry require at least one of the listed permissions, matching the
+     * catalog in AccessCatalog.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private array $readPermissions = [
+        'drawings' => ['drawing.view', 'stock.view', 'inspection.view', 'inspection.write', 'joint.view', 'joint.write', 'testpackage.view'],
+        'joints' => ['joint.view', 'joint.write', 'inspection.view', 'inspection.write', 'testpackage.view', 'testpackage.write', 'stock.view'],
+        'inspections' => ['inspection.view', 'inspection.write'],
+        'test-packages' => ['testpackage.view', 'testpackage.write', 'inspection.view', 'inspection.write'],
+        'hse' => ['hse.view', 'hse.write'],
+        'stock' => ['stock.view', 'stock.write', 'material_inspection.view', 'material_inspection.write'],
+        'scopes' => ['scope.view', 'scope.write', 'progress.write', 'report.view'],
+        'progress' => ['progress.write', 'scope.view', 'report.view'],
+        'daily-progress' => ['progress.write', 'scope.view', 'report.view'],
+        'bill-of-materials' => ['drawing.view', 'stock.view', 'inspection.view', 'inspection.write'],
+        'engineering-boqs' => ['drawing.view', 'stock.view', 'scope.view'],
+        'document-controls' => ['drawing.view', 'stock.view'],
+        'line-services' => ['drawing.view', 'stock.view'],
+        'material-standards' => ['drawing.view', 'stock.view', 'material_inspection.view', 'material_inspection.write', 'joint.view'],
+        'fitting-standards' => ['drawing.view', 'stock.view'],
+        'fitting-catalogs' => ['drawing.view', 'stock.view'],
+        'pipe-standards' => ['drawing.view', 'stock.view'],
+        'pipe-schedules' => ['drawing.view', 'stock.view'],
+        'piping-class-templates' => ['drawing.view', 'stock.view'],
+        'system-parameters' => ['project.view', 'drawing.view'],
+        'welding-maps' => ['drawing.view', 'stock.view', 'joint.view', 'joint.write'],
+        'project-milestones' => ['milestone.view', 'milestone.write'],
+        'project-members' => ['project.view', 'scope.view'],
+        'budget-items' => ['scope.view', 'scope.write'],
+        'material-receivings' => ['stock.view', 'material_inspection.view', 'material_inspection.write'],
+        'material-inspections' => ['material_inspection.view', 'material_inspection.write'],
+        'material-storings' => ['stock.view', 'stock.write'],
+        'material-issuings' => ['stock.view', 'stock.write'],
+    ];
+
+    /**
      * Owning department per resource, used when superadmin creates a row while
      * no department filter is active. Without this the row would be invisible
      * to every operational role.
@@ -289,9 +329,18 @@ class CrudController extends Controller
     {
         [$model, $permissions] = $this->resolve($res);
         $permission = $permissions[$action];
+        $user = $request->user();
+
+        // Test Package hanya boleh mengubah status joint menjadi TESTED; field
+        // lain tetap ditolak di update(). Hak tulis joint penuh tidak diberikan.
+        if ($res === 'joints' && $action === 'update'
+            && ! $user->hasPermission($permission)
+            && $user->hasPermission('testpackage.write')) {
+            return;
+        }
 
         abort_unless(
-            $request->user()->hasPermission($permission),
+            $user->hasPermission($permission),
             403,
             'Akses ditolak: butuh izin '.$permission
         );
@@ -299,19 +348,22 @@ class CrudController extends Controller
 
     private function checkRead(Request $request, string $res): void
     {
-        $permission = match ($res) {
-            'material-inspections' => 'material_inspection.view',
-            'material-receivings', 'material-storings', 'material-issuings' => 'stock.view',
-            default => null,
-        };
+        $permissions = $this->readPermissions[$res] ?? null;
 
-        if ($permission !== null) {
-            abort_unless(
-                $request->user()?->hasPermission($permission),
-                403,
-                'Akses ditolak: butuh izin '.$permission
-            );
+        if ($permissions === null) {
+            return;
         }
+
+        $user = $request->user();
+        $allowed = collect($permissions)->some(
+            fn (string $permission): bool => $user?->hasPermission($permission)
+        );
+
+        abort_unless(
+            $allowed,
+            403,
+            'Akses ditolak: butuh izin baca '.implode(' atau ', $permissions)
+        );
     }
 
     /**
@@ -542,7 +594,13 @@ class CrudController extends Controller
         }
 
         // app.jsx memanggil api.get('/x') lalu memakai hasilnya sebagai array langsung.
-        return response()->json($q->orderByDesc('id')->get());
+        $items = $q->orderByDesc('id')->get();
+
+        if ($res === 'joints') {
+            $items->each(fn (Joint $joint) => $this->appendJointMeta($joint, $request->user()));
+        }
+
+        return response()->json($items);
     }
 
     public function show(Request $request, string $res, int $id)
@@ -561,9 +619,13 @@ class CrudController extends Controller
             default => [],
         };
 
-        return response()->json(
-            $this->scope($request, $model::with($with), $res)->findOrFail($id)
-        );
+        $item = $this->scope($request, $model::with($with), $res)->findOrFail($id);
+
+        if ($res === 'joints') {
+            $this->appendJointMeta($item, $request->user());
+        }
+
+        return response()->json($item);
     }
 
     public function store(Request $request, string $res)
@@ -572,6 +634,16 @@ class CrudController extends Controller
         [$model] = $this->resolve($res);
 
         $data = $request->all();
+        $this->validateResourceInput($request, $res, $data);
+
+        if ($res === 'drawings') {
+            $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']));
+        }
+
+        if ($res === 'test-packages') {
+            $this->assertTestPackageUnique((int) $data['project_id'], trim((string) $data['pkg_no']));
+        }
+
         if ($res === 'drawings' && $request->hasFile('file')) {
             $path = $request->file('file')->store('drawings', 'public');
             $data['scan_path'] = '/storage/'.$path;
@@ -691,7 +763,8 @@ class CrudController extends Controller
             $data['project_id'] = $receiving->project_id;
         }
 
-        // QA-QC: Auto-update joint status when inspection passes or fails
+        // QA-QC: inspeksi hanya boleh setelah joint mencapai tahap fabrikasi
+        // yang disyaratkan. Status joint juga diperbarui server-side.
         if ($res === 'inspections') {
             $joint = Joint::query()->find($data['joint_id'] ?? null);
             if (! $joint) {
@@ -700,21 +773,54 @@ class CrudController extends Controller
                 ]);
             }
 
-            // Nomor laporan yang masih berupa placeholder diganti dengan nomor
-            // traceable project/drawing/joint/type yang konsisten.
-            $reportNo = (string) ($data['report_no'] ?? '');
-            if ($reportNo === '' || str_starts_with($reportNo, 'QC-SEQ') || str_starts_with($reportNo, 'QC-VR') || str_starts_with($reportNo, 'AUTO')) {
-                $drawing = Drawing::query()->where('drawing_no', $joint->drawing_no)->first();
-                $project = $drawing?->project;
-                $projectCode = $project?->job_no ?: $project?->code ?: 'PROJECT';
-                $drawingCode = strtoupper((string) preg_replace('/[^A-Z0-9]/i', '', $drawing?->drawing_no ?: $joint->drawing_no ?: 'ISO'));
-                $kind = strtoupper((string) ($data['kind'] ?? 'VISUAL'));
-                $kindCode = in_array($kind, ['RT', 'PT', 'UT', 'PMI'], true) ? $kind : 'VT';
-                $count = Inspection::query()->where('joint_id', $joint->id)->where('kind', $kind)->count() + 1;
-                $data['report_no'] = sprintf('QC-%s-%s-J%s-%s-%02d', $projectCode, $drawingCode, str_pad((string) ($joint->seq ?: 1), 2, '0', STR_PAD_LEFT), $kindCode, $count);
+            $kind = strtoupper((string) ($data['kind'] ?? 'VISUAL'));
+            $result = strtoupper((string) ($data['result'] ?? ''));
+            $data['kind'] = $kind;
+            $data['result'] = $result;
+
+            $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+            $currentStatus = strtoupper((string) ($joint->status ?: 'PLANNED'));
+            $allowedFrom = $kind === 'VISUAL'
+                ? ($isBolted ? ['FITUP_OK', 'REPAIR'] : ['WELDED', 'REPAIR'])
+                : ['WELDED', 'VISUAL_OK', 'REPAIR'];
+
+            if (! in_array($currentStatus, $allowedFrom, true)) {
+                $minimum = $isBolted && $kind === 'VISUAL' ? 'FITUP_OK' : 'WELDED';
+
+                throw ValidationException::withMessages([
+                    'joint_id' => "Joint berstatus {$currentStatus}. Inspeksi {$kind} baru boleh dilakukan setelah status minimal {$minimum}.",
+                ]);
             }
 
-            $inspection = DB::transaction(function () use ($model, $data) {
+            // Server adalah penerbit nomor laporan; nilai dari klien diabaikan.
+            unset($data['report_no']);
+
+            $inspection = DB::transaction(function () use ($model, $data, $joint, $kind) {
+                $drawing = Drawing::query()
+                    ->where('project_id', $joint->project_id)
+                    ->where('drawing_no', $joint->drawing_no)
+                    ->first()
+                    ?? Drawing::query()->where('drawing_no', $joint->drawing_no)->first();
+
+                $project = $drawing?->project;
+                $projectCode = strtoupper((string) preg_replace('/[^A-Za-z0-9-]/', '', (string) ($project?->job_no ?: $project?->code ?: 'PROJECT'))) ?: 'PROJECT';
+                $drawingCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]/i', '', $drawing?->drawing_no ?: $joint->drawing_no ?: 'ISO'));
+                $kindCode = in_array($kind, ['RT', 'PT', 'UT', 'PMI'], true) ? $kind : 'VT';
+                $seq = str_pad((string) ($joint->seq ?: 1), 2, '0', STR_PAD_LEFT);
+
+                $count = Inspection::query()
+                    ->where('joint_id', $joint->id)
+                    ->where('kind', $kind)
+                    ->lockForUpdate()
+                    ->count() + 1;
+
+                do {
+                    $reportNo = sprintf('QC-%s-%s-J%s-%s-%02d', $projectCode, $drawingCode, $seq, $kindCode, $count);
+                    $count++;
+                } while (Inspection::query()->where('report_no', $reportNo)->exists());
+
+                $data['report_no'] = $reportNo;
+
                 $inspection = $model::create($data);
                 $jointId = $inspection->joint_id;
 
@@ -838,10 +944,15 @@ class CrudController extends Controller
             );
         }
 
-        $obj = $model::create($data);
+        try {
+            $obj = $model::create($data);
+        } catch (QueryException $exception) {
+            $this->throwDuplicateException($exception);
+        }
 
         if ($res === 'joints') {
             $obj->load('inspections');
+            $this->appendJointMeta($obj, $request->user());
         } elseif ($res === 'welding-maps') {
             $this->syncWeldingMapToJoint($obj);
         } elseif ($res === 'drawings') {
@@ -859,6 +970,39 @@ class CrudController extends Controller
         $obj = $this->scope($request, $model::query(), $res)->findOrFail($id);
 
         $data = $request->all();
+
+        if ($res === 'joints') {
+            $user = $request->user();
+
+            if (! $user->hasPermission('joint.write') && $user->hasPermission('testpackage.write')) {
+                $data = array_intersect_key($data, ['status' => true]);
+
+                if (strtoupper((string) ($data['status'] ?? '')) !== 'TESTED') {
+                    abort(403, 'Role Test Package hanya boleh menandai status TESTED.');
+                }
+            }
+        }
+
+        $this->validateResourceInput($request, $res, $data, $id);
+
+        if ($res === 'drawings') {
+            $projectId = (int) ($data['project_id'] ?? $obj->project_id);
+            $drawingNo = trim((string) ($data['drawing_no'] ?? $obj->drawing_no));
+
+            if ($projectId && $drawingNo !== '') {
+                $this->assertDrawingUnique($projectId, $drawingNo, $id);
+            }
+        }
+
+        if ($res === 'test-packages') {
+            $projectId = (int) ($data['project_id'] ?? $obj->project_id);
+            $pkgNo = trim((string) ($data['pkg_no'] ?? $obj->pkg_no));
+
+            if ($projectId && $pkgNo !== '') {
+                $this->assertTestPackageUnique($projectId, $pkgNo, $id);
+            }
+        }
+
         if (in_array($res, ['material-receivings', 'material-storings', 'material-issuings'], true)
             && array_key_exists('project_id', $data)
             && empty($data['project_id'])) {
@@ -883,10 +1027,17 @@ class CrudController extends Controller
                 }
 
                 $payload = $this->assignRepairNumber($obj, $payload);
-                $obj->update($payload);
+
+                try {
+                    $obj->update($payload);
+                } catch (QueryException $exception) {
+                    $this->throwDuplicateException($exception);
+                }
 
                 return $obj->fresh()->load('inspections');
             });
+
+            $this->appendJointMeta($joint, $request->user());
 
             return response()->json($joint);
         }
@@ -1061,7 +1212,12 @@ class CrudController extends Controller
             );
         }
 
-        $obj->update($data);
+        try {
+            $obj->update($data);
+        } catch (QueryException $exception) {
+            $this->throwDuplicateException($exception);
+        }
+
         if ($res === 'welding-maps') {
             $this->syncWeldingMapToJoint($obj->fresh());
         } elseif ($res === 'drawings' && isset($data['fitup_specs'])) {
@@ -1083,7 +1239,10 @@ class CrudController extends Controller
 
         $standards = MaterialStandard::all();
         $pipeStandards = PipeStandard::all();
-        $itemNo = (int) BillOfMaterial::where('drawing_id', $drawing->id)->count();
+        $itemNo = (int) BillOfMaterial::where('drawing_id', $drawing->id)
+            ->pluck('item_no')
+            ->map(fn ($value): int => (int) $value)
+            ->max();
 
         foreach ($specs as $index => $spec) {
             $size = trim((string) ($spec['size'] ?? ''));
@@ -1279,14 +1438,52 @@ class CrudController extends Controller
                 'drawing_no' => 'Drawing isometric wajib dipilih untuk joint.',
             ]);
         }
+        $drawingProvided = $joint === null || array_key_exists('drawing_no', $data);
+        $projectProvided = array_key_exists('project_id', $data)
+            && $data['project_id'] !== ''
+            && $data['project_id'] !== null;
+
+        if ($projectProvided && ! Project::query()->whereKey((int) $data['project_id'])->exists()) {
+            throw ValidationException::withMessages([
+                'project_id' => 'Project tidak ditemukan.',
+            ]);
+        }
+
         $data['drawing_no'] = $drawingNo;
 
-        // Drawing adalah sumber kebenaran project; nilai dari klien hanya
-        // dipakai bila drawing belum terdaftar (data lama).
-        $drawingProjectId = Drawing::query()->where('drawing_no', $drawingNo)->value('project_id');
-        $projectId = $drawingProjectId ?: ($data['project_id'] ?? $joint?->project_id);
-        if ($projectId) {
-            $data['project_id'] = (int) $projectId;
+        // Drawing adalah sumber kebenaran project. Lookup selalu dibatasi
+        // project yang dipilih agar drawing bernomor sama di project lain tidak
+        // menimpa project joint secara diam-diam.
+        if ($joint === null || $drawingProvided || $projectProvided) {
+            $drawingQuery = Drawing::query()->where('drawing_no', $drawingNo);
+
+            if ($projectProvided) {
+                $drawingQuery->where('project_id', (int) $data['project_id']);
+            } elseif ($joint?->project_id) {
+                $drawingQuery->where('project_id', $joint->project_id);
+            }
+
+            $drawings = $drawingQuery->get();
+
+            if ($drawings->isEmpty()) {
+                $existsElsewhere = Drawing::query()->where('drawing_no', $drawingNo)->exists();
+
+                throw ValidationException::withMessages([
+                    'drawing_no' => $existsElsewhere
+                        ? "Drawing {$drawingNo} terdaftar pada project lain, bukan project yang dipilih."
+                        : "Drawing {$drawingNo} tidak ditemukan. Daftarkan drawing terlebih dahulu.",
+                ]);
+            }
+
+            if ($drawings->count() > 1) {
+                throw ValidationException::withMessages([
+                    'project_id' => "Drawing {$drawingNo} terdaftar di beberapa project; pilih project terlebih dahulu.",
+                ]);
+            }
+
+            $data['project_id'] = (int) $drawings->first()->project_id;
+        } else {
+            unset($data['project_id']);
         }
 
         // repair_cycle ditentukan server saat nomor repair dibuat.
@@ -1297,8 +1494,10 @@ class CrudController extends Controller
             $seq = $data['seq'] ?? null;
             if ($seq !== null && $seq !== '') {
                 $spool = $data['spool_no'] ?? $joint?->spool_no;
+                $projectIdForSeq = $data['project_id'] ?? $joint?->project_id;
                 $duplicate = Joint::query()
                     ->where('drawing_no', $drawingNo)
+                    ->when($projectIdForSeq, fn (Builder $query) => $query->where('project_id', $projectIdForSeq))
                     ->where('seq', (int) $seq)
                     ->when(
                         $spool !== null && $spool !== '',
@@ -1386,51 +1585,215 @@ class CrudController extends Controller
             return;
         }
 
-        $constructionStatuses = ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED', 'TESTED'];
-        $qaqcStatuses = ['VISUAL_OK', 'NDT_OK', 'REPAIR'];
-        $allStatuses = array_merge($constructionStatuses, $qaqcStatuses);
+        $allStatuses = ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'REPAIR', 'TESTED'];
         if (! in_array($next, $allStatuses, true)) {
             throw ValidationException::withMessages(['status' => 'Status joint tidak dikenal.']);
         }
 
-        if (in_array($next, ['VISUAL_OK', 'NDT_OK'], true) && ! $user->hasPermission('inspection.write')) {
-            throw ValidationException::withMessages(['status' => 'Status Visual/NDT hanya boleh diubah lewat Inspection.']);
-        }
-        if ($next === 'REPAIR' && ! $user->hasPermission('joint.write')) {
-            throw ValidationException::withMessages(['status' => 'Status REPAIR hanya boleh diubah oleh Construction.']);
-        }
-        if ($next === 'TESTED' && ! $user->hasPermission('testpackage.write')) {
-            throw ValidationException::withMessages(['status' => 'Status TESTED hanya boleh diubah oleh Test Package.']);
+        if (in_array($next, $this->allowedJointTransitions($joint, $user), true)) {
+            return;
         }
 
-        $allowed = [
+        $structural = $this->jointTransitionMap($joint)[$current] ?? [];
+        if (in_array($next, $structural, true)) {
+            $message = in_array($next, ['VISUAL_OK', 'NDT_OK'], true)
+                ? 'Status Visual/NDT hanya boleh diubah lewat Inspection.'
+                : ($next === 'TESTED'
+                    ? 'Status TESTED hanya boleh diubah oleh Test Package.'
+                    : 'Role Anda tidak memiliki izin untuk transisi status ini.');
+
+            throw ValidationException::withMessages(['status' => $message]);
+        }
+
+        throw ValidationException::withMessages([
+            'status' => "Transisi status {$current} ke {$next} tidak valid.",
+        ]);
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    private function jointTransitionMap(Joint $joint): array
+    {
+        $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+
+        return [
             'PLANNED' => ['RECEIVED'],
             'RECEIVED' => ['ISSUED'],
             'ISSUED' => ['FITUP_OK'],
-            'FITUP_OK' => ['WELDED'],
-            'WELDED' => ['TESTED'],
+            'FITUP_OK' => $isBolted ? ['VISUAL_OK', 'TESTED'] : ['WELDED'],
+            'WELDED' => $isBolted ? [] : ['VISUAL_OK', 'TESTED'],
             'VISUAL_OK' => ['NDT_OK', 'REPAIR'],
             'NDT_OK' => ['TESTED', 'REPAIR'],
-            'REPAIR' => ['WELDED', 'VISUAL_OK', 'NDT_OK'],
+            'REPAIR' => $isBolted ? ['VISUAL_OK', 'TESTED'] : ['WELDED', 'VISUAL_OK', 'NDT_OK'],
             'TESTED' => [],
         ];
+    }
 
-        // Sambungan bolted tidak punya tahap las: setelah fit-up langsung ke
-        // inspeksi visual, dan dipasang tanpa WELDED.
-        if (strtoupper((string) $joint->joint_type) === 'BOLTED') {
-            $allowed['FITUP_OK'] = ['VISUAL_OK', 'TESTED'];
-            if ($next === 'WELDED') {
-                throw ValidationException::withMessages([
-                    'status' => 'Sambungan bolted tidak melewati tahap pengelasan.',
-                ]);
+    /**
+     * Transisi yang benar-benar bisa dipilih user saat ini; dipakai juga oleh
+     * frontend agar dropdown tidak menawarkan status yang akan ditolak server.
+     *
+     * @return array<int, string>
+     */
+    private function allowedJointTransitions(Joint $joint, $user): array
+    {
+        $current = strtoupper((string) ($joint->status ?: 'PLANNED'));
+
+        return array_values(array_filter(
+            $this->jointTransitionMap($joint)[$current] ?? [],
+            function (string $next) use ($user): bool {
+                if (in_array($next, ['VISUAL_OK', 'NDT_OK'], true)) {
+                    return $user->hasPermission('inspection.write');
+                }
+                if ($next === 'TESTED') {
+                    return $user->hasPermission('testpackage.write');
+                }
+
+                return $user->hasPermission('joint.write');
             }
-        }
+        ));
+    }
 
-        if (! in_array($next, $allowed[$current] ?? [], true)) {
+    /**
+     * @return array<int, string>
+     */
+    private function jointStatusStepper(Joint $joint): array
+    {
+        return strtoupper((string) $joint->joint_type) === 'BOLTED'
+            ? ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'VISUAL_OK', 'TESTED']
+            : ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'];
+    }
+
+    private function appendJointMeta(Joint $joint, $user): Joint
+    {
+        $joint->setAttribute('allowed_transitions', $this->allowedJointTransitions($joint, $user));
+        $joint->setAttribute('status_stepper', $this->jointStatusStepper($joint));
+
+        return $joint;
+    }
+
+    /**
+     * Validasi input kritis. Field lain tetap fleksibel agar payload UI lama
+     * tidak putus, tetapi referensi dan angka yang merusak laporan ditolak.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function validateResourceInput(Request $request, string $res, array $data, ?int $id = null): void
+    {
+        $required = $id === null ? 'required' : 'sometimes';
+
+        match ($res) {
+            'drawings' => $request->validate([
+                'project_id' => [$required, 'integer', 'exists:projects,id'],
+                'drawing_no' => [$required, 'string', 'max:128'],
+                'line_no' => ['nullable', 'string', 'max:128'],
+                'total_dia_inch' => ['nullable', 'numeric', 'min:0'],
+                'total_joints' => ['nullable', 'integer', 'min:0'],
+                'total_spools' => ['nullable', 'integer', 'min:0'],
+            ]),
+            'joints' => $request->validate([
+                'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'drawing_no' => [$required, 'string', 'max:128'],
+                'spool_no' => ['nullable', 'string', 'max:64'],
+                'seq' => ['nullable', 'integer', 'min:1'],
+                'size_in' => ['nullable', 'numeric', 'min:0.01'],
+                'status' => ['nullable', 'string', 'max:32'],
+            ]),
+            'inspections' => $request->validate([
+                'joint_id' => [$required, 'integer', 'exists:joints,id'],
+                'kind' => [$required, 'in:VISUAL,RT,PT,UT,PMI'],
+                'result' => [$required, 'in:PASS,FAIL'],
+                'insp_date' => ['nullable', 'date'],
+                'inspector' => ['nullable', 'string', 'max:255'],
+            ]),
+            'test-packages' => $request->validate([
+                'project_id' => [$required, 'integer', 'exists:projects,id'],
+                'pkg_no' => [$required, 'string', 'max:64'],
+                'system_name' => ['nullable', 'string', 'max:255'],
+                'line_no' => ['nullable', 'string', 'max:64'],
+                'test_pressure_bar' => ['nullable', 'numeric', 'min:0'],
+                'holding_time_min' => ['nullable', 'integer', 'min:0'],
+                'schedule_date' => ['nullable', 'date'],
+                'status' => ['nullable', 'string', 'max:32'],
+                'punch_list_open' => ['nullable', 'integer', 'min:0'],
+            ]),
+            'hse' => $request->validate([
+                'project_id' => [$required, 'integer', 'exists:projects,id'],
+                'log_date' => ['nullable', 'date'],
+                'kind' => [$required, 'string', 'max:64'],
+                'description' => [$required, 'string'],
+                'action_taken' => ['nullable', 'string'],
+                'status' => ['nullable', 'in:open,closed'],
+            ]),
+            'material-receivings' => $request->validate([
+                'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'qty' => [$required, 'numeric', 'min:0.01'],
+                'accepted_qty' => ['nullable', 'numeric', 'min:0'],
+                'material_standard_id' => ['nullable', 'integer', 'exists:material_standards,id'],
+                'arrival_date' => ['nullable', 'date'],
+            ]),
+            'material-storings' => $request->validate([
+                'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'stock_in' => ['nullable', 'numeric', 'min:0'],
+                'stock_out' => ['nullable', 'numeric', 'min:0'],
+            ]),
+            'material-issuings' => $request->validate([
+                'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'qty' => [$required, 'numeric', 'min:0.01'],
+                'material_storing_id' => ['nullable', 'integer', 'exists:material_storings,id'],
+                'bom_id' => ['nullable', 'integer', 'exists:bill_of_materials,id'],
+            ]),
+            'bill-of-materials' => $request->validate([
+                'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
+                'item_no' => ['nullable', 'string', 'max:32'],
+                'qty' => [$required, 'numeric', 'min:0.01'],
+                'unit_price' => ['nullable', 'numeric', 'min:0'],
+            ]),
+            default => null,
+        };
+    }
+
+    private function assertDrawingUnique(int $projectId, string $drawingNo, ?int $ignoreId = null): void
+    {
+        $exists = Drawing::query()
+            ->where('project_id', $projectId)
+            ->where('drawing_no', $drawingNo)
+            ->when($ignoreId, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+
+        if ($exists) {
             throw ValidationException::withMessages([
-                'status' => "Transisi status {$current} ke {$next} tidak valid.",
+                'drawing_no' => "Drawing {$drawingNo} sudah terdaftar pada project ini.",
             ]);
         }
+    }
+
+    private function assertTestPackageUnique(int $projectId, string $pkgNo, ?int $ignoreId = null): void
+    {
+        $exists = TestPackage::query()
+            ->where('project_id', $projectId)
+            ->where('pkg_no', $pkgNo)
+            ->when($ignoreId, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'pkg_no' => "Nomor test package {$pkgNo} sudah dipakai pada project ini.",
+            ]);
+        }
+    }
+
+    private function throwDuplicateException(QueryException $exception): never
+    {
+        if ($exception->getCode() === '23000') {
+            throw ValidationException::withMessages([
+                'data' => 'Data duplikat: nilai unik sudah dipakai. Periksa nomor dokumen atau item.',
+            ]);
+        }
+
+        throw $exception;
     }
 
     private function syncWeldingMapToJoint(WeldingMap $map): void

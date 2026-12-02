@@ -11,6 +11,8 @@ import {
     emptyConstructionFields,
     formatJointSpec,
     formatNps,
+    JOINT_STATUS_LABELS,
+    jointStatusOptions,
     pickConstructionFields
 } from './ConstructionChecklist';
 
@@ -80,13 +82,6 @@ export function FieldErectionTab({
     const [createError, setCreateError] = useState('');
 
     const canEdit = can(user, 'joint.write');
-    const canQcEdit = can(user, 'inspection.write');
-    const canTestEdit = can(user, 'testpackage.write');
-    const editableStatus = (status) => {
-        if (['VISUAL_OK', 'NDT_OK'].includes(status)) return canQcEdit;
-        if (status === 'TESTED') return canTestEdit;
-        return canEdit;
-    };
 
     const activeProject = useMemo(
         () => projects.find(project => String(project.id) === String(activeProjectId)) || null,
@@ -513,24 +508,17 @@ export function FieldErectionTab({
                                         <PcmSelect
                                             value={editData.status}
                                             onChange={e => setEditData({ ...editData, status: e.target.value })}
-                                            disabled={!editableStatus(selectedJoint.status)}
+                                            disabled={jointStatusOptions(selectedJoint).length <= 1}
                                         >
-                                            <option value="PLANNED" disabled={selectedJoint.status !== 'PLANNED'}>PLANNED (Terdaftar)</option>
-                                            <option value="RECEIVED" disabled={!canEdit}>RECEIVED (Material Lapangan Diterima)</option>
-                                            <option value="ISSUED" disabled={!canEdit}>ISSUED (Spool Siap Dipasang)</option>
-                                            <option value="FITUP_OK" disabled={!canEdit}>FITUP_OK (Tack Weld / Assembly OK)</option>
-                                            {!selectedBolted && <option value="WELDED" disabled={!canEdit}>WELDED (Selesai Las Erection)</option>}
-                                            <option value="REPAIR" disabled={!canEdit}>REPAIR (Perbaikan Defect)</option>
-                                            {(canQcEdit || editData.status === 'VISUAL_OK') && (
-                                                <option value="VISUAL_OK" disabled={!canQcEdit}>VISUAL_OK (Visual QC Lapangan Lolos)</option>
-                                            )}
-                                            {(canQcEdit || editData.status === 'NDT_OK') && (
-                                                <option value="NDT_OK" disabled={!canQcEdit}>NDT_OK (NDT Tie-in Lolos)</option>
-                                            )}
-                                            {(canTestEdit || editData.status === 'TESTED') && (
-                                                <option value="TESTED" disabled={!canTestEdit}>TESTED (Hydrotested)</option>
-                                            )}
+                                            {jointStatusOptions(selectedJoint).map(status => (
+                                                <option key={status} value={status}>
+                                                    {JOINT_STATUS_LABELS[status] || status}
+                                                </option>
+                                            ))}
                                         </PcmSelect>
+                                        <small className="text-muted">
+                                            Pilihan status mengikuti izin role dan tahap joint saat ini.
+                                        </small>
                                         {selectedBolted && (
                                             <small className="text-muted">Sambungan bolted tidak melewati tahap pengelasan.</small>
                                         )}

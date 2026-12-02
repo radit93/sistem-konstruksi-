@@ -120,35 +120,49 @@ function App() {
     const loadData = useCallback(async () => {
         if (!api.getToken()) return;
         setDataLoading(true);
+
+        // Satu resource yang ditolak (403) tidak boleh mematikan dashboard.
+        // Resource yang diizinkan tetap dimuat; data lama dipertahankan saat
+        // gangguan jaringan agar layar tidak kosong tiba-tiba.
+        const loadResource = async (endpoint, setter, emptyValue = []) => {
+            try {
+                const data = await api.get(endpoint);
+                setter(data ?? emptyValue);
+                return { endpoint, ok: true };
+            } catch (err) {
+                if (err.status === 401) throw err;
+                if (err.status === 403) setter(emptyValue);
+                return { endpoint, ok: false, status: err.status, message: err.message };
+            }
+        };
+
         try {
             // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
-            const [ovRes, dwRes, jtRes] = await Promise.all([
-                api.get('/overview'),
-                api.get('/drawings'),
-                api.get('/joints'),
+            const first = await Promise.all([
+                loadResource('/overview', setOverview, null),
+                loadResource('/drawings', setDrawings),
+                loadResource('/joints', setJoints),
             ]);
-            const [smRes, inRes, tpRes] = await Promise.all([
-                api.get('/stock'),
-                api.get('/inspections'),
-                api.get('/test-packages'),
+            const second = await Promise.all([
+                loadResource('/stock', setStockMoves),
+                loadResource('/inspections', setInspections),
+                loadResource('/test-packages', setTestPackages),
             ]);
-            const [hsRes, scRes, pjRes] = await Promise.all([
-                api.get('/hse'),
-                api.get('/scopes'),
-                api.get('/projects'),
+            const third = await Promise.all([
+                loadResource('/hse', setHseLogs),
+                loadResource('/scopes', setScopes),
+                loadResource('/projects', setProjects),
             ]);
 
-            setOverview(ovRes);
-            setDrawings(dwRes);
-            setJoints(jtRes);
-            setStockMoves(smRes);
-            setInspections(inRes);
-            setTestPackages(tpRes);
-            setHseLogs(hsRes);
-            setScopes(scRes);
-            setProjects(pjRes || []);
+            const failures = [...first, ...second, ...third]
+                .filter((result) => !result.ok && result.status !== 403);
+
             setLastRefresh(new Date().toLocaleTimeString('id-ID'));
-            setDataError('');
+            setDataError(
+                failures.length
+                    ? `Sebagian data gagal dimuat: ${failures.map((f) => f.endpoint.replace('/', '')).join(', ')}.`
+                    : ''
+            );
         } catch (err) {
             console.error('Error fetching data:', err);
             setDataError(err.message || 'Tidak dapat menghubungi server.');

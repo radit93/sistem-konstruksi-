@@ -48,8 +48,11 @@ class BillOfMaterial extends Model
     {
         static::creating(function (BillOfMaterial $bom) {
             if (empty($bom->item_no)) {
-                $count = BillOfMaterial::where('drawing_id', $bom->drawing_id)->count();
-                $bom->item_no = (string) ($count + 1);
+                $max = BillOfMaterial::where('drawing_id', $bom->drawing_id)
+                    ->pluck('item_no')
+                    ->map(fn ($value): int => (int) $value)
+                    ->max();
+                $bom->item_no = (string) (($max ?? 0) + 1);
             }
             if (empty($bom->description)) {
                 $bom->description = trim(($bom->component_type ?? 'Component').' '.($bom->size ?? '').' '.($bom->rating_sch ?? ''));

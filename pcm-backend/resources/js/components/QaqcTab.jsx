@@ -104,6 +104,7 @@ export function QaqcTab({
     const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId || '');
     const [selectedDrawingNo, setSelectedDrawingNo] = useState('');
     const [subTab, setSubTab] = useState('joints'); // 'joints' or 'reports'
+    const activeProject = (projects || []).find(p => String(p.id) === String(selectedProjectId));
 
     // Sinkronkan selectedProjectId jika prop activeProjectId berubah
     React.useEffect(() => {
@@ -124,7 +125,6 @@ export function QaqcTab({
 
     // Form states
     const [formData, setFormData] = useState({
-        report_no: '',
         kind: 'VISUAL',
         result: 'PASS',
         defect_type: 'NONE',
@@ -227,15 +227,25 @@ export function QaqcTab({
     }, [inspections, joints, selectedProjectId, selectedDrawingNo, search, drawingLookup]);
 
     // Handlers
+    // Nomor laporan bersifat pratinjau; nomor final dibuat server saat simpan.
+    const reportPreview = (joint, kind) => {
+        if (!joint) return '';
+        const project = (projects || []).find(p => String(p.id) === String(selectedProjectId));
+        const jobCode = (project?.job_no || 'JOB').toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'JOB';
+        const isoClean = (joint.drawing_no || 'ISO').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const seqPad = String(joint.seq || 1).padStart(2, '0');
+        const kindCode = kind === 'VISUAL' ? 'VT' : kind;
+        const count = (inspections || []).filter(
+            i => String(i.joint_id) === String(joint.id) && i.kind === kind
+        ).length + 1;
+
+        return `QC-${jobCode}-${isoClean}-J${seqPad}-${kindCode}-${String(count).padStart(2, '0')}`;
+    };
+
     const handleOpenInspect = (j) => {
         setActiveJoint(j);
-        const isoClean = (j.drawing_no || 'ISO').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-        const seqPad = String(j.seq || 1).padStart(2, '0');
-        const count = (inspections || []).filter(i => String(i.joint_id) === String(j.id) && i.kind === 'VISUAL').length + 1;
-        const countPad = String(count).padStart(2, '0');
 
         setFormData({
-            report_no: `QC-2428-${isoClean}-J${seqPad}-VT-${countPad}`,
             kind: 'VISUAL',
             result: 'PASS',
             defect_type: 'NONE',
@@ -317,7 +327,8 @@ export function QaqcTab({
                 <div>
                     <h1 className="h3 fw-bolder text-dark mb-1">QA-QC Inspection &amp; NDT Clearance</h1>
                     <p className="text-muted small mb-0">
-                        Kontrol Kualitas Las, Visual QC, Radiography (RT), Penetrant (PT) &amp; Defect Tracking (Job 2428 &bull; ASME B31.3)
+                        Kontrol Kualitas Las, Visual QC, Radiography (RT), Penetrant (PT) &amp; Defect Tracking
+                        {activeProject?.job_no ? ` (Job ${activeProject.job_no} \u2022 ASME B31.3)` : ' (ASME B31.3)'}
                     </p>
                 </div>
                 <div>
@@ -797,16 +808,16 @@ export function QaqcTab({
                                     {/* Report No Preview (Read-Only) */}
                                     <div className="mb-3">
                                         <label className="form-label small fw-semibold text-muted mb-1">
-                                            Nomor Laporan (Otomatis dari Master Drawing &amp; Joint)
+                                            Pratinjau Nomor Laporan (Dibuat Server Saat Disimpan)
                                         </label>
                                         <input
                                             type="text"
                                             readOnly
                                             className="form-control font-monospace bg-light"
-                                            value={formData.report_no || 'Otomatis di-generate saat disimpan'}
+                                            value={reportPreview(activeJoint, formData.kind)}
                                         />
                                         <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                                            Format baku mengikuti master project, isometric, joint sequence, dan metode inspeksi.
+                                            Nomor final mengikuti job number project, isometric, joint sequence, metode inspeksi, dan counter server.
                                         </small>
                                     </div>
 
@@ -818,17 +829,7 @@ export function QaqcTab({
                                                 value={formData.kind}
                                                 onChange={(e) => {
                                                     const newKind = e.target.value;
-                                                    const isoClean = (activeJoint.drawing_no || 'ISO').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-                                                    const seqPad = String(activeJoint.seq || 1).padStart(2, '0');
-                                                    const kindCode = newKind === 'VISUAL' ? 'VT' : newKind;
-                                                    const count = (inspections || []).filter(i => String(i.joint_id) === String(activeJoint.id) && i.kind === newKind).length + 1;
-                                                    const countPad = String(count).padStart(2, '0');
-
-                                                    setFormData({
-                                                        ...formData,
-                                                        kind: newKind,
-                                                        report_no: `QC-2428-${isoClean}-J${seqPad}-${kindCode}-${countPad}`
-                                                    });
+                                                    setFormData({ ...formData, kind: newKind });
                                                 }}
                                             >
                                                 <option value="VISUAL">VISUAL INSPECTION (VT)</option>

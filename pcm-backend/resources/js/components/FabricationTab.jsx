@@ -8,6 +8,8 @@ import {
     downloadConstructionCsv,
     emptyConstructionFields,
     formatJointSpec,
+    JOINT_STATUS_LABELS,
+    jointStatusOptions,
     pickConstructionFields
 } from './ConstructionChecklist';
 
@@ -30,13 +32,6 @@ export function FabricationTab({ joints, user, onReload }) {
     const [error, setError] = useState('');
 
     const canEdit = can(user, 'joint.write');
-    const canQcEdit = can(user, 'inspection.write');
-    const canTestEdit = can(user, 'testpackage.write');
-    const editableStatus = (status) => {
-        if (['VISUAL_OK', 'NDT_OK'].includes(status)) return canQcEdit;
-        if (status === 'TESTED') return canTestEdit;
-        return canEdit;
-    };
 
     const shopJoints = (joints || []).filter(isShop);
 
@@ -218,56 +213,53 @@ export function FabricationTab({ joints, user, onReload }) {
                                         <PcmSelect
                                             value={editData.status}
                                             onChange={e => setEditData({ ...editData, status: e.target.value })}
-                                            disabled={!editableStatus(selectedJoint.status)}
+                                            disabled={jointStatusOptions(selectedJoint).length <= 1}
                                         >
-                                            <option value="PLANNED" disabled={selectedJoint.status !== 'PLANNED'}>PLANNED (Terdaftar dari Engineering)</option>
-                                            <option value="RECEIVED" disabled={!canEdit}>RECEIVED (Material Diterima)</option>
-                                            <option value="ISSUED" disabled={!canEdit}>ISSUED (Dikeluarkan ke Fabrikasi)</option>
-                                            <option value="FITUP_OK" disabled={!canEdit}>FITUP_OK (Fit-up Selesai & Disetujui)</option>
-                                            <option value="WELDED" disabled={!canEdit}>WELDED (Pengelasan Selesai)</option>
-                                            <option value="REPAIR" disabled={!canEdit}>REPAIR (Perbaikan Defect)</option>
-                                            {(canQcEdit || editData.status === 'VISUAL_OK') && (
-                                                <option value="VISUAL_OK" disabled={!canQcEdit}>VISUAL_OK (Visual QC Lolos)</option>
-                                            )}
-                                            {(canQcEdit || editData.status === 'NDT_OK') && (
-                                                <option value="NDT_OK" disabled={!canQcEdit}>NDT_OK (Radiography / PT Lolos)</option>
-                                            )}
-                                            {(canTestEdit || editData.status === 'TESTED') && (
-                                                <option value="TESTED" disabled={!canTestEdit}>TESTED (Telah Hydrotest)</option>
-                                            )}
+                                            {jointStatusOptions(selectedJoint).map(status => (
+                                                <option key={status} value={status}>
+                                                    {JOINT_STATUS_LABELS[status] || status}
+                                                </option>
+                                            ))}
                                         </PcmSelect>
+                                        <small className="text-muted">
+                                            Pilihan status mengikuti izin role dan tahap joint saat ini.
+                                        </small>
                                     </div>
-                                    <div className="mb-3">
-                                        <label className="form-label small fw-semibold">Welder ID / Stencil</label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            value={editData.welder}
-                                            onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="row g-2 mb-3">
-                                        <div className="col-6">
-                                            <label className="form-label small fw-semibold">Tanggal Fit-Up</label>
-                                            <input
-                                                type="date"
-                                                className="form-control"
-                                                value={editData.fit_date}
-                                                onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="col-6">
-                                            <label className="form-label small fw-semibold">Tanggal Pengelasan</label>
-                                            <input
-                                                type="date"
-                                                className="form-control"
-                                                value={editData.weld_date}
-                                                onChange={e => setEditData({ ...editData, weld_date: e.target.value })}
-                                            />
-                                        </div>
-                                    </div>
+                                    {canEdit && (
+                                        <>
+                                            <div className="mb-3">
+                                                <label className="form-label small fw-semibold">Welder ID / Stencil</label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    value={editData.welder}
+                                                    onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                                                />
+                                            </div>
+                                            <div className="row g-2 mb-3">
+                                                <div className="col-6">
+                                                    <label className="form-label small fw-semibold">Tanggal Fit-Up</label>
+                                                    <input
+                                                        type="date"
+                                                        className="form-control"
+                                                        value={editData.fit_date}
+                                                        onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
+                                                    />
+                                                </div>
+                                                <div className="col-6">
+                                                    <label className="form-label small fw-semibold">Tanggal Pengelasan</label>
+                                                    <input
+                                                        type="date"
+                                                        className="form-control"
+                                                        value={editData.weld_date}
+                                                        onChange={e => setEditData({ ...editData, weld_date: e.target.value })}
+                                                    />
+                                                </div>
+                                            </div>
 
-                                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
+                                            <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
+                                        </>
+                                    )}
                                 </div>
                                 <div className="modal-footer bg-light">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedJoint(null)}>Batal</button>

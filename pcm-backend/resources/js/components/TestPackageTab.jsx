@@ -10,14 +10,21 @@ const today = () => new Date().toISOString().split('T')[0];
 
 export function TestPackageTab({ projects = [], testPackages, joints, user, onReload, activeProjectId, onSetActiveProject }) {
     const [showModal, setShowModal] = useState(false);
-    const activeProject = projects.find(p => p.id === activeProjectId);
-    const jobCode = activeProject?.job_no || '2428';
+    const activeProject = projects.find(p => String(p.id) === String(activeProjectId));
+    const jobCode = activeProject?.job_no || 'JOB';
+
+    const scopedPackages = (testPackages || []).filter(
+        tp => !activeProjectId || String(tp.project_id) === String(activeProjectId)
+    );
+    const scopedJoints = (joints || []).filter(
+        j => !activeProjectId || String(j.project_id) === String(activeProjectId)
+    );
 
     // Ambil daftar unique line_no dari sambungan/drawing yang ada agar tidak perlu ketik manual
-    const availableLines = Array.from(new Set((joints || []).map(j => j.line_no).filter(Boolean)));
+    const availableLines = Array.from(new Set(scopedJoints.map(j => j.line_no).filter(Boolean)));
 
     const generatePkgNo = () => {
-        const nextSeq = String((testPackages || []).length + 1).padStart(2, '0');
+        const nextSeq = String(scopedPackages.length + 1).padStart(2, '0');
         return `TP-${jobCode}-PKG-${nextSeq}`;
     };
 
@@ -58,7 +65,10 @@ export function TestPackageTab({ projects = [], testPackages, joints, user, onRe
         setError('');
         setLoading(true);
         try {
-            await api.post('/test-packages', formData);
+            await api.post('/test-packages', {
+                ...formData,
+                project_id: activeProjectId
+            });
             setShowModal(false);
             if (onReload) onReload();
         } catch (err) {
@@ -68,9 +78,11 @@ export function TestPackageTab({ projects = [], testPackages, joints, user, onRe
         }
     };
 
-    // Evaluasi kesiapan NDT semua joint
-    const totalJoints = joints?.length || 28;
-    const ndtCleared = (joints || []).filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length;
+    // Evaluasi kesiapan NDT joint las pada project aktif. Tidak ada fallback
+    // jumlah joint: data kosong berarti belum ada joint yang bisa dihitung.
+    const weldJoints = scopedJoints.filter(j => String(j.joint_type || '').toUpperCase() !== 'BOLTED');
+    const totalJoints = weldJoints.length;
+    const ndtCleared = weldJoints.filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length;
     const isReadyForHydrotest = totalJoints > 0 && ndtCleared === totalJoints;
 
     if (!activeProjectId) {
@@ -83,7 +95,8 @@ export function TestPackageTab({ projects = [], testPackages, joints, user, onRe
                 <div>
                     <h3 className="fw-bold text-dark mb-1">Test Package & Hydrotest Control</h3>
                     <p className="text-muted mb-0">
-                        Manajemen Paket Uji Tekan (Hydrostatic Test), Blind Flange, Holding Time & Reinstatement (Job 2428)
+                        Manajemen Paket Uji Tekan (Hydrostatic Test), Blind Flange, Holding Time & Reinstatement
+                        {activeProject ? ` (Job ${jobCode})` : ''}
                     </p>
                 </div>
                 <div>
@@ -137,14 +150,14 @@ export function TestPackageTab({ projects = [], testPackages, joints, user, onRe
                             </tr>
                         </thead>
                         <tbody>
-                            {(testPackages || []).length === 0 ? (
+                            {(scopedPackages).length === 0 ? (
                                 <tr>
                                     <td colSpan="9" className="text-center py-4 text-muted">
                                         Belum ada test package dibuat. Silakan klik "Buat Test Package Baru".
                                     </td>
                                 </tr>
                             ) : (
-                                (testPackages || []).map((tp, idx) => (
+                                (scopedPackages).map((tp, idx) => (
                                     <tr key={tp.id || idx}>
                                         <td className="text-muted">{idx + 1}</td>
                                         <td className="fw-bold text-dark">{tp.pkg_no}</td>

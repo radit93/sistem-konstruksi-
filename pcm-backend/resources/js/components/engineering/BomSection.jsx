@@ -405,6 +405,14 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
         }
         setGenerating(true);
         try {
+            // Preview dulu: tampilkan berapa baris dibuat dan berapa baris auto
+            // lama yang akan diganti, supaya user tahu dampaknya sebelum commit.
+            const preview = await api.post(`/drawings/${selectedGenDrawingId}/generate-bom?preview=1`, {});
+            const proceed = window.confirm(
+                `${preview.message || 'Preview generate BOM siap.'}\n\nLanjutkan generate? Baris auto lama akan diganti.`
+            );
+            if (!proceed) return;
+
             const res = await api.post(`/drawings/${selectedGenDrawingId}/generate-bom`, {});
             if (onToast) onToast(res.message || 'BOM successfully generated automatically.');
             setShowGenModal(false);

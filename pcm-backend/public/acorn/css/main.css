@@ -3509,3 +3509,189 @@ main {
 .pcm-card .table-responsive > table.pcm-table:has(tbody tr td:last-child .btn) tbody tr:hover td:last-child {
     background-color: #f1f5f9 !important;
 }
+
+/* Material modal typography standard */
+.pcm-modal,
+.pcm-report-modal {
+    font-family: var(--font-body, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    color: var(--pcm-ink, #172033);
+}
+
+.pcm-modal .modal-title,
+.pcm-report-modal .modal-title {
+    font-family: var(--font-heading, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-size: 1rem;
+    line-height: 1.35;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--pcm-ink, #172033) !important;
+}
+
+.pcm-modal .modal-header > div > .text-muted,
+.pcm-report-modal .modal-header > div > .text-muted {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.75rem !important;
+    line-height: 1.45;
+    font-weight: 500;
+    color: var(--pcm-muted, #64748b) !important;
+}
+
+.pcm-modal .modal-body,
+.pcm-report-modal .modal-body {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--pcm-ink, #172033);
+}
+
+.pcm-modal .form-label,
+.pcm-report-modal .form-label {
+    font-size: 0.75rem !important;
+    line-height: 1.35;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em;
+    color: var(--pcm-muted, #64748b) !important;
+}
+
+.pcm-modal .form-control,
+.pcm-modal .form-select,
+.pcm-report-modal .form-control,
+.pcm-report-modal .form-select {
+    font-family: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--pcm-ink, #172033);
+}
+
+.pcm-modal .form-text,
+.pcm-modal .text-muted,
+.pcm-report-modal .form-text,
+.pcm-report-modal .text-muted {
+    font-size: 0.75rem !important;
+    line-height: 1.45;
+}
+
+.pcm-modal .table,
+.pcm-report-modal .table {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}
+
+.pcm-modal .table thead th,
+.pcm-report-modal .table thead th {
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    font-weight: 800;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    color: var(--pcm-muted, #64748b);
+}
+
+.pcm-modal .badge,
+.pcm-report-modal .badge {
+    font-size: 0.6875rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.pcm-modal .btn,
+.pcm-report-modal .btn {
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    font-weight: 700;
+}
+
+.pcm-modal .alert,
+.pcm-report-modal .alert {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}
+
+/* Material Control unified finishing tokens */
+:root {
+    --pcm-blue: #1d4ed8;
+    --pcm-green: #15803d;
+    --pcm-amber: #b45309;
+    --pcm-red: #b91c1c;
+    --pcm-slate: #64748b;
+}
+
+.pcm-kpi {
+    border-left-width: 4px !important;
+    border-left-style: solid !important;
+}
+.pcm-kpi--primary { border-left-color: var(--pcm-blue) !important; }
+.pcm-kpi--success { border-left-color: var(--pcm-green) !important; }
+.pcm-kpi--warning { border-left-color: var(--pcm-amber) !important; }
+.pcm-kpi--danger { border-left-color: var(--pcm-red) !important; }
+.pcm-kpi--slate { border-left-color: var(--pcm-slate) !important; }
+
+.pcm-material-section h2.h3,
+.pcm-material-section h2.h4,
+.section-material-inspection h2,
+.section-material-issuing h2,
+.section-material-requirement h2,
+.section-openyard h2,
+.section-material-storing h2,
+.section-material-receiving h2,
+.section-material-warehousing h2 {
+    font-size: 1.125rem !important;
+    line-height: 1.35;
+    font-weight: 800 !important;
+    letter-spacing: -0.015em;
+}
+
+.section-material-inspection table,
+.section-material-issuing table,
+.section-material-requirement table,
+.section-openyard table,
+.section-material-storing table,
+.section-material-receiving table,
+.section-material-warehousing table {
+    font-size: 0.8125rem !important;
+    line-height: 1.45;
+}
+
+.section-material-inspection table thead th,
+.section-material-issuing table thead th,
+.section-material-requirement table thead th,
+.section-openyard table thead th,
+.section-material-storing table thead th,
+.section-material-receiving table thead th,
+.section-material-warehousing table thead th {
+    font-size: 0.6875rem !important;
+    line-height: 1.3;
+    letter-spacing: 0.045em;
+    font-weight: 800;
+}
+
+.section-material-inspection .btn,
+.section-material-issuing .btn,
+.section-material-requirement .btn,
+.section-openyard .btn,
+.section-material-storing .btn,
+.section-material-receiving .btn,
+.section-material-warehousing .btn {
+    font-size: 0.75rem;
+    line-height: 1.35;
+    font-weight: 700;
+}
+
+.section-material-inspection .form-control,
+.section-material-inspection .form-select,
+.section-material-issuing .form-control,
+.section-material-issuing .form-select,
+.section-material-requirement .form-control,
+.section-material-requirement .form-select,
+.section-openyard .form-control,
+.section-material-storing .form-control,
+.section-material-storing .form-select,
+.section-material-receiving .form-control,
+.section-material-receiving .form-select,
+.section-material-warehousing .form-control,
+.section-material-warehousing .form-select {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}

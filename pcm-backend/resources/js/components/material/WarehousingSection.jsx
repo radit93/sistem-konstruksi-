@@ -102,7 +102,7 @@ export function WarehousingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Total Item Indoor</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -113,7 +113,7 @@ export function WarehousingSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Katup (Valves Bay C)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -124,7 +124,7 @@ export function WarehousingSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Fittings & Flanges (Rack A/B)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -135,7 +135,7 @@ export function WarehousingSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #64748b' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #64748b' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Fasteners & Gaskets (Bin D/E)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -150,7 +150,7 @@ export function WarehousingSection({
             {/* Warehouse SOP Specification Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-md-4">
-                    <div className="card border-0 shadow-sm h-100 bg-white">
+                    <div className="pcm-card h-100 bg-white">
                         <div className="card-body py-3">
                             <div className="fw-bold text-dark mb-1">Zona Rak A & B: Fittings & Flanges</div>
                             <p className="text-muted small mb-0">
@@ -160,7 +160,7 @@ export function WarehousingSection({
                     </div>
                 </div>
                 <div className="col-12 col-md-4">
-                    <div className="card border-0 shadow-sm h-100 bg-white">
+                    <div className="pcm-card h-100 bg-white">
                         <div className="card-body py-3">
                             <div className="fw-bold text-dark mb-1">Zona Bay C: Katup & Instrumentasi</div>
                             <p className="text-muted small mb-0">
@@ -170,7 +170,7 @@ export function WarehousingSection({
                     </div>
                 </div>
                 <div className="col-12 col-md-4">
-                    <div className="card border-0 shadow-sm h-100 bg-white">
+                    <div className="pcm-card h-100 bg-white">
                         <div className="card-body py-3">
                             <div className="fw-bold text-dark mb-1">Zona Bin D & E: Fastener & Gasket</div>
                             <p className="text-muted small mb-0">
@@ -182,7 +182,7 @@ export function WarehousingSection({
             </div>
 
             {/* Search & Filter */}
-            <div className="card border-0 shadow-sm mb-4">
+            <div className="pcm-card mb-4">
                 <div className="card-body py-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-6">
@@ -216,7 +216,7 @@ export function WarehousingSection({
             </div>
 
             {/* Table */}
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
                         <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>

@@ -271,7 +271,7 @@ export function MaterialInspectionSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">Total Laporan MIR</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -282,7 +282,7 @@ export function MaterialInspectionSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">ACCEPTED (Lolos Penuh)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -293,7 +293,7 @@ export function MaterialInspectionSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">HOLD (Verifikasi Tambahan)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -304,7 +304,7 @@ export function MaterialInspectionSection({
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b91c1c' }}>
+                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b91c1c' }}>
                         <div className="card-body py-3">
                             <span className="text-muted small text-uppercase fw-bold">REJECTED (NCR Diterbitkan)</span>
                             <div className="d-flex align-items-baseline gap-2 mt-1">
@@ -318,7 +318,7 @@ export function MaterialInspectionSection({
 
             {/* === AUTO STOCK-IN: Antrian QC Menunggu Inspeksi === */}
             {pendingQueue.length > 0 && (
-                <div className="card border-0 shadow-sm mb-4" style={{ borderLeft: '4px solid #b45309' }}>
+                <div className="pcm-card mb-4" style={{ borderLeft: '4px solid #b45309' }}>
                     <div className="card-body py-3">
                         <div className="d-flex align-items-center gap-2 mb-3">
                             <span className="fw-bold text-warning" style={{ fontSize: '1rem' }}>
@@ -417,7 +417,7 @@ export function MaterialInspectionSection({
             )}
 
             {/* Filter & Search Bar */}
-            <div className="card border-0 shadow-sm mb-4">
+            <div className="pcm-card mb-4">
                 <div className="card-body py-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-6">
@@ -449,7 +449,7 @@ export function MaterialInspectionSection({
             </div>
 
             {/* Data Table */}
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
                         <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
@@ -561,10 +561,10 @@ export function MaterialInspectionSection({
 
             {/* Modal Form */}
             {showModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Laporan Inspeksi Mutu' : 'Input Hasil Inspeksi QC Material (Hold Point 2)'}
                                 </h5>
@@ -719,7 +719,7 @@ export function MaterialInspectionSection({
                                         </div>
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseModal}>
                                         Batal
                                     </button>

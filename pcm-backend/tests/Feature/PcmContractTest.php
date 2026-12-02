@@ -11,10 +11,12 @@ use App\Models\HseLog;
 use App\Models\Inspection;
 use App\Models\Joint;
 use App\Models\LineService;
+use App\Models\MaterialAdjustment;
 use App\Models\MaterialDocument;
 use App\Models\MaterialInspection;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
+use App\Models\MaterialReturn;
 use App\Models\MaterialStandard;
 use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
@@ -25,10 +27,13 @@ use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\Scope;
 use App\Models\StockMove;
+use App\Models\SystemParameter;
 use App\Models\TestPackage;
+use App\Models\User;
 use App\Models\WeldingMap;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 // ponytail: satu test kontrak frontend<->API; tambah kasus baru di sini, bukan file baru.
@@ -67,6 +72,26 @@ class PcmContractTest extends TestCase
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+        }
+
+        // Receiving hanya menerima vendor, area simpan, dan line dari master.
+        foreach (['Test Vendor', 'Flow Vendor', 'Qty Vendor', 'Requirement Vendor', 'Report Vendor'] as $vendor) {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'material_vendor', 'name' => $vendor],
+                ['code' => strtoupper(str_replace(' ', '_', $vendor)), 'is_active' => true]
+            );
+        }
+        foreach (['Laydown Yard Bay 01', 'Flow Yard', 'Qty Rack', 'Requirement Yard', 'Laydown Test', 'Flow Warehouse', 'Balance Rack', 'Neg Rack'] as $area) {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'storage_area_WORKSHOP', 'name' => $area],
+                ['code' => strtoupper(str_replace(' ', '_', $area)), 'is_active' => true]
+            );
+        }
+        if ($projectId = Project::query()->value('id')) {
+            LineService::query()->firstOrCreate(
+                ['project_id' => $projectId, 'line_no' => '15-MPP-AB'],
+                ['service_name' => 'Contract Test Line', 'department_id' => Department::query()->where('code', 'ENG')->value('id')]
+            );
         }
 
         if (! Scope::query()->whereKey(1)->exists()) {
@@ -119,18 +144,36 @@ class PcmContractTest extends TestCase
             'arrival_date' => '2026-10-15', 'shipment_no' => 'SJ-TEST-001', 'po_no' => 'PO-TEST',
             'vendor' => 'Test Vendor', 'item_name' => 'Test Pipe', 'description' => 'Test Pipe Desc',
             'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => 'HT-TEST-01', 'qty' => 10,
+            'storage_location' => 'Laydown Yard Bay 01',
         ], ['Authorization' => "Bearer $mat"])->assertCreated()->json();
         $this->assertSame('SJ-TEST-001', $rec['shipment_no']);
         MaterialReceiving::where('shipment_no', 'SJ-TEST-001')->delete();
 
-        // Test storing write
-        $stk = $this->postJson('/api/material-storings', [
+        // Stok manual (opening) hanya untuk pemegang stock.opening; role material
+        // harus ditolak agar lot tidak lahir tanpa receiving + inspeksi QC.
+        $lot = [
             'project_id' => $projectId,
             'item_code' => 'MAT-TEST-01', 'item_name' => 'Test Storing Item', 'category' => 'PIPE',
             'specification' => 'ASTM A106', 'size' => '4"', 'storage_type' => 'OPEN_YARD',
             'location_detail' => 'Laydown Test', 'stock_in' => 10, 'balance' => 10,
-        ], ['Authorization' => "Bearer $mat"])->assertCreated()->json();
-        $this->assertSame('MAT-TEST-01', $stk['item_code']);
+            'opening_reason' => 'Contract test fixture',
+        ];
+        $this->postJson('/api/material-storings', $lot, ['Authorization' => "Bearer $mat"])
+            ->assertStatus(403);
+
+        // Lot dibuat langsung (bukan lewat endpoint opening) agar test ini tetap
+        // fokus pada write material tanpa login kedua yang mengotori guard.
+        $stock = MaterialStoring::create([
+            'project_id' => $projectId, 'item_code' => 'MAT-TEST-01',
+            'item_name' => 'Test Storing Item', 'category' => 'PIPE',
+            'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter',
+            'storage_type' => 'OPEN_YARD', 'storage_site' => 'WORKSHOP',
+            'location_detail' => 'Laydown Test', 'stock_in' => 10, 'stock_out' => 0, 'balance' => 10,
+            'status' => 'AVAILABLE', 'min_stock_alert' => 1,
+            'department_id' => Department::query()->where('code', 'MAT')->value('id'),
+        ]);
+        $stk = ['id' => $stock->id];
+        $this->assertSame('MAT-TEST-01', $stock->item_code);
 
         // Test issuing write
         $iss = $this->postJson('/api/material-issuings', [
@@ -575,6 +618,291 @@ class PcmContractTest extends TestCase
         }
     }
 
+    public function test_material_adjustment_return_and_cancel_keep_stock_balance_consistent(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $itemCode = "MAT-BAL-{$suffix}";
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $this->assertNotNull($projectId);
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+            $admin = $this->token('superadmin');
+
+            $stk = $this->postJson('/api/material-storings', [
+                'project_id' => $projectId, 'item_code' => $itemCode, 'item_name' => 'Balance Pipe',
+                'category' => 'PIPE', 'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Balance Rack', 'stock_in' => 100,
+                'opening_reason' => 'Contract test fixture',
+            ], ['Authorization' => "Bearer {$admin}"])->assertCreated()->json();
+            $stock = MaterialStoring::findOrFail($stk['id']);
+
+            $issue = function (string $issueNo, float $qty) use ($stock, $projectId, $auth): MaterialIssuing {
+                $iss = $this->postJson('/api/material-issuings', [
+                    'project_id' => $projectId, 'material_storing_id' => $stock->id, 'issue_date' => '2026-11-20',
+                    'issue_no' => $issueNo, 'requestor' => 'Balance Team', 'qty' => $qty, 'unit' => 'meter',
+                ], $auth)->assertCreated()->json();
+
+                return MaterialIssuing::findOrFail($iss['id']);
+            };
+            $adjust = function (float $delta) use ($stock, $projectId, $auth): int {
+                $this->travel(2)->seconds();
+
+                return $this->postJson('/api/material-adjustments', [
+                    'project_id' => $projectId, 'material_storing_id' => $stock->id,
+                    'qty_delta' => $delta, 'reason' => 'Stock opname',
+                ], $auth)->assertCreated()->json('id');
+            };
+
+            // An approved write-off must survive later issuing and cancellation.
+            $writeOff = $adjust(-10);
+            $this->postJson("/api/material-adjustments/{$writeOff}/approve", [], $auth)->assertOk();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            $first = $issue("MIS-BAL-A-{$suffix}", 5);
+            $this->assertSame(85.0, (float) $stock->fresh()->balance);
+            $this->deleteJson("/api/material-issuings/{$first->id}", [], $auth)->assertOk();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // Only PENDING adjustments can be rejected or approved.
+            $this->postJson("/api/material-adjustments/{$writeOff}/reject", [], $auth)->assertStatus(422);
+            $this->assertDatabaseHas('material_adjustments', ['id' => $writeOff, 'status' => 'APPROVED']);
+
+            $gain = $adjust(3);
+            $this->postJson("/api/material-adjustments/{$gain}/reject", [], $auth)->assertOk();
+            $this->postJson("/api/material-adjustments/{$gain}/approve", [], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // A returned issuing cannot be cancelled, so its qty is never credited twice.
+            $second = $issue("MIS-BAL-B-{$suffix}", 10);
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $second->id, 'qty' => 10, 'condition' => 'GOOD',
+            ], $auth)->assertCreated();
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+            $this->deleteJson("/api/material-issuings/{$second->id}", [], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+
+            // A cancelled issuing cannot receive a return.
+            $third = $issue("MIS-BAL-C-{$suffix}", 4);
+            $this->deleteJson("/api/material-issuings/{$third->id}", [], $auth)->assertOk();
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $third->id, 'qty' => 4, 'condition' => 'GOOD',
+            ], $auth)->assertStatus(422);
+            $this->assertSame(90.0, (float) $stock->fresh()->balance);
+        } finally {
+            if ($stock) {
+                MaterialReturn::where('material_storing_id', $stock->id)->delete();
+                MaterialAdjustment::where('material_storing_id', $stock->id)->delete();
+                MaterialIssuing::where('material_storing_id', $stock->id)->delete();
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+        }
+    }
+
+    public function test_material_inspection_qty_and_manual_lot_are_validated(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $shipment = "SJ-QTY-{$suffix}";
+        $receiving = null;
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $this->assertNotNull($projectId);
+            $mat = $this->token('material');
+            $admin = $this->token('superadmin');
+
+            // Manual lots cannot create stock out of negative numbers.
+            $this->postJson('/api/material-storings', [
+                'project_id' => $projectId, 'item_code' => "MAT-NEG-{$suffix}", 'item_name' => 'Negative Pipe',
+                'category' => 'PIPE', 'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Neg Rack', 'stock_in' => -5, 'stock_out' => -10,
+                'opening_reason' => 'Contract test fixture',
+            ], ['Authorization' => "Bearer {$admin}"])->assertStatus(422)->assertJsonValidationErrors(['stock_in', 'stock_out']);
+            $this->assertDatabaseMissing('material_storings', ['item_code' => "MAT-NEG-{$suffix}"]);
+
+            $rec = $this->postJson('/api/material-receivings', [
+                'project_id' => $projectId, 'arrival_date' => '2026-11-20', 'shipment_no' => $shipment,
+                'po_no' => 'PO-QTY', 'vendor' => 'Qty Vendor', 'item_name' => 'Qty Pipe', 'description' => 'Qty test pipe', 'category' => 'PIPE',
+                'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => "HT-QTY-{$suffix}", 'qty' => 10,
+                'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_location' => 'Qty Rack',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
+            $receiving = MaterialReceiving::findOrFail($rec['id']);
+            $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], ['Authorization' => "Bearer {$mat}"])->assertOk();
+
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $inspection = [
+                'material_receiving_id' => $receiving->id, 'report_no' => "MIR-QTY-{$suffix}",
+                'inspection_date' => '2026-11-20', 'inspector_name' => 'QC Inspector', 'item_name' => 'Qty Pipe',
+                'heat_no' => "HT-QTY-{$suffix}", 'result' => 'ACCEPTED',
+            ];
+
+            // QC cannot accept more than what physically arrived.
+            $this->postJson('/api/material-inspections', $inspection + ['accepted_qty' => 1000], ['Authorization' => "Bearer {$qc}"])
+                ->assertStatus(422)->assertJsonValidationErrors(['accepted_qty']);
+            $this->assertDatabaseMissing('material_storings', ['receiving_id' => $receiving->id]);
+
+            $inspectionId = $this->postJson('/api/material-inspections', $inspection + ['accepted_qty' => 10], ['Authorization' => "Bearer {$qc}"])
+                ->assertCreated()->json('id');
+            $stock = MaterialStoring::where('receiving_id', $receiving->id)->firstOrFail();
+
+            $this->app['auth']->forgetGuards();
+            $mat = $this->token('material');
+            $iss = $this->postJson('/api/material-issuings', [
+                'project_id' => $projectId, 'material_storing_id' => $stock->id, 'issue_date' => '2026-11-20',
+                'issue_no' => "MIS-QTY-{$suffix}", 'requestor' => 'Qty Team', 'qty' => 4, 'unit' => 'meter',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
+            $this->postJson('/api/material-returns', [
+                'project_id' => $projectId, 'material_issuing_id' => $iss['id'], 'qty' => 4, 'condition' => 'GOOD',
+            ], ['Authorization' => "Bearer {$mat}"])->assertCreated();
+            $this->assertSame(14.0, (float) $stock->fresh()->stock_in);
+            $this->assertSame(10.0, (float) $stock->fresh()->balance);
+
+            // Re-saving the inspection keeps the returned qty in stock.
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $this->putJson("/api/material-inspections/{$inspectionId}", ['notes' => 'Catatan revisi'], ['Authorization' => "Bearer {$qc}"])->assertOk();
+            $this->assertSame(14.0, (float) $stock->fresh()->stock_in);
+            $this->assertSame(10.0, (float) $stock->fresh()->balance);
+        } finally {
+            if ($stock) {
+                MaterialReturn::where('material_storing_id', $stock->id)->delete();
+                MaterialIssuing::where('material_storing_id', $stock->id)->delete();
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+
+            if ($receiving) {
+                MaterialInspection::where('material_receiving_id', $receiving->id)->delete();
+                $receiving->delete();
+            }
+        }
+    }
+
+    public function test_material_receiving_form_uses_master_options(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $receiving = null;
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+
+            $this->getJson('/api/material-masters/storage-sites', $auth)->assertOk()
+                ->assertJsonFragment(['code' => 'SUBCON', 'name' => 'Sub Con']);
+            $this->getJson('/api/material-masters/storage-areas?site=SUBCON', $auth)->assertOk()
+                ->assertJsonFragment(['name' => 'Gudang Sub Con']);
+
+            $payload = [
+                'project_id' => $projectId, 'arrival_date' => '2026-11-20', 'shipment_no' => "SJ-MST-{$suffix}",
+                'po_no' => 'PO-MST', 'vendor' => 'Test Vendor', 'item_name' => 'Master Pipe', 'description' => 'Master test pipe',
+                'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => "HT-MST-{$suffix}", 'qty' => 6, 'unit' => 'meter',
+                'line_no' => '15-MPP-AB', 'packing_type' => 'Bundle', 'storage_site' => 'SUBCON',
+                'storage_type' => 'WAREHOUSE', 'storage_location' => 'Gudang Sub Con', 'work_location' => 'MPP Area',
+            ];
+
+            $this->postJson('/api/material-receivings', ['qty' => 2.5] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['qty']);
+            $this->postJson('/api/material-receivings', ['vendor' => 'Vendor Asal Ketik'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['vendor']);
+            $this->postJson('/api/material-receivings', ['storage_location' => 'Laydown Yard Bay 01'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['storage_location']);
+            $this->postJson('/api/material-receivings', ['work_location' => 'Area Karangan'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['work_location']);
+
+            $receiving = MaterialReceiving::findOrFail(
+                $this->postJson('/api/material-receivings', $payload, $auth)->assertCreated()->json('id')
+            );
+            $this->assertSame('SUBCON', $receiving->storage_site);
+            $this->assertSame('MPP Area', $receiving->work_location);
+
+            $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], $auth)->assertOk();
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $this->postJson('/api/material-inspections', [
+                'material_receiving_id' => $receiving->id, 'report_no' => "MIR-MST-{$suffix}", 'inspection_date' => '2026-11-20',
+                'inspector_name' => 'QC Inspector', 'item_name' => 'Master Pipe', 'heat_no' => "HT-MST-{$suffix}",
+                'result' => 'ACCEPTED', 'accepted_qty' => 6,
+            ], ['Authorization' => "Bearer {$qc}"])->assertCreated();
+
+            $stock = MaterialStoring::where('receiving_id', $receiving->id)->firstOrFail();
+            $this->assertSame('SUBCON', $stock->storage_site);
+            $this->assertSame('Gudang Sub Con', $stock->location_detail);
+        } finally {
+            if ($stock) {
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+
+            if ($receiving) {
+                MaterialInspection::where('material_receiving_id', $receiving->id)->delete();
+                $receiving->delete();
+            }
+        }
+    }
+
+    public function test_material_storing_uses_storage_site_masters_for_lots_and_transfer(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $itemCode = "MAT-SITE-{$suffix}";
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+            $admin = $this->token('superadmin');
+            $adminAuth = ['Authorization' => "Bearer {$admin}"];
+            $lot = [
+                'project_id' => $projectId, 'item_code' => $itemCode, 'item_name' => 'Site Pipe', 'category' => 'PIPE',
+                'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter', 'storage_site' => 'SUBCON',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Gudang Sub Con', 'stock_in' => 8, 'min_stock_alert' => 2,
+                'opening_reason' => 'Contract test fixture',
+            ];
+
+            $this->postJson('/api/material-storings', ['stock_in' => 7.5] + $lot, $adminAuth)
+                ->assertStatus(422)->assertJsonValidationErrors(['stock_in']);
+            $this->postJson('/api/material-storings', ['location_detail' => 'Laydown Yard Bay 01'] + $lot, $adminAuth)
+                ->assertStatus(422)->assertJsonValidationErrors(['location_detail']);
+            $this->postJson('/api/material-storings', ['unit' => 'ember'] + $lot, $adminAuth)
+                ->assertStatus(422)->assertJsonValidationErrors(['unit']);
+
+            $stock = MaterialStoring::findOrFail($this->postJson('/api/material-storings', $lot, $adminAuth)->assertCreated()->json('id'));
+            $this->assertSame('SUBCON', $stock->storage_site);
+
+            // Area tujuan harus milik lokasi simpan tujuan.
+            $this->postJson("/api/material-storings/{$stock->id}/transfer", [
+                'storage_site' => 'IN_SITE', 'storage_type' => 'OPEN_YARD', 'location_detail' => 'Gudang Sub Con',
+            ], $auth)->assertStatus(422)->assertJsonValidationErrors(['location_detail']);
+
+            $this->postJson("/api/material-storings/{$stock->id}/transfer", [
+                'storage_site' => 'IN_SITE', 'storage_type' => 'OPEN_YARD', 'location_detail' => 'Laydown Area Site', 'notes' => 'Kirim ke site',
+            ], $auth)->assertOk();
+
+            $stock->refresh();
+            $this->assertSame('IN_SITE', $stock->storage_site);
+            $this->assertSame('Laydown Area Site', $stock->location_detail);
+            $this->assertSame(8.0, (float) $stock->balance);
+            $this->assertDatabaseHas('material_stock_movements', [
+                'material_storing_id' => $stock->id, 'type' => 'TRANSFER',
+                'from_location' => 'Gudang Sub Con', 'to_location' => 'Laydown Area Site',
+                'notes' => 'Lokasi simpan: Sub Con → In Site. Kirim ke site',
+            ]);
+        } finally {
+            if ($stock) {
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+            MaterialStoring::where('item_code', $itemCode)->delete();
+        }
+    }
+
     public function test_material_requirement_dashboard_links_bom_stock_and_issuing(): void
     {
         $suffix = substr(uniqid(), -6);
@@ -838,6 +1166,10 @@ class PcmContractTest extends TestCase
         $stock = null;
 
         try {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'storage_area_WORKSHOP', 'name' => $location],
+                ['code' => "REPORT_YARD_{$suffix}", 'is_active' => true]
+            );
             $mat = $this->token('material');
             $projectId = Project::query()->value('id');
             $this->assertNotNull($projectId);
@@ -890,7 +1222,7 @@ class PcmContractTest extends TestCase
                 ['Authorization' => "Bearer {$mat}"]
             )->assertOk();
 
-            $stockRow = $this->postJson('/api/material-storings', [
+            $stockRow = [
                 'project_id' => $projectId,
                 'item_code' => $itemCode,
                 'item_name' => 'Report stock item',
@@ -905,9 +1237,10 @@ class PcmContractTest extends TestCase
                 'balance' => 5,
                 'unit' => 'meter',
                 'min_stock_alert' => 2,
-            ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
+                'department_id' => Department::query()->where('code', 'MAT')->value('id'),
+            ];
 
-            $stock = MaterialStoring::findOrFail($stockRow['id']);
+            $stock = MaterialStoring::create($stockRow + ['stock_out' => 0, 'status' => 'AVAILABLE', 'storage_site' => 'WORKSHOP']);
 
             $this->post('/api/material-documents', [
                 'documentable_type' => 'storing',
@@ -1013,6 +1346,8 @@ class PcmContractTest extends TestCase
             $this->assertSame(0, MaterialDocument::whereKey($receivingDocuments[0]['id'])->count());
             Storage::disk('local')->assertMissing($packingPath);
         } finally {
+            SystemParameter::query()->where('category', 'storage_area_WORKSHOP')->where('name', $location)->delete();
+
             if ($issuing) {
                 $issuing->delete();
             }
@@ -1855,5 +2190,209 @@ class PcmContractTest extends TestCase
 
         BillOfMaterial::query()->where('drawing_id', $drawing->id)->delete();
         $drawing->delete();
+    }
+
+    public function test_material_adjustment_requires_other_approver_and_moves_ledger(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $projectId = Project::query()->value('id');
+        $this->assertNotNull($projectId);
+
+        $requester = User::query()->where('email', 'material@pcm.local')->firstOrFail();
+        $approver = User::query()->where('email', 'superadmin@pcm.local')->firstOrFail();
+        $flow = app(\App\Services\MaterialFlowService::class);
+
+        $stock = MaterialStoring::create([
+            'project_id' => $projectId, 'item_code' => "MAT-ADJ-{$suffix}",
+            'item_name' => 'Adjustment Pipe', 'category' => 'PIPE', 'specification' => 'ASTM A106',
+            'size' => '4"', 'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_site' => 'WORKSHOP',
+            'location_detail' => 'Balance Rack', 'stock_in' => 10, 'stock_out' => 0, 'balance' => 10,
+            'status' => 'AVAILABLE', 'min_stock_alert' => 1, 'department_id' => $requester->department_id,
+        ]);
+
+        $adjustment = null;
+
+        try {
+            $adjustment = $flow->requestAdjustment($stock, [
+                'qty_delta' => -3,
+                'reason' => 'Koreksi uji self approval',
+            ], $requester);
+
+            try {
+                $flow->approveAdjustment($adjustment, $requester);
+                $this->fail('Pengaju seharusnya tidak boleh menyetujui adjustment sendiri.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('approved_by', $e->errors());
+            }
+
+            $this->assertSame('PENDING', $adjustment->fresh()->status);
+
+            $approved = $flow->approveAdjustment($adjustment, $approver);
+            $this->assertSame('APPROVED', $approved->status);
+
+            $stock->refresh();
+            $this->assertSame(3.0, (float) $stock->stock_out);
+            $this->assertSame(7.0, (float) $stock->balance);
+
+            $movement = MaterialStockMovement::query()
+                ->where('reference_type', 'adjustment')->where('reference_id', $adjustment->id)
+                ->firstOrFail();
+            // Arah adjustment harus tersimpan (negatif), bukan abs().
+            $this->assertSame(-3.0, (float) $movement->qty);
+            $this->assertSame(7.0, (float) $movement->balance_after);
+        } finally {
+            if ($adjustment) {
+                MaterialStockMovement::query()
+                    ->where('reference_type', 'adjustment')->where('reference_id', $adjustment->id)
+                    ->delete();
+            }
+            MaterialAdjustment::query()->where('material_storing_id', $stock->id)->delete();
+            $stock->delete();
+        }
+    }
+
+    public function test_material_issuing_scopes_fallback_to_department_and_bom_remaining(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $projectId = Project::query()->value('id');
+        $drawingId = Drawing::query()->value('id');
+        $this->assertNotNull($projectId);
+        $this->assertNotNull($drawingId);
+
+        $materialDept = Department::query()->where('code', 'MAT')->value('id');
+        $otherDept = Department::query()->where('code', 'PMO')->value('id');
+        $this->assertNotNull($materialDept);
+        $this->assertNotNull($otherDept);
+
+        $common = [
+            'project_id' => $projectId, 'item_name' => 'BOM Pipe', 'category' => 'PIPE',
+            'specification' => 'ASTM A106', 'size' => '4"', 'schedule_rating' => 'Sch 40',
+            'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_site' => 'WORKSHOP',
+            'location_detail' => 'BOM Rack', 'stock_out' => 0, 'status' => 'AVAILABLE', 'min_stock_alert' => 1,
+        ];
+
+        // Lot departemen lain dibuat lebih dulu (id lebih kecil) agar fallback
+        // tanpa filter departemen akan salah memilihnya.
+        $otherStock = MaterialStoring::create($common + [
+            'item_code' => "MAT-BOM-OTHER-{$suffix}", 'stock_in' => 10, 'balance' => 10,
+            'department_id' => $otherDept,
+        ]);
+        $ownStock = MaterialStoring::create($common + [
+            'item_code' => "MAT-BOM-MINE-{$suffix}", 'stock_in' => 10, 'balance' => 10,
+            'department_id' => $materialDept,
+        ]);
+
+        $bom = BillOfMaterial::create([
+            'project_id' => $projectId, 'drawing_id' => $drawingId,
+            'description' => 'BOM Pipe', 'size' => '4"', 'rating_sch' => 'Sch 40',
+            'material_spec' => 'ASTM A106', 'qty' => 5, 'unit' => 'meter',
+            'component_type' => 'Pipe', 'department_id' => $materialDept,
+        ]);
+
+        $mat = $this->token('material');
+        $auth = ['Authorization' => "Bearer {$mat}"];
+        $issueOne = "MIS-BOM-A-{$suffix}";
+        $issueTwo = "MIS-BOM-B-{$suffix}";
+
+        try {
+            $created = $this->postJson('/api/material-issuings', [
+                'project_id' => $projectId, 'drawing_id' => $drawingId, 'bom_id' => $bom->id,
+                'issue_date' => '2026-11-01', 'issue_no' => $issueOne, 'requestor' => 'BOM Test',
+                'qty' => 4,
+            ], $auth)->assertCreated()->json();
+
+            $this->assertSame((int) $ownStock->id, (int) $created['material_storing_id']);
+            $this->assertSame(6.0, (float) $ownStock->fresh()->balance);
+            $this->assertSame(10.0, (float) $otherStock->fresh()->balance);
+
+            // Sisa kebutuhan BOM 1; issuing 2 harus ditolak.
+            $this->postJson('/api/material-issuings', [
+                'project_id' => $projectId, 'drawing_id' => $drawingId, 'bom_id' => $bom->id,
+                'issue_date' => '2026-11-02', 'issue_no' => $issueTwo, 'requestor' => 'BOM Test',
+                'qty' => 2,
+            ], $auth)->assertStatus(422)->assertJsonValidationErrors(['qty']);
+        } finally {
+            MaterialIssuing::query()->where('issue_no', 'like', "MIS-BOM-%{$suffix}")->get()
+                ->each(function (MaterialIssuing $issuing) {
+                    MaterialStockMovement::query()->where('reference_type', 'issuing')->where('reference_id', $issuing->id)->delete();
+                    $issuing->delete();
+                });
+            MaterialStockMovement::query()->whereIn('material_storing_id', [$ownStock->id, $otherStock->id])->delete();
+            $bom->delete();
+            $ownStock->delete();
+            $otherStock->delete();
+        }
+    }
+
+    public function test_material_inventory_rejects_other_department_stock(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $projectId = Project::query()->value('id');
+        $otherDept = Department::query()->where('code', 'PMO')->value('id');
+        $this->assertNotNull($projectId);
+        $this->assertNotNull($otherDept);
+
+        $stock = MaterialStoring::create([
+            'project_id' => $projectId, 'item_code' => "MAT-DEPT-{$suffix}",
+            'item_name' => 'Other Dept Pipe', 'category' => 'PIPE', 'specification' => 'ASTM A106',
+            'size' => '4"', 'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_site' => 'WORKSHOP',
+            'location_detail' => 'PMO Rack', 'stock_in' => 5, 'stock_out' => 0, 'balance' => 5,
+            'status' => 'AVAILABLE', 'min_stock_alert' => 1, 'department_id' => $otherDept,
+        ]);
+
+        $mat = $this->token('material');
+        $auth = ['Authorization' => "Bearer {$mat}"];
+
+        try {
+            $this->postJson('/api/material-adjustments', [
+                'project_id' => $projectId, 'material_storing_id' => $stock->id,
+                'qty_delta' => -1, 'reason' => 'Cross department test',
+            ], $auth)->assertStatus(403);
+
+            $rows = $this->getJson("/api/material-adjustments?project_id={$projectId}", $auth)
+                ->assertOk()->json();
+            $this->assertNotContains((int) $stock->id, array_map(
+                static fn ($row) => (int) $row['material_storing_id'],
+                $rows
+            ));
+        } finally {
+            $stock->delete();
+        }
+    }
+
+    public function test_superadmin_can_create_opening_stock_with_reason(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $projectId = Project::query()->value('id');
+        $this->assertNotNull($projectId);
+
+        $admin = $this->token('superadmin');
+        $auth = ['Authorization' => "Bearer {$admin}"];
+        $payload = [
+            'project_id' => $projectId, 'item_code' => "MAT-OPEN-{$suffix}",
+            'item_name' => 'Opening Pipe', 'category' => 'PIPE', 'specification' => 'ASTM A106',
+            'size' => '4"', 'unit' => 'meter', 'storage_type' => 'WAREHOUSE', 'storage_site' => 'WORKSHOP',
+            'location_detail' => 'Balance Rack', 'stock_in' => 12, 'balance' => 12, 'min_stock_alert' => 1,
+            'opening_reason' => 'Saldo awal migrasi data',
+        ];
+
+        try {
+            $this->postJson('/api/material-storings', ['opening_reason' => ''] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['opening_reason']);
+
+            $created = $this->postJson('/api/material-storings', $payload, $auth)->assertCreated()->json();
+            $this->assertSame("MAT-OPEN-{$suffix}", $created['item_code']);
+
+            $movement = MaterialStockMovement::query()
+                ->where('material_storing_id', $created['id'])->where('type', 'OPENING')->firstOrFail();
+            $this->assertStringContainsString('Saldo awal migrasi data', (string) $movement->notes);
+            $this->assertSame(12.0, (float) $movement->qty);
+        } finally {
+            $stock = MaterialStoring::query()->where('item_code', "MAT-OPEN-{$suffix}")->first();
+            if ($stock) {
+                MaterialStockMovement::query()->where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+        }
     }
 }

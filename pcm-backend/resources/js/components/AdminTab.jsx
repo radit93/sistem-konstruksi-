@@ -9,7 +9,14 @@ const SECTIONS = ['project', 'users', 'roles', 'access', 'departments'];
 const PARAM_CATEGORY_LABELS = {
     plant_area: 'Plant Area',
     distribution_target: 'Target Distribusi',
-    material_attribute: 'Label Atribut Material'
+    material_attribute: 'Label Atribut Material',
+    material_unit: 'Satuan Material',
+    material_vendor: 'Vendor / Supplier',
+    packing_type: 'Packing Type',
+    storage_site: 'Lokasi Simpan',
+    storage_area_WORKSHOP: 'Area Simpan - Workshop Sendiri',
+    storage_area_SUBCON: 'Area Simpan - Sub Con',
+    storage_area_IN_SITE: 'Area Simpan - In Site'
 };
 
 const GROUP_LABELS = {
@@ -879,9 +886,9 @@ function DialogFields({ dialog, form, setForm, roles, departments }) {
                     <label className="form-label pcm-form-label" htmlFor="adm-pcategory">Kategori</label>
                     <PcmSelect id="adm-pcategory" required
                         value={form.category || 'plant_area'} onChange={set('category')}>
-                        <option value="plant_area">Plant Area</option>
-                        <option value="distribution_target">Target Distribusi</option>
-                        <option value="material_attribute">Label Atribut Material</option>
+                        {Object.entries(PARAM_CATEGORY_LABELS).map(([category, label]) => (
+                            <option key={category} value={category}>{label}</option>
+                        ))}
                     </PcmSelect>
                 </div>
                 <div>

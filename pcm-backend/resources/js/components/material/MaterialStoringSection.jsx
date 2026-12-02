@@ -4,8 +4,9 @@ import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
-import { PcmSelect } from '../SearchSelect';
+import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
+import { integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
 
 export function MaterialStoringSection({
     user,
@@ -16,6 +17,7 @@ export function MaterialStoringSection({
 }) {
     const [storings, setStorings] = useState([]);
     const [standards, setStandards] = useState([]);
+    const masters = useMaterialMasters();
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterCategory, setFilterCategory] = useState('ALL');
@@ -36,18 +38,21 @@ export function MaterialStoringSection({
         specification: 'ASTM A106 Gr. B',
         size: '4"',
         schedule_rating: 'Sch 40',
+        storage_site: 'WORKSHOP',
         storage_type: 'OPEN_YARD',
         location_detail: 'Laydown Yard Bay 01',
         stock_in: 0,
         stock_out: 0,
         balance: 0,
         unit: 'meter',
-        min_stock_alert: 10
+        min_stock_alert: 10,
+        opening_reason: ''
     });
 
     const [showTransferModal, setShowTransferModal] = useState(false);
     const [transferItem, setTransferItem] = useState(null);
     const [transferForm, setTransferForm] = useState({
+        storage_site: 'WORKSHOP',
         storage_type: 'OPEN_YARD',
         location_detail: '',
         notes: ''
@@ -60,6 +65,8 @@ export function MaterialStoringSection({
     const [ledgerLoading, setLedgerLoading] = useState(false);
 
     const canEdit = can(user, 'stock.write');
+    /* Stok manual melewati receiving + QC, jadi hanya pemegang izin opening. */
+    const canOpening = can(user, 'stock.opening');
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -143,13 +150,14 @@ export function MaterialStoringSection({
                 specification: item.specification || '',
                 size: item.size || '',
                 schedule_rating: item.schedule_rating || '',
+                storage_site: item.storage_site || 'WORKSHOP',
                 storage_type: item.storage_type || 'OPEN_YARD',
                 location_detail: item.location_detail || '',
-                stock_in: item.stock_in || 0,
-                stock_out: item.stock_out || 0,
-                balance: item.balance || 0,
+                stock_in: parseFloat(item.stock_in) || 0,
+                stock_out: parseFloat(item.stock_out) || 0,
+                balance: parseFloat(item.balance) || 0,
                 unit: item.unit || 'meter',
-                min_stock_alert: item.min_stock_alert || 5
+                min_stock_alert: Math.round(parseFloat(item.min_stock_alert) || 0)
             });
         } else {
             setEditingItem(null);
@@ -161,13 +169,15 @@ export function MaterialStoringSection({
                 specification: 'ASTM A106 Gr. B',
                 size: '4"',
                 schedule_rating: 'Sch 40',
+                storage_site: 'WORKSHOP',
                 storage_type: 'OPEN_YARD',
                 location_detail: 'Laydown Yard Bay 01',
                 stock_in: 0,
                 stock_out: 0,
                 balance: 0,
                 unit: 'meter',
-                min_stock_alert: 5
+                min_stock_alert: 5,
+                opening_reason: ''
             });
         }
         setShowModal(true);
@@ -177,6 +187,16 @@ export function MaterialStoringSection({
         setShowModal(false);
         setEditingItem(null);
         setFormError('');
+    };
+
+    const siteName = (code) => storageSiteName(masters, code);
+
+    const handleSiteChange = (siteCode) => {
+        setForm((prev) => ({ ...prev, storage_site: siteCode, location_detail: keepAreaForSite(masters, siteCode, prev.location_detail) }));
+    };
+
+    const handleTransferSiteChange = (siteCode) => {
+        setTransferForm((prev) => ({ ...prev, storage_site: siteCode, location_detail: keepAreaForSite(masters, siteCode, prev.location_detail) }));
     };
 
     const handleStandardChange = (standardId) => {
@@ -211,6 +231,11 @@ export function MaterialStoringSection({
             material_standard_id: form.material_standard_id || null,
             balance: (parseFloat(form.stock_in) || 0) - (parseFloat(form.stock_out) || 0)
         };
+
+        /* Alasan opening hanya relevan saat membuat lot manual, bukan saat edit. */
+        if (editingItem) {
+            delete payload.opening_reason;
+        }
 
         if (!editingItem) {
             const projectId = defaultProjectId(activeProjectId, filterProject, projects);
@@ -247,6 +272,7 @@ export function MaterialStoringSection({
     const handleOpenTransfer = (item) => {
         setTransferItem(item);
         setTransferForm({
+            storage_site: item.storage_site || 'WORKSHOP',
             storage_type: item.storage_type || 'OPEN_YARD',
             location_detail: item.location_detail || '',
             notes: ''
@@ -319,7 +345,7 @@ export function MaterialStoringSection({
                     >
                         Cetak Stock List
                     </button>
-                    {canEdit && (
+                    {canEdit && canOpening && (
                         <button
                             type="button"
                             className="btn btn-primary px-3 py-2"
@@ -553,6 +579,7 @@ export function MaterialStoringSection({
                                                     {item.size} {item.schedule_rating ? `(${item.schedule_rating})` : ''}
                                                 </td>
                                                 <td className="text-nowrap">
+                                                    <div className="text-muted small">{siteName(item.storage_site)}</div>
                                                     <div className="fw-semibold text-dark small">{item.location_detail}</div>
                                                     <span className={`badge ${item.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`} style={{ fontSize: '0.7rem' }}>
                                                         {item.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Indoor Warehouse'}
@@ -630,10 +657,10 @@ export function MaterialStoringSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Item Inventaris' : 'Tambah Master Item Material Storing'}
                                 </h5>
@@ -654,7 +681,7 @@ export function MaterialStoringSection({
                                     )}
 
                                     <div className="row g-3">
-                                        <div className="col-12 col-md-4">
+                                        <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Kode Item</label>
                                             <input
                                                 type="text"
@@ -665,23 +692,32 @@ export function MaterialStoringSection({
                                                 onChange={(e) => setForm({ ...form, item_code: e.target.value })}
                                             />
                                         </div>
-                                        <div className="col-12 col-md-4">
+                                        <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Kategori Komponen</label>
                                             <PcmSelect
-                                                
                                                 disabled={Boolean(editingItem?.receiving_id)}
                                                 value={form.category}
                                                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                                             >
-                                                <option value="PIPE">PIPE</option>
-                                                <option value="FITTING">FITTING</option>
-                                                <option value="FLANGE">FLANGE</option>
-                                                <option value="VALVE">VALVE</option>
-                                                <option value="FASTENER">FASTENER</option>
-                                                <option value="GASKET">GASKET</option>
+                                                {withCurrent(masters.categories.map((category) => category.code), form.category).map((code) => (
+                                                    <option key={code} value={code}>{masters.categories.find((category) => category.code === code)?.name || code}</option>
+                                                ))}
                                             </PcmSelect>
                                         </div>
-                                        <div className="col-12 col-md-4">
+                                        <div className="col-12 col-md-3">
+                                            <label className="form-label small fw-semibold text-secondary">Lokasi Simpan</label>
+                                            <PcmSelect
+                                                required
+                                                value={form.storage_site}
+                                                onChange={(e) => handleSiteChange(e.target.value)}
+                                            >
+                                                <option value="">Pilih Lokasi Simpan</option>
+                                                {masters.storageSites.map((site) => (
+                                                    <option key={site.code} value={site.code}>{site.name}</option>
+                                                ))}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Tipe Fasilitas</label>
                                             <PcmSelect
                                                 
@@ -725,15 +761,19 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Lokasi Detil Simpan</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            <label className="form-label small fw-semibold text-secondary">Area Simpan</label>
+                                            <PcmSelect
                                                 required
-                                                placeholder="Contoh: Laydown Bay 01 (Rack P-01) / Rack A-02"
                                                 value={form.location_detail}
                                                 onChange={(e) => setForm({ ...form, location_detail: e.target.value })}
-                                            />
+                                                disabled={!form.storage_site}
+                                                emptyText="Belum ada area simpan untuk lokasi ini"
+                                            >
+                                                <option value="">{form.storage_site ? 'Pilih Area Simpan' : 'Pilih Lokasi Simpan dulu'}</option>
+                                                {withCurrent(storageAreasFor(masters, form.storage_site).map((area) => area.name), form.location_detail).map((name) => (
+                                                    <option key={name} value={name}>{name}</option>
+                                                ))}
+                                            </PcmSelect>
                                         </div>
 
                                         <div className="col-12 col-md-4">
@@ -749,75 +789,91 @@ export function MaterialStoringSection({
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Ukuran Nominal</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            <SearchSelect
                                                 required
+                                                allowCustom
                                                 disabled={Boolean(editingItem?.receiving_id)}
                                                 value={form.size}
-                                                onChange={(e) => setForm({ ...form, size: e.target.value })}
+                                                onChange={(val) => setForm({ ...form, size: val })}
+                                                options={withCurrent(masters.sizes, form.size)}
+                                                placeholder='Pilih NPS (4", 2", 1/2")'
+                                                ariaLabel="Ukuran Nominal"
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Rating / Sch</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            <SearchSelect
+                                                allowCustom
                                                 disabled={Boolean(editingItem?.receiving_id)}
                                                 value={form.schedule_rating}
-                                                onChange={(e) => setForm({ ...form, schedule_rating: e.target.value })}
+                                                onChange={(val) => setForm({ ...form, schedule_rating: val })}
+                                                options={withCurrent(masters.schedules, form.schedule_rating)}
+                                                placeholder="Pilih Sch 40, Sch 80, 150#"
+                                                ariaLabel="Rating / Sch"
                                             />
                                         </div>
 
                                         <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Stok Masuk (IN)</label>
                                             <input
-                                                type="number"
-                                                step="0.01"
                                                 className="form-control"
                                                 required
                                                 disabled={Boolean(editingItem)}
-                                                value={form.stock_in}
-                                                onChange={(e) => setForm({ ...form, stock_in: parseFloat(e.target.value) || 0 })}
+                                                {...integerInputProps(form.stock_in, (stock_in) => setForm({ ...form, stock_in }))}
                                             />
                                         </div>
                                         <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Stok Keluar (OUT)</label>
                                             <input
-                                                type="number"
-                                                step="0.01"
                                                 className="form-control"
                                                 required
                                                 disabled={Boolean(editingItem)}
-                                                value={form.stock_out}
-                                                onChange={(e) => setForm({ ...form, stock_out: parseFloat(e.target.value) || 0 })}
+                                                {...integerInputProps(form.stock_out, (stock_out) => setForm({ ...form, stock_out }))}
                                             />
                                         </div>
                                         <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Satuan</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            <PcmSelect
                                                 required
                                                 disabled={Boolean(editingItem?.receiving_id)}
                                                 value={form.unit}
                                                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                                            />
+                                            >
+                                                {withCurrent(masters.units.map((unit) => unit.code), form.unit).map((code) => (
+                                                    <option key={code} value={code}>{masters.units.find((unit) => unit.code === code)?.name || code}</option>
+                                                ))}
+                                            </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-3">
                                             <label className="form-label small fw-semibold text-secondary">Safety Stock Alert</label>
                                             <input
-                                                type="number"
-                                                step="0.01"
                                                 className="form-control"
                                                 required
-                                                value={form.min_stock_alert}
-                                                onChange={(e) => setForm({ ...form, min_stock_alert: parseFloat(e.target.value) || 0 })}
+                                                {...integerInputProps(form.min_stock_alert, (min_stock_alert) => setForm({ ...form, min_stock_alert }))}
                                             />
                                         </div>
+
+                                        {!editingItem && (
+                                            <div className="col-12">
+                                                <label className="form-label small fw-semibold text-secondary">
+                                                    Alasan Stok Awal (wajib)
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    required
+                                                    placeholder="Contoh: saldo awal migrasi data / stok opname awal proyek"
+                                                    value={form.opening_reason}
+                                                    onChange={(e) => setForm({ ...form, opening_reason: e.target.value })}
+                                                />
+                                                <div className="form-text">
+                                                    Stok manual melewati receiving dan inspeksi QC. Aksi ini tercatat sebagai OPENING di ledger.
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseModal}>
                                         Batal
                                     </button>
@@ -838,10 +894,10 @@ export function MaterialStoringSection({
 
             {/* Modal Transfer Lokasi Stok */}
             {showTransferModal && transferItem && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">Transfer Lokasi Stok</h5>
                                 <button type="button" className="btn-close" onClick={handleCloseTransfer}></button>
                             </div>
@@ -857,9 +913,21 @@ export function MaterialStoringSection({
                                             {transferItem.item_code} — {transferItem.item_name}
                                         </div>
                                         <div className="text-muted small">
-                                            Lokasi saat ini: {transferItem.location_detail} (
+                                            Lokasi saat ini: {siteName(transferItem.storage_site)} · {transferItem.location_detail} (
                                             {transferItem.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Indoor Warehouse'})
                                         </div>
+                                    </div>
+                                    <div className="mb-3">
+                                        <label className="form-label small fw-semibold text-secondary">Lokasi Simpan Tujuan</label>
+                                        <PcmSelect
+                                            required
+                                            value={transferForm.storage_site}
+                                            onChange={(e) => handleTransferSiteChange(e.target.value)}
+                                        >
+                                            {masters.storageSites.map((site) => (
+                                                <option key={site.code} value={site.code}>{site.name}</option>
+                                            ))}
+                                        </PcmSelect>
                                     </div>
                                     <div className="mb-3">
                                         <label className="form-label small fw-semibold text-secondary">Tipe Fasilitas Tujuan</label>
@@ -873,15 +941,18 @@ export function MaterialStoringSection({
                                         </PcmSelect>
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Lokasi Tujuan</label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
+                                        <label className="form-label small fw-semibold text-secondary">Area Simpan Tujuan</label>
+                                        <PcmSelect
                                             required
-                                            placeholder="Contoh: Laydown Yard Bay 02 / Rack B-01"
                                             value={transferForm.location_detail}
                                             onChange={(e) => setTransferForm({ ...transferForm, location_detail: e.target.value })}
-                                        />
+                                            emptyText="Belum ada area simpan untuk lokasi ini"
+                                        >
+                                            <option value="">Pilih Area Simpan</option>
+                                            {withCurrent(storageAreasFor(masters, transferForm.storage_site).map((area) => area.name), transferForm.location_detail).map((name) => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </PcmSelect>
                                     </div>
                                     <div className="mb-0">
                                         <label className="form-label small fw-semibold text-secondary">Catatan Transfer</label>
@@ -894,7 +965,7 @@ export function MaterialStoringSection({
                                         />
                                     </div>
                                 </div>
-                                <div className="modal-footer border-top bg-light">
+                                <div className="modal-footer border-top bg-light px-4 py-3">
                                     <button type="button" className="btn btn-outline-secondary" onClick={handleCloseTransfer}>
                                         Batal
                                     </button>
@@ -915,10 +986,10 @@ export function MaterialStoringSection({
 
             {/* Modal Riwayat Pergerakan Stok */}
             {showLedgerModal && ledgerItem && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
                     <div className="modal-dialog modal-xl modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header border-bottom">
+                        <div className="modal-content border-0 shadow pcm-modal-content">
+                            <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark">Riwayat Pergerakan Stok</h5>
                                     <div className="text-muted small">
@@ -989,7 +1060,7 @@ export function MaterialStoringSection({
                                     </div>
                                 )}
                             </div>
-                            <div className="modal-footer border-top bg-light">
+                            <div className="modal-footer border-top bg-light px-4 py-3">
                                 <button type="button" className="btn btn-outline-secondary" onClick={handleCloseLedger}>
                                     Tutup
                                 </button>

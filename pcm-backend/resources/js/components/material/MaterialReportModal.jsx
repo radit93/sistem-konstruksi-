@@ -76,7 +76,7 @@ export function MaterialReportModal({
                 }}
             >
                 <div className="modal-dialog modal-fullscreen modal-dialog-scrollable">
-                    <div className="modal-content border-0">
+                    <div className="modal-content border-0 shadow pcm-modal-content">
                         <div className="modal-header bg-white border-bottom px-4">
                             <div>
                                 <h5 className="modal-title fw-bold text-dark mb-1">

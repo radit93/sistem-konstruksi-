@@ -150,10 +150,10 @@ export function MaterialDocumentsModal({
     };
 
     return (
-        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+        <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
             <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-                <div className="modal-content border-0 shadow">
-                    <div className="modal-header border-bottom">
+                <div className="modal-content border-0 shadow pcm-modal-content">
+                    <div className="modal-header bg-white border-bottom px-4 py-3">
                         <div>
                             <h5 className="modal-title fw-bold text-dark mb-1">Dokumen Material</h5>
                             <div className="text-muted small">
@@ -284,7 +284,7 @@ export function MaterialDocumentsModal({
                         )}
                     </div>
 
-                    <div className="modal-footer border-top bg-light">
+                    <div className="modal-footer border-top bg-light px-4 py-3">
                         <button type="button" className="btn btn-outline-secondary" onClick={onClose}>
                             Tutup
                         </button>

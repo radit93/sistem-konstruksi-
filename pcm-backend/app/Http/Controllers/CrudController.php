@@ -41,6 +41,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -637,7 +638,9 @@ class CrudController extends Controller
 
         if ($res === 'material-receivings') {
             $data['status'] = 'RECEIVED';
+            $data['storage_site'] = $data['storage_site'] ?? 'WORKSHOP';
             unset($data['inspection_requested_at'], $data['stocked_at'], $data['accepted_qty']);
+            $this->validateReceivingMasters($data, true);
         }
 
         if ($res === 'material-storings') {
@@ -647,14 +650,19 @@ class CrudController extends Controller
                 ]);
             }
 
+            $data['storage_site'] = $data['storage_site'] ?? 'WORKSHOP';
+
             Validator::make($data, [
-                'stock_in' => ['nullable', 'numeric', 'min:0'],
-                'stock_out' => ['nullable', 'numeric', 'min:0'],
-                'min_stock_alert' => ['nullable', 'numeric', 'min:0'],
-            ], [
+                'stock_in' => ['nullable', 'integer', 'min:0'],
+                'stock_out' => ['nullable', 'integer', 'min:0'],
+                'min_stock_alert' => ['nullable', 'integer', 'min:0'],
+                'unit' => ['nullable', 'string', Rule::exists('system_parameters', 'code')
+                    ->where('category', 'material_unit')->where('is_active', true)],
+            ] + $this->storageLocationRules($data['storage_site'], 'location_detail', true), [
                 'min' => ':attribute tidak boleh negatif.',
-                'numeric' => ':attribute harus berupa angka.',
-            ])->validate();
+                'integer' => ':attribute harus bilangan bulat.',
+                'unit.exists' => 'Satuan tidak terdaftar di master.',
+            ] + $this->storageLocationMessages('location_detail'))->validate();
 
             $stockIn = (float) ($data['stock_in'] ?? 0);
             $stockOut = (float) ($data['stock_out'] ?? 0);
@@ -937,14 +945,22 @@ class CrudController extends Controller
 
         if ($res === 'material-receivings') {
             unset($data['status'], $data['inspection_requested_at'], $data['stocked_at'], $data['accepted_qty']);
+            $this->validateReceivingMasters(
+                $data + ['storage_site' => $obj->storage_site, 'project_id' => $obj->project_id],
+                false
+            );
 
             if ($obj->storing()->where('status', '!=', 'VOID')->exists()) {
                 foreach ([
                     'qty', 'unit', 'item_name', 'description', 'specification', 'size',
                     'schedule_rating', 'heat_no', 'category', 'material_standard_id', 'line_no',
-                    'storage_type', 'storage_location', 'project_id',
+                    'storage_type', 'storage_site', 'storage_location', 'project_id',
                 ] as $field) {
-                    if (array_key_exists($field, $data) && (string) $data[$field] !== (string) $obj->{$field}) {
+                    $changed = $field === 'qty'
+                        ? array_key_exists($field, $data) && abs((float) $data[$field] - (float) $obj->qty) > 0.0001
+                        : array_key_exists($field, $data) && (string) $data[$field] !== (string) $obj->{$field};
+
+                    if ($changed) {
                         throw ValidationException::withMessages([
                             $field => 'Data material sudah masuk stok; perubahan ini harus lewat koreksi stok.',
                         ]);
@@ -989,14 +1005,24 @@ class CrudController extends Controller
                 $data['receiving_id'], $data['item_code']
             );
 
+            $newSite = $data['storage_site'] ?? ($obj->storage_site ?: 'WORKSHOP');
             $newType = $data['storage_type'] ?? $obj->storage_type;
             $newLocation = $data['location_detail'] ?? $obj->location_detail;
-            unset($data['storage_type'], $data['location_detail']);
+            unset($data['storage_site'], $data['storage_type'], $data['location_detail']);
+
+            Validator::make(
+                $data + ['storage_site' => $newSite, 'location_detail' => $newLocation],
+                ['min_stock_alert' => ['sometimes', 'integer', 'min:0']]
+                    + ($newSite !== ($obj->storage_site ?: 'WORKSHOP') || $newLocation !== $obj->location_detail
+                        ? $this->storageLocationRules($newSite, 'location_detail', true)
+                        : []),
+                $this->storageLocationMessages('location_detail') + ['min_stock_alert.integer' => 'Safety stock harus bilangan bulat.']
+            )->validate();
 
             $obj->update($data);
 
-            if ($newType !== $obj->storage_type || $newLocation !== $obj->location_detail) {
-                $obj = $this->materialFlow->transferStock($obj, $newType, $newLocation, $request->user());
+            if ($newSite !== ($obj->storage_site ?: 'WORKSHOP') || $newType !== $obj->storage_type || $newLocation !== $obj->location_detail) {
+                $obj = $this->materialFlow->transferStock($obj, $newSite, $newType, $newLocation, $request->user());
             }
 
             return response()->json($obj->fresh());
@@ -1480,6 +1506,70 @@ class CrudController extends Controller
         );
     }
 
+    /**
+     * Pilihan di form receiving wajib berasal dari master (Admin > Master
+     * Parameter, Line Service), dan qty masuk dihitung per satuan utuh.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function validateReceivingMasters(array $data, bool $isCreate): void
+    {
+        $parameter = fn (string $category) => Rule::exists('system_parameters', 'name')
+            ->where('category', $category)
+            ->where('is_active', true);
+        $required = $isCreate ? 'required' : 'sometimes';
+        $site = (string) ($data['storage_site'] ?? '');
+
+        Validator::make($data, [
+            'qty' => [$required, 'integer', 'min:1'],
+            'vendor' => [$required, 'string', $parameter('material_vendor')],
+            ...$this->storageLocationRules($site, 'storage_location', $isCreate),
+            'packing_type' => ['nullable', 'string', $parameter('packing_type')],
+            'work_location' => ['nullable', 'string', $parameter('plant_area')],
+            'line_no' => ['nullable', 'string', Rule::exists('line_services', 'line_no')
+                ->where('project_id', $data['project_id'] ?? null)],
+        ], [
+            'qty.integer' => 'Kuantitas masuk harus bilangan bulat.',
+            'qty.min' => 'Kuantitas masuk minimal 1.',
+            'vendor.exists' => 'Vendor belum terdaftar. Tambahkan di Admin > Master Parameter (Vendor / Supplier).',
+            ...$this->storageLocationMessages('storage_location'),
+            'packing_type.exists' => 'Packing type tidak terdaftar di master.',
+            'work_location.exists' => 'Lokasi pengerjaan tidak terdaftar di master Plant Area.',
+            'line_no.exists' => 'Line No tidak terdaftar di Line Service project ini.',
+        ])->validate();
+    }
+
+    /**
+     * Lokasi simpan (Workshop Sendiri / Sub Con / In Site) dan area simpan
+     * yang terdaftar untuk lokasi tersebut di Admin > Master Parameter.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function storageLocationRules(string $site, string $areaField, bool $required): array
+    {
+        $presence = $required ? 'required' : 'sometimes';
+
+        return [
+            'storage_site' => [$presence, 'string', Rule::exists('system_parameters', 'code')
+                ->where('category', 'storage_site')->where('is_active', true)],
+            $areaField => [$presence, 'string', Rule::exists('system_parameters', 'name')
+                ->where('category', MaterialMasterController::storageAreaCategory($site))
+                ->where('is_active', true)],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function storageLocationMessages(string $areaField): array
+    {
+        return [
+            'storage_site.exists' => 'Lokasi simpan tidak dikenal.',
+            "{$areaField}.exists" => 'Area simpan tidak terdaftar untuk lokasi simpan yang dipilih.',
+            "{$areaField}.required" => 'Area simpan wajib dipilih.',
+        ];
+    }
+
     public function requestMaterialInspection(Request $request, int $id): JsonResponse
     {
         $this->checkWrite($request, 'material-receivings', 'update');
@@ -1500,13 +1590,17 @@ class CrudController extends Controller
             ->findOrFail($id);
 
         $data = $request->validate([
+            'storage_site' => ['nullable', 'string'],
             'storage_type' => ['required', 'in:WAREHOUSE,OPEN_YARD'],
             'location_detail' => ['required', 'string', 'max:128'],
             'notes' => ['nullable', 'string'],
         ]);
+        $data['storage_site'] = $data['storage_site'] ?? ($stock->storage_site ?: 'WORKSHOP');
+        Validator::make($data, $this->storageLocationRules($data['storage_site'], 'location_detail', true), $this->storageLocationMessages('location_detail'))->validate();
 
         $stock = $this->materialFlow->transferStock(
             $stock,
+            $data['storage_site'],
             $data['storage_type'],
             $data['location_detail'],
             $request->user(),

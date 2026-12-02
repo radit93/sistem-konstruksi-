@@ -11,6 +11,7 @@ use App\Models\MaterialReceiving;
 use App\Models\MaterialReturn;
 use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
+use App\Models\SystemParameter;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -465,20 +466,30 @@ class MaterialFlowService
 
     public function transferStock(
         MaterialStoring $stock,
+        string $storageSite,
         string $storageType,
         string $location,
         User $user,
         ?string $notes = null
     ): MaterialStoring {
-        return DB::transaction(function () use ($stock, $storageType, $location, $user, $notes): MaterialStoring {
+        return DB::transaction(function () use ($stock, $storageSite, $storageType, $location, $user, $notes): MaterialStoring {
             $locked = MaterialStoring::query()->lockForUpdate()->findOrFail($stock->id);
             $fromLocation = $locked->location_detail;
+            $fromSite = $locked->storage_site ?: 'WORKSHOP';
 
-            if ($locked->storage_type === $storageType && $locked->location_detail === $location) {
+            if ($fromSite === $storageSite && $locked->storage_type === $storageType && $locked->location_detail === $location) {
                 return $locked;
             }
 
+            if ($fromSite !== $storageSite) {
+                $siteNames = SystemParameter::query()->where('category', 'storage_site')
+                    ->whereIn('code', [$fromSite, $storageSite])->pluck('name', 'code');
+                $siteNote = 'Lokasi simpan: '.($siteNames[$fromSite] ?? $fromSite).' → '.($siteNames[$storageSite] ?? $storageSite);
+                $notes = $notes ? "{$siteNote}. {$notes}" : $siteNote;
+            }
+
             $locked->update([
+                'storage_site' => $storageSite,
                 'storage_type' => $storageType,
                 'location_detail' => $location,
                 'last_movement_at' => now(),
@@ -544,6 +555,7 @@ class MaterialFlowService
             'size' => $receiving->size,
             'schedule_rating' => $receiving->schedule_rating,
             'storage_type' => $receiving->storage_type,
+            'storage_site' => $receiving->storage_site ?: 'WORKSHOP',
             'location_detail' => $receiving->storage_location,
             'stock_in' => $oldIn + $delta,
             'stock_out' => $oldOut,

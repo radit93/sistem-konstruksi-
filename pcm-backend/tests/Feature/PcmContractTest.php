@@ -27,6 +27,7 @@ use App\Models\Project;
 use App\Models\ProjectMilestone;
 use App\Models\Scope;
 use App\Models\StockMove;
+use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\WeldingMap;
 use Illuminate\Http\UploadedFile;
@@ -69,6 +70,26 @@ class PcmContractTest extends TestCase
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+        }
+
+        // Receiving hanya menerima vendor, area simpan, dan line dari master.
+        foreach (['Test Vendor', 'Flow Vendor', 'Qty Vendor', 'Requirement Vendor', 'Report Vendor'] as $vendor) {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'material_vendor', 'name' => $vendor],
+                ['code' => strtoupper(str_replace(' ', '_', $vendor)), 'is_active' => true]
+            );
+        }
+        foreach (['Laydown Yard Bay 01', 'Flow Yard', 'Qty Rack', 'Requirement Yard', 'Laydown Test', 'Flow Warehouse', 'Balance Rack', 'Neg Rack'] as $area) {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'storage_area_WORKSHOP', 'name' => $area],
+                ['code' => strtoupper(str_replace(' ', '_', $area)), 'is_active' => true]
+            );
+        }
+        if ($projectId = Project::query()->value('id')) {
+            LineService::query()->firstOrCreate(
+                ['project_id' => $projectId, 'line_no' => '15-MPP-AB'],
+                ['service_name' => 'Contract Test Line', 'department_id' => Department::query()->where('code', 'ENG')->value('id')]
+            );
         }
 
         if (! Scope::query()->whereKey(1)->exists()) {
@@ -121,6 +142,7 @@ class PcmContractTest extends TestCase
             'arrival_date' => '2026-10-15', 'shipment_no' => 'SJ-TEST-001', 'po_no' => 'PO-TEST',
             'vendor' => 'Test Vendor', 'item_name' => 'Test Pipe', 'description' => 'Test Pipe Desc',
             'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => 'HT-TEST-01', 'qty' => 10,
+            'storage_location' => 'Laydown Yard Bay 01',
         ], ['Authorization' => "Bearer $mat"])->assertCreated()->json();
         $this->assertSame('SJ-TEST-001', $rec['shipment_no']);
         MaterialReceiving::where('shipment_no', 'SJ-TEST-001')->delete();
@@ -734,6 +756,123 @@ class PcmContractTest extends TestCase
         }
     }
 
+    public function test_material_receiving_form_uses_master_options(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $receiving = null;
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+
+            $this->getJson('/api/material-masters/storage-sites', $auth)->assertOk()
+                ->assertJsonFragment(['code' => 'SUBCON', 'name' => 'Sub Con']);
+            $this->getJson('/api/material-masters/storage-areas?site=SUBCON', $auth)->assertOk()
+                ->assertJsonFragment(['name' => 'Gudang Sub Con']);
+
+            $payload = [
+                'project_id' => $projectId, 'arrival_date' => '2026-11-20', 'shipment_no' => "SJ-MST-{$suffix}",
+                'po_no' => 'PO-MST', 'vendor' => 'Test Vendor', 'item_name' => 'Master Pipe', 'description' => 'Master test pipe',
+                'specification' => 'ASTM A106', 'size' => '4"', 'heat_no' => "HT-MST-{$suffix}", 'qty' => 6, 'unit' => 'meter',
+                'line_no' => '15-MPP-AB', 'packing_type' => 'Bundle', 'storage_site' => 'SUBCON',
+                'storage_type' => 'WAREHOUSE', 'storage_location' => 'Gudang Sub Con', 'work_location' => 'MPP Area',
+            ];
+
+            $this->postJson('/api/material-receivings', ['qty' => 2.5] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['qty']);
+            $this->postJson('/api/material-receivings', ['vendor' => 'Vendor Asal Ketik'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['vendor']);
+            $this->postJson('/api/material-receivings', ['storage_location' => 'Laydown Yard Bay 01'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['storage_location']);
+            $this->postJson('/api/material-receivings', ['work_location' => 'Area Karangan'] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['work_location']);
+
+            $receiving = MaterialReceiving::findOrFail(
+                $this->postJson('/api/material-receivings', $payload, $auth)->assertCreated()->json('id')
+            );
+            $this->assertSame('SUBCON', $receiving->storage_site);
+            $this->assertSame('MPP Area', $receiving->work_location);
+
+            $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], $auth)->assertOk();
+            $this->app['auth']->forgetGuards();
+            $qc = $this->token('qaqc');
+            $this->postJson('/api/material-inspections', [
+                'material_receiving_id' => $receiving->id, 'report_no' => "MIR-MST-{$suffix}", 'inspection_date' => '2026-11-20',
+                'inspector_name' => 'QC Inspector', 'item_name' => 'Master Pipe', 'heat_no' => "HT-MST-{$suffix}",
+                'result' => 'ACCEPTED', 'accepted_qty' => 6,
+            ], ['Authorization' => "Bearer {$qc}"])->assertCreated();
+
+            $stock = MaterialStoring::where('receiving_id', $receiving->id)->firstOrFail();
+            $this->assertSame('SUBCON', $stock->storage_site);
+            $this->assertSame('Gudang Sub Con', $stock->location_detail);
+        } finally {
+            if ($stock) {
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+
+            if ($receiving) {
+                MaterialInspection::where('material_receiving_id', $receiving->id)->delete();
+                $receiving->delete();
+            }
+        }
+    }
+
+    public function test_material_storing_uses_storage_site_masters_for_lots_and_transfer(): void
+    {
+        $suffix = substr(uniqid(), -6);
+        $itemCode = "MAT-SITE-{$suffix}";
+        $stock = null;
+
+        try {
+            $projectId = Project::query()->value('id');
+            $mat = $this->token('material');
+            $auth = ['Authorization' => "Bearer {$mat}"];
+            $lot = [
+                'project_id' => $projectId, 'item_code' => $itemCode, 'item_name' => 'Site Pipe', 'category' => 'PIPE',
+                'specification' => 'ASTM A106', 'size' => '4"', 'unit' => 'meter', 'storage_site' => 'SUBCON',
+                'storage_type' => 'WAREHOUSE', 'location_detail' => 'Gudang Sub Con', 'stock_in' => 8, 'min_stock_alert' => 2,
+            ];
+
+            $this->postJson('/api/material-storings', ['stock_in' => 7.5] + $lot, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['stock_in']);
+            $this->postJson('/api/material-storings', ['location_detail' => 'Laydown Yard Bay 01'] + $lot, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['location_detail']);
+            $this->postJson('/api/material-storings', ['unit' => 'ember'] + $lot, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['unit']);
+
+            $stock = MaterialStoring::findOrFail($this->postJson('/api/material-storings', $lot, $auth)->assertCreated()->json('id'));
+            $this->assertSame('SUBCON', $stock->storage_site);
+
+            // Area tujuan harus milik lokasi simpan tujuan.
+            $this->postJson("/api/material-storings/{$stock->id}/transfer", [
+                'storage_site' => 'IN_SITE', 'storage_type' => 'OPEN_YARD', 'location_detail' => 'Gudang Sub Con',
+            ], $auth)->assertStatus(422)->assertJsonValidationErrors(['location_detail']);
+
+            $this->postJson("/api/material-storings/{$stock->id}/transfer", [
+                'storage_site' => 'IN_SITE', 'storage_type' => 'OPEN_YARD', 'location_detail' => 'Laydown Area Site', 'notes' => 'Kirim ke site',
+            ], $auth)->assertOk();
+
+            $stock->refresh();
+            $this->assertSame('IN_SITE', $stock->storage_site);
+            $this->assertSame('Laydown Area Site', $stock->location_detail);
+            $this->assertSame(8.0, (float) $stock->balance);
+            $this->assertDatabaseHas('material_stock_movements', [
+                'material_storing_id' => $stock->id, 'type' => 'TRANSFER',
+                'from_location' => 'Gudang Sub Con', 'to_location' => 'Laydown Area Site',
+                'notes' => 'Lokasi simpan: Sub Con → In Site. Kirim ke site',
+            ]);
+        } finally {
+            if ($stock) {
+                MaterialStockMovement::where('material_storing_id', $stock->id)->delete();
+                $stock->delete();
+            }
+            MaterialStoring::where('item_code', $itemCode)->delete();
+        }
+    }
+
     public function test_material_requirement_dashboard_links_bom_stock_and_issuing(): void
     {
         $suffix = substr(uniqid(), -6);
@@ -997,6 +1136,10 @@ class PcmContractTest extends TestCase
         $stock = null;
 
         try {
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'storage_area_WORKSHOP', 'name' => $location],
+                ['code' => "REPORT_YARD_{$suffix}", 'is_active' => true]
+            );
             $mat = $this->token('material');
             $projectId = Project::query()->value('id');
             $this->assertNotNull($projectId);
@@ -1172,6 +1315,8 @@ class PcmContractTest extends TestCase
             $this->assertSame(0, MaterialDocument::whereKey($receivingDocuments[0]['id'])->count());
             Storage::disk('local')->assertMissing($packingPath);
         } finally {
+            SystemParameter::query()->where('category', 'storage_area_WORKSHOP')->where('name', $location)->delete();
+
             if ($issuing) {
                 $issuing->delete();
             }

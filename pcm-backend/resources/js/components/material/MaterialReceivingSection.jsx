@@ -4,8 +4,9 @@ import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
-import { PcmSelect } from '../SearchSelect';
+import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
+import { asList, integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
 
 export function MaterialReceivingSection({
     user,
@@ -16,10 +17,9 @@ export function MaterialReceivingSection({
 }) {
     const [receivings, setReceivings] = useState([]);
     const [standards, setStandards] = useState([]);
-    const [vendors, setVendors] = useState([]);
-    const [categories, setCategories] = useState([]);
-    const [units, setUnits] = useState([]);
-    const [locations, setLocations] = useState([]);
+    const masters = useMaterialMasters();
+    const { categories, units } = masters;
+    const [lineNumbers, setLineNumbers] = useState([]);
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterStatus, setFilterStatus] = useState('ALL');
@@ -50,8 +50,10 @@ export function MaterialReceivingSection({
         qty: 1,
         unit: 'meter',
         packing_type: '',
+        storage_site: 'WORKSHOP',
         storage_type: 'OPEN_YARD',
         storage_location: 'Laydown Yard Bay 01',
+        work_location: '',
         remarks: ''
     });
 
@@ -76,14 +78,9 @@ export function MaterialReceivingSection({
     useEffect(() => {
         let active = true;
 
-            Promise.all([
-                api.get('/material-standards'), api.get('/material-masters/categories'),
-                api.get('/material-masters/units')
-            ]).then(([standardData, categoryData, unitData]) => {
-                if (!active) return;
-                setStandards(Array.isArray(standardData) ? standardData : []);
-                setCategories(Array.isArray(categoryData) ? categoryData : []);
-                setUnits(Array.isArray(unitData) ? unitData : []);
+        api.get('/material-standards')
+            .then((standardData) => {
+                if (active) setStandards(asList(standardData));
             })
             .catch((err) => console.error('Failed to load material standards:', err));
 
@@ -91,6 +88,32 @@ export function MaterialReceivingSection({
             active = false;
         };
     }, []);
+
+    const formProjectId = editingItem?.project_id
+        ?? defaultProjectId(activeProjectId, filterProject, projects);
+
+    useEffect(() => {
+        if (!showModal) return undefined;
+        let active = true;
+        const query = formProjectId ? `?project_id=${encodeURIComponent(formProjectId)}` : '';
+        api.get(`/material-masters/line-numbers${query}`)
+            .then((data) => { if (active) setLineNumbers(asList(data)); })
+            .catch((err) => console.error('Failed to load line numbers:', err));
+        return () => {
+            active = false;
+        };
+    }, [showModal, formProjectId]);
+
+    const siteAreas = storageAreasFor(masters, form.storage_site);
+    const siteName = (code) => storageSiteName(masters, code);
+
+    const handleSiteChange = (siteCode) => {
+        setForm((prev) => ({
+            ...prev,
+            storage_site: siteCode,
+            storage_location: keepAreaForSite(masters, siteCode, prev.storage_location),
+        }));
+    };
 
     const scoped = useMemo(
         () => scopeRows(receivings, activeProjectId, filterProject),
@@ -144,11 +167,13 @@ export function MaterialReceivingSection({
                 schedule_rating: item.schedule_rating || '',
                 heat_no: item.heat_no || '',
                 mtc_no: item.mtc_no || '',
-                qty: item.qty || 1,
+                qty: parseFloat(item.qty) || 1,
                 unit: item.unit || 'meter',
                 packing_type: item.packing_type || '',
+                storage_site: item.storage_site || 'WORKSHOP',
                 storage_type: item.storage_type || 'OPEN_YARD',
                 storage_location: item.storage_location || '',
+                work_location: item.work_location || '',
                 remarks: item.remarks || ''
             });
         } else {
@@ -171,8 +196,10 @@ export function MaterialReceivingSection({
                 qty: 1,
                 unit: 'meter',
                 packing_type: '',
+                storage_site: 'WORKSHOP',
                 storage_type: 'OPEN_YARD',
                 storage_location: 'Laydown Yard Bay 01',
+                work_location: '',
                 remarks: ''
             });
         }
@@ -473,7 +500,8 @@ export function MaterialReceivingSection({
                                                 <span className={`badge ${item.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`}>
                                                     {item.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Warehouse'}
                                                 </span>
-                                                <div className="text-muted small mt-1">{item.storage_location}</div>
+                                                <div className="text-muted small mt-1">{siteName(item.storage_site)} · {item.storage_location}</div>
+                                                {item.work_location && <div className="text-muted small">Kerja: {item.work_location}</div>}
                                             </td>
                                             <td className="text-center text-nowrap">
                                                 <span className={`badge ${
@@ -568,34 +596,28 @@ export function MaterialReceivingSection({
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">No. Paket / Surat Jalan (Package No)</label>
-                                            <PcmSelect
-                                                required
-                                                value={form.vendor}
-                                                onChange={(e) => setForm({ ...form, vendor: e.target.value })}
-                                            >
-                                                <option value="">Pilih Vendor</option>
-                                                {vendors.map((vendor) => <option key={vendor.id} value={vendor.name}>{vendor.code} — {vendor.name}</option>)}
-                                            </PcmSelect>
-                                            {/* Vendor master value is stored as a snapshot on the transaction. */}
-                                            {vendors.length === 0 && <div className="form-text">Belum ada vendor aktif di master.</div>}
-                                            {/*
                                             <input
-                                                className="form-control"
+                                                className="form-control font-monospace"
                                                 required
                                                 placeholder="SJ-XXXX-001"
                                                 value={form.shipment_no}
                                                 onChange={(e) => setForm({ ...form, shipment_no: e.target.value })}
-                                            /> */}
+                                            />
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Line No / Item Line</label>
-                                            <input
-                                                type="text"
-                                                className="form-control font-monospace"
-                                                placeholder="Contoh: 15-MPP-AB / Line 01"
+                                            <PcmSelect
                                                 value={form.line_no}
                                                 onChange={(e) => setForm({ ...form, line_no: e.target.value })}
-                                            />
+                                                emptyText="Line belum terdaftar di Line Service project ini"
+                                            >
+                                                <option value="">-- Tanpa line --</option>
+                                                {withCurrent(lineNumbers.map((line) => line.code), form.line_no).map((code) => (
+                                                    <option key={code} value={code}>
+                                                        {lineNumbers.find((line) => line.code === code)?.name || code}
+                                                    </option>
+                                                ))}
+                                            </PcmSelect>
                                         </div>
 
                                         <div className="col-12 col-md-4">
@@ -611,14 +633,20 @@ export function MaterialReceivingSection({
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Vendor / Supplier</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            <PcmSelect
                                                 required
-                                                placeholder="Nama PT / Pemasok"
                                                 value={form.vendor}
                                                 onChange={(e) => setForm({ ...form, vendor: e.target.value })}
-                                            />
+                                            >
+                                                <option value="">Pilih Vendor</option>
+                                                {withCurrent(masters.vendors.map((vendor) => vendor.name), form.vendor).map((name) => (
+                                                    <option key={name} value={name}>{name}</option>
+                                                ))}
+                                            </PcmSelect>
+                                            {/* Nama vendor disimpan sebagai snapshot pada transaksi. */}
+                                            {masters.vendors.length === 0 && (
+                                                <div className="form-text text-danger">Belum ada vendor di master. Tambahkan lewat Admin &gt; Master Parameter.</div>
+                                            )}
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Kategori Material</label>
@@ -687,23 +715,26 @@ export function MaterialReceivingSection({
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Ukuran Nominal (NPS)</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
+                                            {/* allowCustom: ukuran reducer/branch (mis. 4" x 2") belum ada di master Pipe Schedule. */}
+                                            <SearchSelect
                                                 required
-                                                placeholder='4", 2", 1/2", dll'
+                                                allowCustom
                                                 value={form.size}
-                                                onChange={(e) => setForm({ ...form, size: e.target.value })}
+                                                onChange={(val) => setForm({ ...form, size: val })}
+                                                options={withCurrent(masters.sizes, form.size)}
+                                                placeholder='Pilih NPS (4", 2", 1/2")'
+                                                ariaLabel="Ukuran Nominal (NPS)"
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Rating / Schedule</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="Sch 40, Sch 80, 150# RF, dll"
+                                            <SearchSelect
+                                                allowCustom
                                                 value={form.schedule_rating}
-                                                onChange={(e) => setForm({ ...form, schedule_rating: e.target.value })}
+                                                onChange={(val) => setForm({ ...form, schedule_rating: val })}
+                                                options={withCurrent(masters.schedules, form.schedule_rating)}
+                                                placeholder="Pilih Sch 40, Sch 80, 150#"
+                                                ariaLabel="Rating / Schedule"
                                             />
                                         </div>
 
@@ -732,13 +763,11 @@ export function MaterialReceivingSection({
                                         <div className="col-12 col-md-6">
                                             <label className="form-label small fw-semibold text-secondary">Kuantitas Masuk</label>
                                             <input
-                                                type="number"
-                                                step="0.01"
                                                 className="form-control"
                                                 required
-                                                value={form.qty}
-                                                onChange={(e) => setForm({ ...form, qty: parseFloat(e.target.value) || 0 })}
+                                                {...integerInputProps(form.qty, (qty) => setForm({ ...form, qty }), 1)}
                                             />
+                                            <div className="form-text">Bilangan bulat, minimal 1.</div>
                                         </div>
                                         <div className="col-12 col-md-6">
                                             <label className="form-label small fw-semibold text-secondary">Satuan</label>
@@ -751,6 +780,19 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
+                                            <label className="form-label small fw-semibold text-secondary">Lokasi Simpan</label>
+                                            <PcmSelect
+                                                required
+                                                value={form.storage_site}
+                                                onChange={(e) => handleSiteChange(e.target.value)}
+                                            >
+                                                <option value="">Pilih Lokasi Simpan</option>
+                                                {masters.storageSites.map((site) => (
+                                                    <option key={site.code} value={site.code}>{site.name}</option>
+                                                ))}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-12 col-md-4">
                                             <label className="form-label small fw-semibold text-secondary">Jenis Penyimpanan</label>
                                             <PcmSelect
                                                 
@@ -762,24 +804,43 @@ export function MaterialReceivingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Lokasi Detil Simpan</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="Laydown Bay 01 / Rack A-02"
+                                            <label className="form-label small fw-semibold text-secondary">Area Simpan</label>
+                                            <PcmSelect
+                                                required
                                                 value={form.storage_location}
                                                 onChange={(e) => setForm({ ...form, storage_location: e.target.value })}
-                                            />
+                                                disabled={!form.storage_site}
+                                                emptyText="Belum ada area simpan untuk lokasi ini"
+                                            >
+                                                <option value="">{form.storage_site ? 'Pilih Area Simpan' : 'Pilih Lokasi Simpan dulu'}</option>
+                                                {withCurrent(siteAreas.map((area) => area.name), form.storage_location).map((name) => (
+                                                    <option key={name} value={name}>{name}</option>
+                                                ))}
+                                            </PcmSelect>
                                         </div>
-                                        <div className="col-12 col-md-4">
+                                        <div className="col-12 col-md-6">
+                                            <label className="form-label small fw-semibold text-secondary">Lokasi Pengerjaan</label>
+                                            <PcmSelect
+                                                value={form.work_location}
+                                                onChange={(e) => setForm({ ...form, work_location: e.target.value })}
+                                            >
+                                                <option value="">-- Belum ditentukan --</option>
+                                                {withCurrent(masters.plantAreas.map((area) => area.name), form.work_location).map((name) => (
+                                                    <option key={name} value={name}>{name}</option>
+                                                ))}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-12 col-md-6">
                                             <label className="form-label small fw-semibold text-secondary">Packing Type</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="Bundle, loose, crate, pallet"
+                                            <PcmSelect
                                                 value={form.packing_type}
                                                 onChange={(e) => setForm({ ...form, packing_type: e.target.value })}
-                                            />
+                                            >
+                                                <option value="">-- Pilih packing --</option>
+                                                {withCurrent(masters.packingTypes.map((packing) => packing.name), form.packing_type).map((name) => (
+                                                    <option key={name} value={name}>{name}</option>
+                                                ))}
+                                            </PcmSelect>
                                         </div>
 
                                         <div className="col-12">

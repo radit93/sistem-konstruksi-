@@ -23,6 +23,7 @@ class MaterialStoring extends Model
         'size',
         'schedule_rating',
         'storage_type',
+        'storage_site',
         'location_detail',
         'stock_in',
         'stock_out',

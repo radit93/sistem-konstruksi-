@@ -8,7 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class HseLog extends Model
 {
     protected $fillable = [
-        'project_id', 'log_date', 'kind', 'description', 'action_taken', 'status', 'department_id',
+        'project_id', 'log_no', 'log_date', 'kind', 'location', 'description',
+        'action_taken', 'status', 'severity', 'pic', 'due_date', 'photo_path',
+        'department_id', 'created_by',
+    ];
+
+    protected $casts = [
+        'log_date' => 'date',
+        'due_date' => 'date',
     ];
 
     public function project(): BelongsTo

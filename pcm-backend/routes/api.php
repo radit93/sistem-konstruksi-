@@ -14,7 +14,9 @@ use App\Http\Controllers\MaterialMasterController;
 use App\Http\Controllers\MaterialReportController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware('throttle:login')
+    ->name('login');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -45,8 +47,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/roles/{role}/permissions', [PermissionController::class, 'sync'])->middleware('permission:access.update');
     });
 
-    $resRegex = 'projects|drawings|joints|stock|inspections|test-packages|hse|scopes|progress|daily-progress|line-services|material-standards|fitting-standards|fitting-catalogs|pipe-standards|system-parameters|piping-class-templates|pipe-schedules|welding-maps|bill-of-materials|engineering-boqs|document-controls|project-milestones|budget-items|material-receivings|material-inspections|material-storings|material-issuings';
+    $resRegex = 'projects|drawings|joints|stock|inspections|test-packages|hse-permits|hse-hazards|hse-tbm|hse-manhours|hse|scopes|progress|daily-progress|line-services|material-standards|fitting-standards|fitting-catalogs|pipe-standards|system-parameters|piping-class-templates|pipe-schedules|welding-maps|bill-of-materials|engineering-boqs|document-controls|project-milestones|budget-items|material-receivings|material-inspections|material-storings|material-issuings';
     Route::get('/overview', [CrudController::class, 'overview']);
+    Route::get('/hse-summary', [CrudController::class, 'hseSummary']);
+    Route::get('/hse-pic-options', [CrudController::class, 'hsePicOptions']);
+    Route::post('/hse-permits/{id}/approve', [CrudController::class, 'approveHsePermit']);
+    Route::post('/hse-permits/{id}/reject', [CrudController::class, 'rejectHsePermit']);
     Route::get('/material-requirements', [CrudController::class, 'materialRequirements']);
 
     Route::prefix('material-reports')->group(function () {
@@ -62,6 +68,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/material-documents/{materialDocument}', [MaterialDocumentController::class, 'destroy']);
 
     // Priority C: Auto-generate BOM/MTO dari isometrik drawing & piping class.
+    Route::get('/drawings/{id}/file', [CrudController::class, 'downloadDrawingFile'])->whereNumber('id');
     Route::post('/drawings/{drawing}/generate-bom', [BomGenerationController::class, 'store']);
     Route::post('/engineering-boqs/sync-from-welding-map', [BoqGenerationController::class, 'sync']);
 

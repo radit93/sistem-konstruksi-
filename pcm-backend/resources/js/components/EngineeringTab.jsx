@@ -24,6 +24,7 @@ import {
 } from './engineering/materialCascade';
 import { getComponentBadgeStyle } from './engineering/BomSection';
 import { SearchSelect, PcmSelect } from './SearchSelect';
+import { buildPlantAreaOptions } from './masterParameters';
 import { ProjectGuard } from './ProjectGuard';
 
 const strcasecmp_clean = (str) => String(str || '').trim().toLowerCase();
@@ -197,14 +198,10 @@ export function EngineeringTab({
         }));
     }, [lineServices]);
 
-    const plantAreaOptions = useMemo(() => {
-        const active = (systemParameters || []).filter(
-            (p) => p.category === 'plant_area' && p.is_active !== false
-        );
-        return active
-            .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
-            .map((p) => ({ value: p.name, label: p.description ? `${p.name} — ${p.description}` : p.name }));
-    }, [systemParameters]);
+    const plantAreaOptions = useMemo(
+        () => buildPlantAreaOptions(systemParameters),
+        [systemParameters]
+    );
 
     const distributionTargetOptions = useMemo(() => {
         const active = (systemParameters || []).filter(
@@ -1313,16 +1310,17 @@ export function EngineeringTab({
                                                     </td>
                                                     <td className="text-center">
                                                         {d.scan_path ? (
-                                                            <a
-                                                                href={d.scan_path}
-                                                                target="_blank"
-                                                                rel="noreferrer"
+                                                            <button
+                                                                type="button"
                                                                 className="btn btn-outline-primary btn-sm px-2 py-1"
-                                                                onClick={(e) => e.stopPropagation()}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch(() => {});
+                                                                }}
                                                             >
                                                                 <IconFile size="sm" />
                                                                 <span>CAD/PDF</span>
-                                                            </a>
+                                                            </button>
                                                         ) : (
                                                             <span className="pcm-cell-sub">No file</span>
                                                         )}
@@ -1749,7 +1747,7 @@ export function EngineeringTab({
                                         <input
                                             id="pcm-dwg-file"
                                             type="file"
-                                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.zip"
+                                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp,.xls,.xlsx,.doc,.docx,.zip"
                                             className="form-control form-control-sm"
                                             onChange={(e) => setDrawingFile(e.target.files[0])}
                                         />
@@ -2274,15 +2272,14 @@ export function EngineeringTab({
                                         </small>
                                     </div>
                                     {selectedDrawing.scan_path && (
-                                        <a
-                                            href={selectedDrawing.scan_path}
-                                            target="_blank"
-                                            rel="noreferrer"
+                                        <button
+                                            type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
                                             style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                            onClick={() => api.download(`/drawings/${selectedDrawing.id}/file`, selectedDrawing.drawing_no || `drawing-${selectedDrawing.id}`).catch(() => {})}
                                         >
                                             Open CAD/PDF File
-                                        </a>
+                                        </button>
                                     )}
                                 </div>
                             </div>

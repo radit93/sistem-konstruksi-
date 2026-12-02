@@ -5,6 +5,13 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+if (function_exists('ini_set')) {
+    @ini_set('expose_php', '0');
+}
+if (function_exists('header_remove')) {
+    @header_remove('X-Powered-By');
+}
+
 // Determine if the application is in maintenance mode...
 if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
     require $maintenance;

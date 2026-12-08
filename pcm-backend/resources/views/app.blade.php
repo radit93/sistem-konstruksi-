@@ -100,6 +100,26 @@
 
     <!-- React App Bundle. Versi ikut waktu ubah berkas supaya browser tidak
          memakai bundel lama setelah deploy. -->
+    {{-- Tombol auto login demo hanya untuk APP_ENV=local, supaya password
+         demo tidak pernah terkirim ke staging/produksi. --}}
+    @env('local')
+        @php
+            $demoAccounts = [
+                ['email' => 'superadmin@pcm.local', 'label' => 'Super Admin'],
+                ['email' => 'manager@pcm.local', 'label' => 'Project Manager'],
+                ['email' => 'engineer@pcm.local', 'label' => 'Engineer'],
+                ['email' => 'material@pcm.local', 'label' => 'Material Control'],
+                ['email' => 'fabrication@pcm.local', 'label' => 'Fabrication'],
+                ['email' => 'qaqc@pcm.local', 'label' => 'QA/QC'],
+                ['email' => 'testpackage@pcm.local', 'label' => 'Test Package'],
+                ['email' => 'hse@pcm.local', 'label' => 'HSE'],
+            ];
+        @endphp
+        <script>
+            window.PCM_DEMO_ACCOUNTS = @json($demoAccounts);
+            window.PCM_DEMO_PASSWORD = 'pcm123';
+        </script>
+    @endenv
     <script src="/build/app.js?v={{ filemtime(public_path('build/app.js')) }}"></script>
 </body>
 </html>

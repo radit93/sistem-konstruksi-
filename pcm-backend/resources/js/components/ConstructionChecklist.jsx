@@ -145,32 +145,43 @@ export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST' }) 
     const stats = constructionStats(items);
     return (
         <div className="row g-3 mb-4">
-            <div className="col-md-3">
-                <div className="card p-3 shadow-sm border-0 bg-white">
-                    <small className="text-muted fw-bold">TOTAL JOINT</small>
-                    <h3 className="fw-bold text-primary mb-0">{stats.total}</h3>
-                    <small className="text-muted mt-1">Joint pada project aktif</small>
+            <div className="col-6 col-lg-3">
+                <div className="pcm-tile">
+                    <span className="pcm-tile__label">Total Joint</span>
+                    <strong className="pcm-tile__value pcm-tile__value--primary">
+                        {stats.total}
+                        <span className="pcm-tile__unit">joint</span>
+                    </strong>
+                    <span className="pcm-cell-sub">Pada project aktif</span>
                 </div>
             </div>
-            <div className="col-md-3">
-                <div className="card p-3 shadow-sm border-0 bg-white">
-                    <small className="text-muted fw-bold">PROGRES SELESAI</small>
-                    <h3 className="fw-bold text-success mb-0">{stats.percent}%</h3>
-                    <small className="text-muted mt-1">{stats.completed} joint NDT_OK / TESTED</small>
+            <div className="col-6 col-lg-3">
+                <div className="pcm-tile">
+                    <span className="pcm-tile__label">Progres Selesai</span>
+                    <strong className="pcm-tile__value">
+                        {stats.percent}%
+                    </strong>
+                    <span className="pcm-cell-sub">{stats.completed} joint NDT_OK / TESTED</span>
                 </div>
             </div>
-            <div className="col-md-3">
-                <div className="card p-3 shadow-sm border-0 bg-white">
-                    <small className="text-muted fw-bold">REPAIR TERBUKA</small>
-                    <h3 className="fw-bold text-warning mb-0">{stats.repairOpen}</h3>
-                    <small className="text-muted mt-1">Dari {stats.repairTotal} total repair</small>
+            <div className="col-6 col-lg-3">
+                <div className="pcm-tile">
+                    <span className="pcm-tile__label">Repair Terbuka</span>
+                    <strong className={`pcm-tile__value${stats.repairOpen > 0 ? ' pcm-tile__value--warning' : ''}`}>
+                        {stats.repairOpen}
+                        <span className="pcm-tile__unit">joint</span>
+                    </strong>
+                    <span className="pcm-cell-sub">Dari {stats.repairTotal} total repair</span>
                 </div>
             </div>
-            <div className="col-md-3">
-                <div className="card p-3 shadow-sm border-0 bg-white">
-                    <small className="text-muted fw-bold">REPAIR SELESAI</small>
-                    <h3 className="fw-bold text-info mb-0">{stats.repairClosed}</h3>
-                    <small className="text-muted mt-1">{readyLabel}</small>
+            <div className="col-6 col-lg-3">
+                <div className="pcm-tile">
+                    <span className="pcm-tile__label">Repair Selesai</span>
+                    <strong className="pcm-tile__value">
+                        {stats.repairClosed}
+                        <span className="pcm-tile__unit">joint</span>
+                    </strong>
+                    <span className="pcm-cell-sub">{readyLabel}</span>
                 </div>
             </div>
         </div>
@@ -248,8 +259,8 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
 
     return (
         <>
-            <div className="border-top pt-3 mt-3">
-                <span className="fw-bold text-dark d-block mb-2" style={{ fontSize: '0.82rem', letterSpacing: '.03em' }}>
+            <div className="pcm-form-section mt-3">
+                <span className="pcm-form-section__title">
                     CHECKLIST FIT-UP &amp; VISUAL QC
                 </span>
                 <div className="row g-2">
@@ -337,8 +348,8 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                 </div>
             </div>
 
-            <div className="border-top pt-3 mt-3">
-                <span className="fw-bold text-dark d-block mb-2" style={{ fontSize: '0.82rem', letterSpacing: '.03em' }}>
+            <div className="pcm-form-section mt-3">
+                <span className="pcm-form-section__title">
                     REPAIR TRACKING
                 </span>
                 <div className="row g-2">

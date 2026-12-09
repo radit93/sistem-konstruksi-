@@ -715,12 +715,11 @@ function App() {
                 <div className="footer-content">
                     <div className="container">
                         <div className="row">
-                            <div className="col-12 col-sm-6">
+                            <div className="col-12">
                                 <p className="mb-0 text-muted text-medium">
                                     &copy; 2026 PCM Piping Suite{activeProject?.job_no ? ` • Job No. ${activeProject.job_no}` : ''}
                                 </p>
                             </div>
-
                         </div>
                     </div>
                 </div>

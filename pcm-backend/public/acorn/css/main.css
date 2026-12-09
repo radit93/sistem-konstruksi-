@@ -1255,6 +1255,20 @@ html[data-placement=horizontal] .nav-container .logo .img {
     color: #ffffff !important;
 }
 
+/* Tema Acorn memberi teks --secondary warna cyan muda (#6cdbef) yang sulit
+   dibaca. Semua teks yang memakai warna itu dipaksa hitam. */
+.text-secondary {
+    color: var(--pcm-ink) !important;
+}
+
+a:hover,
+a:active,
+.btn-link:not(:disabled):not(.disabled):active,
+.btn-link:not(:disabled):not(.disabled).active,
+.btn-link:not(:disabled):not(.disabled).focus:active {
+    color: var(--pcm-ink);
+}
+
 /* --- Professional Tab Bar (Kategori & Filter Komponen) ---
    Satu state = satu token warna. Hover dibuat subtle agar tidak
    tertukar dengan state aktif. Semua item punya box yang sama
@@ -3136,6 +3150,49 @@ html[data-placement=horizontal] .nav-container .logo .img {
 
 .pcm-quick__text {
     min-width: 0;
+}
+
+/* Modul di luar akses role: tetap tampil supaya dashboard sama untuk
+   semua role, tapi tidak bisa diklik. */
+.pcm-quick--locked,
+.pcm-quick--locked:hover {
+    cursor: not-allowed;
+    border-color: var(--pcm-line-soft);
+    background: var(--pcm-canvas);
+}
+
+.pcm-quick--locked .pcm-quick__title,
+.pcm-quick--locked .pcm-quick__icon {
+    color: var(--pcm-muted);
+}
+
+.pcm-overview__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding: .75rem 1.125rem;
+    border-bottom: 1px solid var(--pcm-line-soft);
+}
+
+.pcm-overview__filters .form-control {
+    flex: 1 1 16rem;
+    max-width: 28rem;
+}
+
+.pcm-overview__more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .625rem 1.125rem;
+    border-top: 1px solid var(--pcm-line-soft);
+}
+
+.pcm-overview .pcm-table tfoot td {
+    border-top: 1px solid var(--pcm-line);
+    border-bottom: 0;
+    background: var(--pcm-canvas);
 }
 
 .pcm-quick__title {

@@ -81,7 +81,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
     const handleSyncFromWeldingMap = async () => {
         const targetProjId = defaultProjectId(activeProjectId, filterProject, projects);
         if (!targetProjId) {
-            alert('Please select a project first to synchronize BOQ.');
+            alert('Pilih project terlebih dahulu untuk sinkron BOQ.');
             return;
         }
 
@@ -90,10 +90,10 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
             const res = await api.post('/engineering-boqs/sync-from-welding-map', {
                 project_id: targetProjId,
             });
-            if (onToast) onToast(res.message || 'BOQ successfully synchronized from Welding Map.');
+            if (onToast) onToast(res.message || 'BOQ berhasil disinkronkan dari Welding Map.');
             loadData();
         } catch (err) {
-            alert(err.message || 'Failed to synchronize BOQ from welding data.');
+            alert(err.message || 'Gagal menyinkronkan BOQ dari data welding.');
         } finally {
             setSyncing(false);
         }
@@ -157,7 +157,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
         e.preventDefault();
         setFormError('');
         if (!form.item_code.trim() || !form.work_scope.trim()) {
-            setFormError('Item Code and Work Scope are required.');
+            setFormError('Kode item dan lingkup pekerjaan wajib diisi.');
             return;
         }
 
@@ -165,29 +165,29 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
         try {
             if (editingItem) {
                 await api.put(`/engineering-boqs/${editingItem.id}`, form);
-                if (onToast) onToast('Engineering BOQ item successfully updated.');
+                if (onToast) onToast('Item BOQ Engineering berhasil diperbarui.');
             } else {
                 await api.post('/engineering-boqs', form);
-                if (onToast) onToast('New Engineering BOQ item successfully added.');
+                if (onToast) onToast('Item BOQ Engineering berhasil ditambahkan.');
             }
             setShowModal(false);
             loadData();
         } catch (err) {
-            setFormError(err.message || 'Failed to save BOQ data.');
+            setFormError(err.message || 'Gagal menyimpan data BOQ.');
         } finally {
             setFormLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this BOQ item?'))) return;
+        if (!(await confirmDelete('Hapus item BOQ ini?'))) return;
         setDeleteError('');
         try {
             await api.delete(`/engineering-boqs/${id}`);
-            if (onToast) onToast('BOQ item successfully deleted.');
+            if (onToast) onToast('Item BOQ berhasil dihapus.');
             loadData();
         } catch (err) {
-            setDeleteError(err.message || 'Failed to delete data.');
+            setDeleteError(err.message || 'Gagal menghapus data.');
         }
     };
 
@@ -215,14 +215,14 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 <polyline points="1 20 1 14 7 14" />
                                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                             </svg>
-                            {syncing ? 'Syncing...' : 'Sync from Welding Map'}
+                            {syncing ? 'Syncing...' : 'Sinkron dari Welding Map'}
                         </button>
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
                             onClick={() => handleOpenModal()}
                         >
-                            + Add BOQ Item
+                            + Tambah Item BOQ
                         </button>
                     </div>
                 )}
@@ -284,7 +284,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Search Item Code, Work Scope, Material Group..."
+                        placeholder="Cari kode item, lingkup pekerjaan, grup material..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -316,20 +316,20 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '16%' }}>Technical Volume</th>
                                 <th className="py-3" style={{ width: '14%' }}>Material Weight</th>
                                 <th className="py-3" style={{ width: '21%' }}>Contract Value</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '12%' }}>Action</th>}
+                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '12%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
                                     <td colSpan={canEdit ? 6 : 5} className="text-center py-4 pcm-cell-sub">
-                                        Loading Engineering BOQ data...
+                                        Memuat data BOQ Engineering...
                                     </td>
                                 </tr>
                             ) : filteredBoq.length === 0 ? (
                                 <tr>
                                     <td colSpan={canEdit ? 6 : 5} className="text-center py-4 pcm-cell-sub">
-                                        No matching BOQ items found. Click "Sync from Welding Map" to auto-calculate from active ISO welding joints.
+                                        Tidak ada item BOQ yang cocok. Klik "Sinkron dari Welding Map" untuk menghitung otomatis dari joint welding aktif.
                                     </td>
                                 </tr>
                             ) : (
@@ -369,19 +369,28 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                             </div>
                                         </td>
                                         <td>
-                                            <div className="pcm-code fw-semibold text-dark">
-                                                {parseFloat(b.weight_kg).toFixed(1)} kg
-                                            </div>
-                                            <div className="pcm-cell-sub small">
-                                                {(parseFloat(b.weight_kg) / 1000).toFixed(2)} ton
-                                            </div>
+                                            {/* Berat dari panjang pipa (length_mm) di welding map; joint tanpa panjang (flange, fitting) tidak menambah berat (E-18). */}
+                                            {(parseFloat(b.weight_kg) || 0) > 0 ? (
+                                                <>
+                                                    <div className="pcm-code fw-semibold text-dark">
+                                                        {parseFloat(b.weight_kg).toFixed(1)} kg
+                                                    </div>
+                                                    <div className="pcm-cell-sub small">
+                                                        {(parseFloat(b.weight_kg) / 1000).toFixed(2)} ton
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <span className="pcm-cell-sub small" title="Isi panjang pipa (mm) di Welding Map untuk menghitung berat">
+                                                    - (panjang pipa belum diisi)
+                                                </span>
+                                            )}
                                         </td>
                                         <td>
                                             <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.9375rem' }}>
-                                                {b.total_amount ? formatRupiah(b.total_amount) : '—'}
+                                                {b.total_amount ? formatRupiah(b.total_amount) : '-'}
                                             </div>
                                             <div className="pcm-cell-sub small">
-                                                Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '—'}/DI
+                                                Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '-'}/DI
                                                 {b.welding_cost_total > 0 && ` · Las: ${formatRupiah(b.welding_cost_total)}`}
                                             </div>
                                         </td>
@@ -394,7 +403,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                         style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.75rem' }}
                                                         onClick={() => handleOpenModal(b)}
                                                     >
-                                                        Edit
+                                                        Ubah
                                                     </button>
                                                     <button
                                                         type="button"
@@ -402,7 +411,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                         style={{ fontSize: '0.75rem' }}
                                                         onClick={() => handleDelete(b.id)}
                                                     >
-                                                        Delete
+                                                        Hapus
                                                     </button>
                                                 </div>
                                             </td>
@@ -417,13 +426,13 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Engineering BOQ Item' : 'Add New BOQ Item'}
+                                        {editingItem ? 'Ubah Item BOQ Engineering' : 'Tambah Item BOQ'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -544,8 +553,12 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                 type="number"
                                                 step="100"
                                                 className="form-control pcm-code fw-bold text-primary"
-                                                value={form.total_amount || Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))}
+                                                value={Number(form.rate_per_di) > 0
+                                                    ? Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))
+                                                    : (form.total_amount || 0)}
                                                 onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
+                                                readOnly={Number(form.rate_per_di) > 0}
+                                                title={Number(form.rate_per_di) > 0 ? 'Dihitung server: DI × tarif + biaya las' : 'Lump sum tanpa tarif per DI'}
                                             />
                                         </div>
                                         <div className="col-12">
@@ -582,10 +595,10 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : 'Save BOQ'}
+                                        {formLoading ? 'Menyimpan...' : 'Simpan BOQ'}
                                     </button>
                                 </div>
                             </form>

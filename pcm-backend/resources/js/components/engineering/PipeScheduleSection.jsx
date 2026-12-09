@@ -91,7 +91,7 @@ export function PipeScheduleSection() {
                         Standar dimensi diameter luar, ketebalan dinding (*wall thickness*), dan berat untuk Pipa (ASME B36.10) serta Fitting perpipaan.
                     </p>
                 </div>
-                <div className="d-flex gap-2">
+                <div className="d-flex flex-wrap gap-2">
                     <span className="badge bg-dark align-self-center px-3 py-2">{rows.length} varian pipa</span>
                     <span className="badge bg-secondary align-self-center px-3 py-2">{sizeCount} ukuran NPS</span>
                 </div>
@@ -173,7 +173,7 @@ export function PipeScheduleSection() {
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Search size, schedule, OD, wall..."
+                        placeholder="Cari ukuran, schedule, OD, tebal..."
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         style={{ borderRadius: '6px', padding: '0.5rem 0.75rem' }}
@@ -201,13 +201,13 @@ export function PipeScheduleSection() {
                                 {loading ? (
                                     <tr>
                                         <td colSpan={7} className="text-center py-4 text-muted">
-                                            Loading master pipe schedules...
+                                            Memuat master pipe schedule...
                                         </td>
                                     </tr>
                                 ) : paginatedRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={7} className="text-center py-4 text-muted">
-                                            No matching pipe schedule data found.
+                                            Tidak ada data pipe schedule yang cocok.
                                         </td>
                                     </tr>
                                 ) : (

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AccessDeniedMessage;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,8 +15,7 @@ class PermissionMiddleware
 
         if (! $user || ! $user->hasPermission($permission)) {
             return response()->json([
-                'message' => 'Akses ditolak: butuh izin '.$permission,
-                'permission' => $permission,
+                'message' => AccessDeniedMessage::friendly('Akses ditolak: butuh izin '.$permission),
             ], 403);
         }
 

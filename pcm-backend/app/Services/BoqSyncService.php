@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\Drawing;
 use App\Models\EngineeringBoq;
 use App\Models\PipeSchedule;
@@ -39,8 +40,13 @@ class BoqSyncService
      */
     public function sync(int $projectId, ?int $drawingId = null, ?int $departmentId = null): Collection
     {
-        $maps = WeldingMap::query()->where('project_id', $projectId)->get();
+        $maps = $this->projectMaps($projectId);
         $selected = $drawingId ? $maps->where('drawing_id', $drawingId) : $maps;
+        // BOQ adalah dokumen Engineering: departemen baris mengikuti drawing,
+        // atau ENG, bukan departemen siapa pun yang menekan tombol sinkron.
+        $departmentId = ($drawingId ? Drawing::query()->whereKey($drawingId)->value('department_id') : null)
+            ?? Department::query()->where('code', 'ENG')->value('id')
+            ?? $departmentId;
 
         if ($selected->isEmpty()) {
             return collect();
@@ -78,6 +84,34 @@ class BoqSyncService
             }
 
             return $items;
+        });
+    }
+
+    /**
+     * Welding map project, termasuk baris lama yang belum punya project_id
+     * tetapi drawing-nya (by id atau nomor iso) milik project ini.
+     *
+     * @return Collection<int, WeldingMap>
+     */
+    private function projectMaps(int $projectId): Collection
+    {
+        $drawings = Drawing::query()->where('project_id', $projectId)->pluck('drawing_no', 'id');
+
+        $maps = WeldingMap::query()
+            ->where('project_id', $projectId)
+            ->orWhere(fn (Builder $legacy) => $legacy->whereNull('project_id')->where(fn (Builder $link) => $link
+                ->whereIn('drawing_id', $drawings->keys())
+                ->orWhereIn('iso_drawing_no', $drawings->values())))
+            ->get();
+
+        // Baris lama tanpa drawing_id dikaitkan lewat nomor iso supaya filter
+        // per drawing dan baris per drawing tetap benar.
+        $idByNo = $drawings->flip();
+
+        return $maps->each(function (WeldingMap $map) use ($idByNo): void {
+            if (! $map->drawing_id && isset($idByNo[$map->iso_drawing_no])) {
+                $map->drawing_id = $idByNo[$map->iso_drawing_no];
+            }
         });
     }
 

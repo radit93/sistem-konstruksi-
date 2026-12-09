@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
 import { formatDateId, toDateInput } from '../dates';
@@ -13,14 +13,21 @@ import {
     jointStatusOptions,
     pickConstructionFields
 } from './ConstructionChecklist';
+import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip } from './construction/jointUi';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
 const isShop = j => (j.shop_field || '').toLowerCase() === 'shop';
 export const jointLabel = j => j.spool_no || `#${j.seq ?? j.id}`;
-const specLabel = formatJointSpec;
 
-export function FabricationTab({ joints, user, onReload }) {
+const matchesSearch = (joint, query) => {
+    if (!query) return true;
+    return [joint.drawing_no, joint.line_no, joint.spool_no, joint.welder, joint.item_a, joint.item_b]
+        .some(value => String(value || '').toLowerCase().includes(query))
+        || String(joint.seq ?? '').includes(query);
+};
+
+export function FabricationTab({ joints, user, onReload, projectSwitcher = null }) {
     const [search, setSearch] = useState('');
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
@@ -34,18 +41,14 @@ export function FabricationTab({ joints, user, onReload }) {
 
     const canEdit = can(user, 'joint.write');
 
-    const shopJoints = (joints || []).filter(isShop);
-
-    const filtered = shopJoints.filter(j => {
-        const q = search.toLowerCase();
-        return (j.spool_no || '').toLowerCase().includes(q) ||
-            String(j.seq || '').includes(q) ||
-            (j.welder || '').toLowerCase().includes(q) ||
-            (j.item_a || '').toLowerCase().includes(q) ||
-            (j.item_b || '').toLowerCase().includes(q);
-    });
+    const shopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
+    const filtered = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return shopJoints.filter(joint => matchesSearch(joint, query));
+    }, [shopJoints, search]);
 
     const openEdit = (j) => {
+        setError('');
         setSelectedJoint(j);
         setEditData({
             status: j.status || '',
@@ -57,6 +60,8 @@ export function FabricationTab({ joints, user, onReload }) {
         });
     };
 
+    const closeEdit = () => setSelectedJoint(null);
+
     const handleUpdate = async (e) => {
         e.preventDefault();
         if (!selectedJoint) return;
@@ -67,211 +72,175 @@ export function FabricationTab({ joints, user, onReload }) {
             setSelectedJoint(null);
             if (onReload) onReload();
         } catch (err) {
-            setError(err.message || 'Gagal mengupdate joint');
+            setError(err.message || 'Gagal menyimpan joint.');
         } finally {
             setLoading(false);
         }
     };
 
-    const statusBadge = (st) => {
-        const map = {
-            'RECEIVED': 'bg-secondary',
-            'ISSUED': 'bg-secondary',
-            'FITUP_OK': 'bg-primary',
-            'WELDED': 'bg-warning text-dark',
-            'VISUAL_OK': 'bg-info text-dark',
-            'NDT_OK': 'bg-success',
-            'TESTED': 'bg-primary',
-            'REINSTATED': 'bg-dark'
-        };
-        return <span className={`badge ${map[st] || 'bg-secondary'}`}>{st}</span>;
-    };
-
     return (
-        <div className="container-fluid px-4 py-4">
-            <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                <div>
-                    <h3 className="fw-bold text-dark mb-1">Shop Fabrication Spool Control</h3>
-                    <p className="text-muted mb-0">
-                        Monitoring {shopJoints.length} joint fabrikasi bengkel (shop weld), fit-up QC, welder ID, dan tanggal pengelasan
-                    </p>
-                </div>
-                <div>
-                    {!canEdit && (
-                        <span className="badge bg-light text-muted border p-2">
-                            Mode Baca (Akses edit: Fabrication / Manager)
-                        </span>
-                    )}
-                </div>
-            </div>
-
-            <ConstructionKpiCards items={shopJoints} readyLabel="Siap kirim ke field" />
-
-            {/* Filter Search */}
-            <div className="card shadow-sm border-0 mb-4 bg-white p-3">
-                <div className="row g-2 align-items-center">
-                    <div className="col-md-6">
-                        <div className="input-group">
-                            <span className="input-group-text bg-light border-end-0"><i className="cs-search"></i></span>
-                            <input
-                                type="text"
-                                className="form-control border-start-0"
-                                placeholder="Cari Seq, Spool No, Welder, atau Komponen Pipa..."
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                            />
-                        </div>
-                    </div>
-                    <div className="col-md-6 text-md-end text-muted small d-flex justify-content-end align-items-center gap-3">
+        <div>
+            <ConstructionPageHeader
+                title="Construction Shop"
+                description="Fabrikasi spool di bengkel (shop weld): fit-up, welder, dan tanggal pengelasan per joint."
+                actions={(
+                    <>
                         <button
                             type="button"
-                            className="btn btn-sm btn-outline-success"
+                            className="btn btn-outline-primary btn-sm"
                             onClick={() => downloadConstructionCsv(filtered, 'construction-shop.csv', 'Data Construction Shop')}
+                            disabled={filtered.length === 0}
                         >
-                            <i className="cs-document me-1"></i>Export CSV
+                            Export CSV
                         </button>
-                        <span>Menampilkan <strong>{filtered.length}</strong> shop joints</span>
-                    </div>
+                        {!canEdit && <span className="pcm-chip pcm-chip--neutral">Mode baca</span>}
+                    </>
+                )}
+            />
+
+            <ConstructionKpiCards items={shopJoints} readyLabel="Siap kirim ke lapangan" />
+
+            <div className="pcm-toolbar mb-3">
+                <div className="pcm-toolbar__grow">
+                    <input
+                        type="search"
+                        className="form-control form-control-sm"
+                        style={{ maxWidth: '26rem' }}
+                        placeholder="Cari drawing, line, spool, seq, welder, atau komponen"
+                        aria-label="Cari joint Construction Shop"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                    />
+                    {projectSwitcher}
                 </div>
+                <span className="pcm-cell-sub">
+                    Menampilkan <strong>{filtered.length}</strong> dari {shopJoints.length} joint
+                </span>
             </div>
 
-            {/* Table */}
-            <div className="card shadow-sm border-0 bg-white">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.85rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '900px' }}>
+                        <thead>
                             <tr>
-                                <th>Seq</th>
-                                <th>Spool No</th>
-                                <th>Line No</th>
-                                <th>Tipe Sambungan</th>
-                                <th>Item A &rarr; Item B</th>
-                                <th>Spec & Size</th>
+                                <th className="ps-3">Joint</th>
+                                <th>Komponen</th>
                                 <th>Welder</th>
-                                <th>Tgl Fit-up</th>
-                                <th>Tgl Weld</th>
+                                <th>Fit-up / Weld</th>
                                 <th>Status</th>
                                 <th>Repair</th>
-                                <th className="text-end">Aksi</th>
+                                <th className="text-end pe-3">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             {filtered.map(j => (
                                 <tr key={j.id}>
-                                    <td className="text-muted fw-bold">{j.seq}</td>
-                                    <td className="fw-bold text-dark">{jointLabel(j)}</td>
-                                    <td className="text-muted">{j.line_no || '-'}</td>
-                                    <td><span className="badge bg-light text-dark border">{j.joint_type || 'BW'}</span></td>
+                                    <td className="ps-3">
+                                        <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>
+                                        <div className="pcm-cell-sub pcm-code">{j.drawing_no} · {j.line_no || 'tanpa line'}</div>
+                                    </td>
                                     <td>
-                                        <div className="text-truncate" style={{ maxWidth: 200 }} title={`${j.item_a} to ${j.item_b}`}>
-                                            {j.item_a} &rarr; {j.item_b}
+                                        <div className="text-truncate" style={{ maxWidth: '16rem' }} title={`${j.item_a || '-'} ke ${j.item_b || '-'}`}>
+                                            {j.item_a || '-'} &rarr; {j.item_b || '-'}
                                         </div>
+                                        <div className="pcm-cell-sub">{formatJointSpec(j) || '-'} · {j.joint_type || 'BW'}</div>
                                     </td>
-                                    <td>{specLabel(j) || '-'}</td>
+                                    <td className="pcm-code">{j.welder || '-'}</td>
                                     <td>
-                                        <span className="badge bg-light text-dark border fw-bold">{j.welder || '-'}</span>
+                                        <div>{formatDateId(j.fit_date)}</div>
+                                        <div className="pcm-cell-sub">{formatDateId(j.weld_date)}</div>
                                     </td>
-                                    <td className="text-muted">{formatDateId(j.fit_date)}</td>
-                                    <td className="text-muted">{formatDateId(j.weld_date)}</td>
-                                    <td>{statusBadge(j.status)}</td>
-                                    <td>{j.repair_no ? <span className={`badge ${j.repair_status === 'CLOSED' ? 'bg-success' : j.repair_status === 'CUT_OUT' ? 'bg-danger' : 'bg-warning text-dark'}`}>{j.repair_no} · {j.repair_status || 'OPEN'}</span> : <span className="text-muted">-</span>}</td>
-                                    <td className="text-end">
+                                    <td><JointStatusChip status={j.status} /></td>
+                                    <td><RepairChip joint={j} /></td>
+                                    <td className="text-end pe-3">
                                         {canEdit ? (
                                             <button
+                                                type="button"
                                                 onClick={() => openEdit(j)}
-                                                className="btn btn-sm btn-outline-primary py-1 px-2"
-                                                title="Update Status / Welder"
+                                                className="btn btn-sm btn-outline-primary"
+                                                title="Ubah status, welder, dan checklist joint"
                                             >
-                                                <i className="cs-edit me-1"></i> Update
+                                                Ubah
                                             </button>
                                         ) : (
-                                            <button disabled className="btn btn-sm btn-light py-1 px-2 text-muted border">
-                                                Locked
-                                            </button>
+                                            <span className="pcm-cell-sub">-</span>
                                         )}
                                     </td>
                                 </tr>
                             ))}
+                            {filtered.length === 0 && (
+                                <tr>
+                                    <td colSpan="7" className="text-center py-4 pcm-cell-sub">
+                                        {shopJoints.length === 0
+                                            ? 'Belum ada joint shop weld di project ini. Joint dibuat otomatis dari Welding Map Engineering.'
+                                            : 'Tidak ada joint yang cocok dengan pencarian.'}
+                                    </td>
+                                </tr>
+                            )}
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            {/* Modal Update Joint */}
             {selectedJoint && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow">
-                            <form onSubmit={handleUpdate}>
-                                <div className="modal-header bg-primary text-white">
-                                    <h5 className="modal-title fw-bold">Update Joint Seq {selectedJoint.seq} ({jointLabel(selectedJoint)})</h5>
-                                    <button type="button" className="btn-close btn-close-white" onClick={() => setSelectedJoint(null)}></button>
-                                </div>
-                                <div className="modal-body">
-                                    {error && <div className="alert alert-danger py-2 small">{error}</div>}
-                                    <div className="mb-3">
-                                        <label className="form-label small fw-semibold">Status Tahapan Joint</label>
-                                        <PcmSelect
-                                            value={editData.status}
-                                            onChange={e => setEditData({ ...editData, status: e.target.value })}
-                                            disabled={jointStatusOptions(selectedJoint).length <= 1}
-                                        >
-                                            {jointStatusOptions(selectedJoint).map(status => (
-                                                <option key={status} value={status}>
-                                                    {JOINT_STATUS_LABELS[status] || status}
-                                                </option>
-                                            ))}
-                                        </PcmSelect>
-                                        <small className="text-muted">
-                                            Pilihan status mengikuti izin role dan tahap joint saat ini.
-                                        </small>
-                                    </div>
-                                    {canEdit && (
-                                        <>
-                                            <div className="mb-3">
-                                                <label className="form-label small fw-semibold">Welder ID / Stencil</label>
-                                                <input
-                                                    type="text"
-                                                    className="form-control"
-                                                    value={editData.welder}
-                                                    onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                                />
-                                            </div>
-                                            <div className="row g-2 mb-3">
-                                                <div className="col-6">
-                                                    <label className="form-label small fw-semibold">Tanggal Fit-Up</label>
-                                                    <input
-                                                        type="date"
-                                                        className="form-control"
-                                                        value={editData.fit_date}
-                                                        onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
-                                                    />
-                                                </div>
-                                                <div className="col-6">
-                                                    <label className="form-label small fw-semibold">Tanggal Pengelasan</label>
-                                                    <input
-                                                        type="date"
-                                                        className="form-control"
-                                                        value={editData.weld_date}
-                                                        onChange={e => setEditData({ ...editData, weld_date: e.target.value })}
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
-                                        </>
-                                    )}
-                                </div>
-                                <div className="modal-footer bg-light">
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedJoint(null)}>Batal</button>
-                                    <button type="submit" disabled={loading} className="btn btn-primary btn-sm">
-                                        {loading ? 'Menyimpan...' : 'Simpan Perubahan'}
-                                    </button>
-                                </div>
-                            </form>
+                <JointModal
+                    title={`Ubah Joint ${jointLabel(selectedJoint)} · Seq ${selectedJoint.seq ?? '-'}`}
+                    subtitle={selectedJoint.drawing_no}
+                    error={error}
+                    onClose={closeEdit}
+                    onSubmit={handleUpdate}
+                    submitting={loading}
+                    submitLabel="Simpan Perubahan"
+                >
+                    <div className="mb-3">
+                        <label className="form-label small fw-semibold">Status Tahapan Joint</label>
+                        <PcmSelect
+                            value={editData.status}
+                            onChange={e => setEditData({ ...editData, status: e.target.value })}
+                            disabled={jointStatusOptions(selectedJoint).length <= 1}
+                        >
+                            {jointStatusOptions(selectedJoint).map(status => (
+                                <option key={status} value={status}>
+                                    {JOINT_STATUS_LABELS[status] || status}
+                                </option>
+                            ))}
+                        </PcmSelect>
+                        <small className="pcm-cell-sub">
+                            Pilihan status mengikuti izin role dan tahap joint saat ini.
+                        </small>
+                    </div>
+                    <div className="mb-3">
+                        <label className="form-label small fw-semibold">Welder ID / Stencil</label>
+                        <input
+                            type="text"
+                            className="form-control"
+                            value={editData.welder}
+                            onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                        />
+                    </div>
+                    <div className="row g-2 mb-3">
+                        <div className="col-6">
+                            <label className="form-label small fw-semibold">Tanggal Fit-Up</label>
+                            <input
+                                type="date"
+                                className="form-control"
+                                value={editData.fit_date}
+                                onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
+                            />
+                        </div>
+                        <div className="col-6">
+                            <label className="form-label small fw-semibold">Tanggal Pengelasan</label>
+                            <input
+                                type="date"
+                                className="form-control"
+                                value={editData.weld_date}
+                                onChange={e => setEditData({ ...editData, weld_date: e.target.value })}
+                            />
                         </div>
                     </div>
-                </div>
+
+                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
+                </JointModal>
             )}
         </div>
     );

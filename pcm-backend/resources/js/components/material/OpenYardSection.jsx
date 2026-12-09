@@ -70,7 +70,7 @@ export function OpenYardSection({
                         Open Yard Storage (Laydown Area)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-004 (FE) / MAT-010 (BE) — Manajemen area terbuka (Laydown Yard): Khusus penyimpanan pipa batangan (*Raw Pipe Lengths* CS & SS), balok penyangga (*dunnage*), dan struktur baja pemipaan.
+                        Kode WBS 26-00-MAT-004 (FE) / MAT-010 (BE) - Manajemen area terbuka (Laydown Yard): Khusus penyimpanan pipa batangan (Raw Pipe Lengths CS & SS), balok penyangga (dunnage), dan struktur baja pemipaan.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-2">
@@ -88,7 +88,7 @@ export function OpenYardSection({
                     >
                         Mapping Lokasi
                     </button>
-                    <div className="badge bg-primary px-3 py-2 fs-6">
+                    <div className="pcm-chip pcm-chip--neutral">
                         SOP Yard: Elevasi Dunnage &gt; 150mm &amp; Bevel Cap Terpasang
                     </div>
                 </div>
@@ -97,47 +97,31 @@ export function OpenYardSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Jenis Pipa / Profil</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.total}</span>
-                                <span className="text-muted small">Kelompok Pipa</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Jenis Pipa / Profil</span>
+                        <strong className="pcm-tile__value">{stats.total}</strong>
+                        <span className="pcm-tile__unit">Kelompok Pipa</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Masuk ke Yard</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.totalMeterIn.toFixed(1)}</span>
-                                <span className="text-muted small">Meter Pipa</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Masuk ke Yard</span>
+                        <strong className="pcm-tile__value text-success">{stats.totalMeterIn.toFixed(1)}</strong>
+                        <span className="pcm-tile__unit">Meter Pipa</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Telah Keluar ke Spool Fab</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.totalMeterOut.toFixed(1)}</span>
-                                <span className="text-muted small">Meter Dipotong</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Telah Keluar ke Spool Fab</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.totalMeterOut.toFixed(1)}</strong>
+                        <span className="pcm-tile__unit">Meter Dipotong</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #0284c7' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Sisa Saldo Pipa Laydown</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-primary">{stats.totalMeterBalance.toFixed(1)}</span>
-                                <span className="text-muted small">Meter Tersedia</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Sisa Saldo Pipa Laydown</span>
+                        <strong className="pcm-tile__value pcm-tile__value--primary">{stats.totalMeterBalance.toFixed(1)}</strong>
+                        <span className="pcm-tile__unit">Meter Tersedia</span>
                     </div>
                 </div>
             </div>
@@ -146,23 +130,23 @@ export function OpenYardSection({
             <div className="row g-3 mb-4">
                 <div className="col-12 col-md-6">
                     <div className="pcm-card h-100 bg-white">
-                        <div className="card-body py-3">
+                        <div className="card-body py-3 px-3">
                             <div className="d-flex justify-content-between align-items-center mb-2">
                                 <span className="fw-bold text-dark">Laydown Bay 01: Carbon Steel (CS) Area</span>
-                                <span className="badge bg-secondary">ASTM A106 / API 5L</span>
+                                <span className="pcm-chip pcm-chip--neutral">ASTM A106 / API 5L</span>
                             </div>
                             <p className="text-muted small mb-0">
-                                Diletakkan di atas balok kayu meranti bertingkat maksimal 3 susun. Dilengkapi baji pengunci pipa (*wooden wedges*) untuk mencegah pergeseran lateral.
+                                Diletakkan di atas balok kayu meranti bertingkat maksimal 3 susun. Dilengkapi baji pengunci pipa (wooden wedges) untuk mencegah pergeseran lateral.
                             </p>
                         </div>
                     </div>
                 </div>
                 <div className="col-12 col-md-6">
                     <div className="pcm-card h-100 bg-white">
-                        <div className="card-body py-3">
+                        <div className="card-body py-3 px-3">
                             <div className="d-flex justify-content-between align-items-center mb-2">
                                 <span className="fw-bold text-dark">Laydown Bay 02: Stainless Steel (SS) Area</span>
-                                <span className="badge bg-info text-dark">ASTM A312 TP304/316</span>
+                                <span className="pcm-chip pcm-chip--neutral">ASTM A312 TP304/316</span>
                             </div>
                             <p className="text-muted small mb-0">
                                 Terpisah dari area CS untuk mencegah kontaminasi karbon ferit. Alas menggunakan karet atau kayu terlindung terpal kanvas kedap air.
@@ -174,7 +158,7 @@ export function OpenYardSection({
 
             {/* Search */}
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-8">
                             <input
@@ -196,8 +180,8 @@ export function OpenYardSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Kode Item</th>
                                     <th className="py-3">Deskripsi Pipa Batangan</th>
@@ -235,7 +219,7 @@ export function OpenYardSection({
                                                     <div className="fw-semibold text-dark">{item.item_name}</div>
                                                 </td>
                                                 <td>
-                                                    <span className="badge bg-light text-dark border">
+                                                    <span className="pcm-chip pcm-chip--neutral">
                                                         {item.specification}
                                                     </span>
                                                 </td>
@@ -243,7 +227,7 @@ export function OpenYardSection({
                                                     {item.size} {item.schedule_rating ? `(${item.schedule_rating})` : ''}
                                                 </td>
                                                 <td className="text-nowrap">
-                                                    <span className="badge bg-primary">
+                                                    <span className="pcm-chip pcm-chip--primary">
                                                         {item.location_detail}
                                                     </span>
                                                 </td>
@@ -257,7 +241,7 @@ export function OpenYardSection({
                                                     {bal.toFixed(2)} m
                                                 </td>
                                                 <td className="text-center text-nowrap">
-                                                    <span className="badge bg-success">
+                                                    <span className="pcm-chip pcm-chip--success">
                                                         End Cap OK
                                                     </span>
                                                 </td>

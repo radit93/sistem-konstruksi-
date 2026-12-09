@@ -662,8 +662,8 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                 </span>
                                             </td>
                                             <td className="pcm-cell-strong">{row.name}</td>
-                                            <td className="pcm-code">{row.code || '—'}</td>
-                                            <td className="pcm-cell-sub">{row.description || '—'}</td>
+                                            <td className="pcm-code">{row.code || '-'}</td>
+                                            <td className="pcm-cell-sub">{row.description || '-'}</td>
                                             <td className="text-center">
                                                 <span className={`pcm-chip pcm-chip--${row.is_active ? 'success' : 'danger'}`}>
                                                     {row.is_active ? 'Aktif' : 'Nonaktif'}

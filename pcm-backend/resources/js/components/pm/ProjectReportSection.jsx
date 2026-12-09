@@ -1,9 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { api } from '../../api';
+import { can } from '../../auth';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
 import { downloadCsv } from '../../csv';
 import { formatDateId, localDate, toDateInput } from '../../dates';
+
+const TP_PASSED_STATUSES = ['PASSED', 'REINSTATED', 'CLOSED'];
+const NDT_KINDS = ['RT', 'PT', 'UT'];
 
 const MILESTONE_ROLE_OPTIONS = [
     { code: 'ALL', label: 'Semua Role' },
@@ -75,7 +79,7 @@ function ReportPrintFooter({ signers }) {
                 ))}
             </div>
             <div className="pcm-doc-footer">
-                <span>PCM Piping Suite — Laporan Proyek</span>
+                <span>PCM Piping Suite - Laporan Proyek</span>
                 <span>Dicetak: {new Date().toLocaleString('id-ID')}</span>
             </div>
         </div>
@@ -86,6 +90,7 @@ export function ProjectReportSection({
     overview,
     project,
     joints = [],
+    inspections = [],
     stockMoves = [],
     scopes = [],
     engBoqs = [],
@@ -99,7 +104,7 @@ export function ProjectReportSection({
         preparedRole: 'Project Manager (PMO)',
         checkedName: 'Lead Piping Engineer',
         checkedRole: 'Engineering & QA/QC Lead',
-        approvedName: project?.client ? `Representative — ${project.client}` : 'Owner / Client Representative',
+        approvedName: project?.client ? `Representative - ${project.client}` : 'Owner / Client Representative',
         approvedRole: 'Client Project Director',
     });
 
@@ -107,7 +112,7 @@ export function ProjectReportSection({
     useEffect(() => {
         setSigners((prev) => ({
             ...prev,
-            approvedName: project?.client ? `Representative — ${project.client}` : 'Owner / Client Representative',
+            approvedName: project?.client ? `Representative - ${project.client}` : 'Owner / Client Representative',
         }));
     }, [project?.id, project?.client]);
 
@@ -116,31 +121,64 @@ export function ProjectReportSection({
     const [dailyLogs, setDailyLogs] = useState([]);
     const [milestones, setMilestones] = useState([]);
     const [budgetItems, setBudgetItems] = useState([]);
+    const [materialReports, setMaterialReports] = useState({
+        receivingRows: [],
+        issuingRows: [],
+        stockSummary: null,
+    });
+
+    const canViewMaterial = Boolean(user?.is_superadmin) || can(user, 'stock.view');
 
     useEffect(() => {
         if (!project?.id) {
             setDailyLogs([]);
             setMilestones([]);
             setBudgetItems([]);
+            setMaterialReports({ receivingRows: [], issuingRows: [], stockSummary: null });
             return undefined;
         }
         let alive = true;
-        Promise.allSettled([
-            api.get(`/daily-progress?project_id=${project.id}`),
-            api.get('/project-milestones'),
-            api.get(`/budget-items?project_id=${project.id}`),
-        ]).then((results) => {
+        const pid = project.id;
+        const requests = [
+            api.get(`/daily-progress?project_id=${pid}`),
+            api.get(`/project-milestones?project_id=${pid}`),
+            api.get(`/budget-items?project_id=${pid}`),
+        ];
+        if (canViewMaterial) {
+            requests.push(
+                api.get(`/material-reports/receiving?project_id=${pid}`),
+                api.get(`/material-reports/issuing?project_id=${pid}`),
+                api.get(`/material-reports/stock?project_id=${pid}`),
+            );
+        }
+
+        Promise.allSettled(requests).then((results) => {
             if (!alive) return;
-            const val = (idx) => (results[idx]?.status === 'fulfilled' && Array.isArray(results[idx].value) ? results[idx].value : []);
-            const inProject = (row) => Number(row.project_id) === Number(project.id) || (!row.project_id && Number(project.id) === 1);
-            setDailyLogs(val(0).filter(inProject));
-            setMilestones(val(1).filter(inProject));
-            setBudgetItems(val(2).filter(inProject));
+            const listVal = (idx) => (results[idx]?.status === 'fulfilled' && Array.isArray(results[idx].value) ? results[idx].value : []);
+            const objVal = (idx) => (results[idx]?.status === 'fulfilled' && results[idx].value && typeof results[idx].value === 'object' ? results[idx].value : null);
+            const inProject = (row) => Number(row.project_id) === Number(pid);
+
+            setDailyLogs(listVal(0).filter(inProject));
+            setMilestones(listVal(1).filter(inProject));
+            setBudgetItems(listVal(2).filter(inProject));
+
+            if (canViewMaterial) {
+                const receiving = objVal(3);
+                const issuing = objVal(4);
+                const stock = objVal(5);
+                setMaterialReports({
+                    receivingRows: Array.isArray(receiving?.rows) ? receiving.rows : [],
+                    issuingRows: Array.isArray(issuing?.rows) ? issuing.rows : [],
+                    stockSummary: stock?.summary || null,
+                });
+            } else {
+                setMaterialReports({ receivingRows: [], issuingRows: [], stockSummary: null });
+            }
         });
         return () => {
             alive = false;
         };
-    }, [project?.id]);
+    }, [project?.id, canViewMaterial]);
 
     useEffect(() => {
         if (!printMode) return undefined;
@@ -179,30 +217,128 @@ export function ProjectReportSection({
 
     const milestoneRoleLabel = MILESTONE_ROLE_OPTIONS.find(o => o.code === milestoneRole)?.label || 'Semua Role';
 
+    const projectSlug = useMemo(() => {
+        const raw = String(project?.job_no || project?.name || project?.id || 'project');
+        return raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'project';
+    }, [project?.id, project?.job_no, project?.name]);
+
+    const scopedJoints = useMemo(() => {
+        if (!project?.id) return joints || [];
+        return (joints || []).filter(j => j.project_id == null || Number(j.project_id) === Number(project.id));
+    }, [joints, project?.id]);
+
+    const scopedScopes = useMemo(() => {
+        if (!project?.id) return scopes || [];
+        return (scopes || []).filter(s => Number(s.project_id) === Number(project.id));
+    }, [scopes, project?.id]);
+
+    const scopedEngBoqs = useMemo(() => {
+        if (!project?.id) return engBoqs || [];
+        return (engBoqs || []).filter(b => Number(b.project_id) === Number(project.id));
+    }, [engBoqs, project?.id]);
+
+    const scopedBoms = useMemo(() => {
+        if (!project?.id) return boms || [];
+        return (boms || []).filter(b => Number(b.project_id) === Number(project.id));
+    }, [boms, project?.id]);
+
+    const scopedTestPackages = useMemo(() => {
+        if (!project?.id) return testPackages || [];
+        return (testPackages || []).filter(t => Number(t.project_id) === Number(project.id));
+    }, [testPackages, project?.id]);
+
+    const scopedHseLogs = useMemo(() => {
+        if (!project?.id) return hseLogs || [];
+        return (hseLogs || []).filter(h => Number(h.project_id) === Number(project.id));
+    }, [hseLogs, project?.id]);
+
+    const scopedStockMoves = useMemo(() => {
+        if (!project?.id) return stockMoves || [];
+        return (stockMoves || []).filter(m => Number(m.project_id) === Number(project.id));
+    }, [stockMoves, project?.id]);
+
+    const materialTraceabilityRows = useMemo(() => {
+        const receiving = materialReports.receivingRows.map(r => ({
+            date: r.arrival_date,
+            type: `RECEIVING (${r.status || '-'})`,
+            description: r.description || r.item_name || '-',
+            spec: r.specification || '-',
+            size: r.size || '-',
+            qty: r.qty ?? 0,
+            unit: r.unit || '-',
+            heat_no: r.heat_no || '-',
+            ref_no: r.po_no || r.shipment_no || '-',
+            location: r.storage_location || r.storage_type || '-',
+            requestor: r.vendor || '-',
+        }));
+        const issuing = materialReports.issuingRows.map(i => ({
+            date: i.issue_date,
+            type: `ISSUING (${i.status || '-'})`,
+            description: i.description || i.item_name || '-',
+            spec: i.specification || '-',
+            size: i.size || '-',
+            qty: i.qty ?? 0,
+            unit: i.unit || '-',
+            heat_no: i.heat_no || '-',
+            ref_no: i.issue_no || '-',
+            location: i.drawing_no || i.target_spool_no || i.target_line_no || '-',
+            requestor: i.requestor || '-',
+        }));
+        const combined = [...receiving, ...issuing].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        if (combined.length > 0) return combined;
+
+        return scopedStockMoves.map(m => ({
+            date: toDateInput(m.move_date),
+            type: m.kind || '-',
+            description: m.description || '-',
+            spec: m.spec || '-',
+            size: m.size || '-',
+            qty: m.qty ?? 0,
+            unit: m.unit || '-',
+            heat_no: m.heat_no || '-',
+            ref_no: m.po_no || '-',
+            location: m.location || '-',
+            requestor: m.requestor || '-',
+        }));
+    }, [materialReports.receivingRows, materialReports.issuingRows, scopedStockMoves]);
+
     const summary = useMemo(() => {
-        const totalJoints = (joints || []).length;
-        const welded = (joints || []).filter(j => ['WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length;
-        const visualOk = (joints || []).filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length;
-        const ndtOk = (joints || []).filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length;
+        const totalJoints = scopedJoints.length;
+        const weldedStatuses = ['WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED', 'REINSTATED'];
+        const visualStatuses = ['VISUAL_OK', 'NDT_OK', 'TESTED', 'REINSTATED'];
+        const ndtStatuses = ['NDT_OK', 'TESTED', 'REINSTATED'];
 
-        const shopJoints = (joints || []).filter(j => j.shop_field === 'Shop');
-        const fieldJoints = (joints || []).filter(j => j.shop_field === 'Field');
-        const shopWelded = shopJoints.filter(j => ['WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length;
-        const fieldWelded = fieldJoints.filter(j => ['WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length;
+        const welded = scopedJoints.filter(j => weldedStatuses.includes(j.status)).length;
+        const visualOk = scopedJoints.filter(j => visualStatuses.includes(j.status)).length;
+        const ndtOk = scopedJoints.filter(j => ndtStatuses.includes(j.status)).length;
 
-        const engBoqValue = (engBoqs || []).reduce((acc, b) => acc + (parseFloat(b.total_amount ?? b.total_price) || 0), 0);
-        const bomValue = (boms || []).reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
+        const shopJoints = scopedJoints.filter(j => j.shop_field === 'Shop');
+        const fieldJoints = scopedJoints.filter(j => j.shop_field === 'Field');
+        const shopWelded = shopJoints.filter(j => weldedStatuses.includes(j.status)).length;
+        const fieldWelded = fieldJoints.filter(j => weldedStatuses.includes(j.status)).length;
+
+        const jointIdSet = new Set(scopedJoints.map(j => Number(j.id)));
+        const scopedNdtInspections = (inspections || []).filter(
+            i => jointIdSet.has(Number(i.joint_id)) && NDT_KINDS.includes((i.kind || '').toUpperCase())
+        );
+        const ndtFailCount = scopedNdtInspections.filter(i => (i.result || '').toUpperCase() === 'FAIL').length;
+        const rejectRate = scopedNdtInspections.length > 0
+            ? Math.round((ndtFailCount / scopedNdtInspections.length) * 1000) / 10
+            : (overview?.ndt_reject_pct ?? overview?.reject_rate ?? 0);
+
+        const engBoqValue = scopedEngBoqs.reduce((acc, b) => acc + (parseFloat(b.total_amount ?? b.total_price) || 0), 0);
+        const bomValue = scopedBoms.reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
         const totalTechValue = engBoqValue + bomValue;
 
-        const tpTotal = (testPackages || []).length;
-        const tpPass = (testPackages || []).filter(t => ['PASSED', 'TESTED', 'COMPLETED', 'REINSTATED'].includes((t.status || '').toUpperCase())).length;
+        const tpTotal = scopedTestPackages.length;
+        const tpPass = scopedTestPackages.filter(t => TP_PASSED_STATUSES.includes((t.status || '').toUpperCase())).length;
 
-        const hseTotal = (hseLogs || []).length;
-        const hseOpen = (hseLogs || []).filter(h => (h.status || '').toUpperCase() === 'OPEN').length;
+        const hseTotal = scopedHseLogs.length;
+        const hseOpen = scopedHseLogs.filter(h => (h.status || '').toUpperCase() === 'OPEN').length;
         const hseClosed = hseTotal - hseOpen;
 
-        const totalContractDI = (scopes || []).filter(s => s.unit === 'DI').reduce((acc, s) => acc + (parseFloat(s.contract_qty) || 0), 0);
-        const totalActualDI = (scopes || []).filter(s => s.unit === 'DI').reduce((acc, s) => acc + (parseFloat(s.cumulative_qty) || 0), 0);
+        const totalContractDI = scopedScopes.filter(s => s.unit === 'DI').reduce((acc, s) => acc + (parseFloat(s.contract_qty) || 0), 0);
+        const totalActualDI = scopedScopes.filter(s => s.unit === 'DI').reduce((acc, s) => acc + (parseFloat(s.cumulative_qty) || 0), 0);
         const contractPct = totalContractDI > 0 ? Math.round((totalActualDI / totalContractDI) * 100) : 0;
 
         return {
@@ -217,6 +353,7 @@ export function ProjectReportSection({
             fieldJointsCount: fieldJoints.length,
             shopWelded,
             fieldWelded,
+            rejectRate,
             engBoqValue,
             bomValue,
             totalTechValue,
@@ -228,12 +365,15 @@ export function ProjectReportSection({
             totalContractDI,
             totalActualDI,
             contractPct,
+            materialReceivingCount: materialReports.receivingRows.length,
+            materialIssuingCount: materialReports.issuingRows.length,
+            materialStockItems: materialReports.stockSummary?.total_items ?? null,
         };
-    }, [joints, engBoqs, boms, testPackages, hseLogs, scopes]);
+    }, [scopedJoints, scopedEngBoqs, scopedBoms, scopedTestPackages, scopedHseLogs, scopedScopes, inspections, overview, materialReports]);
 
     const exportJointsCsv = () => {
         const headers = ['Seq', 'Spool No', 'Line No', 'Shop/Field', 'Joint Type', 'Item A', 'Item B', 'Spec', 'Size_in', 'Welder', 'Fit-Up Date', 'Weld Date', 'Status'];
-        const rows = (joints || []).map(j => [
+        const rows = scopedJoints.map(j => [
             j.seq,
             j.spool_no || `#${j.seq ?? j.id}`,
             j.line_no,
@@ -248,36 +388,36 @@ export function ProjectReportSection({
             toDateInput(j.weld_date),
             j.status
         ]);
-        downloadCsv(`PCM_Piping_Joints_Report_${localDate()}.csv`, [headers, ...rows]);
+        downloadCsv(`PCM_Piping_Joints_Report_${projectSlug}_${localDate()}.csv`, [headers, ...rows]);
     };
 
     const exportMaterialCsv = () => {
-        const headers = ['Date', 'Type', 'Item Description', 'Spec', 'Size', 'Qty', 'Unit', 'Heat No', 'PO No', 'Location', 'Requestor'];
-        const rows = (stockMoves || []).map(m => [
-            toDateInput(m.move_date),
-            m.kind,
+        const headers = ['Date', 'Type', 'Item Description', 'Spec', 'Size', 'Qty', 'Unit', 'Heat No', 'Ref / PO No', 'Location', 'Requestor / Vendor'];
+        const rows = materialTraceabilityRows.map(m => [
+            toDateInput(m.date),
+            m.type,
             m.description,
             m.spec,
             m.size,
             m.qty,
             m.unit,
             m.heat_no,
-            m.po_no,
+            m.ref_no,
             m.location,
             m.requestor
         ]);
-        downloadCsv(`PCM_Material_Traceability_${localDate()}.csv`, [headers, ...rows]);
+        downloadCsv(`PCM_Material_Traceability_${projectSlug}_${localDate()}.csv`, [headers, ...rows]);
     };
 
     const exportScopesCsv = () => {
         const headers = ['No', 'Scope Description', 'Unit', 'Contract Qty', 'Actual Cumulative Qty', 'Progress Pct'];
-        const rows = (scopes || []).map((s, idx) => {
+        const rows = scopedScopes.map((s, idx) => {
             const contract = parseFloat(s.contract_qty) || 0;
             const cum = parseFloat(s.cumulative_qty) || 0;
             const pct = contract > 0 ? ((cum / contract) * 100).toFixed(1) : '0.0';
             return [idx + 1, s.scope, s.unit, contract, cum, `${pct}%`];
         });
-        downloadCsv(`PCM_BOQ_Contract_Progress_${localDate()}.csv`, [headers, ...rows]);
+        downloadCsv(`PCM_BOQ_Contract_Progress_${projectSlug}_${localDate()}.csv`, [headers, ...rows]);
     };
 
     return (
@@ -287,7 +427,7 @@ export function ProjectReportSection({
                 <div>
                     <h2 className="h4 fw-bold text-dark mb-1">Laporan Proyek</h2>
                     <p className="text-muted small mb-0">
-                        Rekapitulasi progres fisik, nilai teknis (BOQ + BOM), kualitas QA/QC &amp; HSE, serta lembar pengesahan{project ? ` — Job ${project.job_no || '-'} · ${project.name}` : ''}.
+                        Rekapitulasi progres fisik, nilai teknis (BOQ + BOM), kualitas QA/QC &amp; HSE, serta lembar pengesahan{project ? ` - Job ${project.job_no || '-'} · ${project.name}` : ''}.
                     </p>
                 </div>
                 <div className="d-flex flex-column gap-2 align-items-stretch align-items-lg-end">
@@ -348,7 +488,7 @@ export function ProjectReportSection({
                 <div className="col-6 col-md-3">
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Nilai Teknis (BOQ + BOM)</span>
-                        <strong className="pcm-tile__value text-truncate" style={{ color: '#0369a1' }} title={formatRupiah(summary.totalTechValue)}>
+                        <strong className="pcm-tile__value text-primary" style={{ fontSize: '1.25rem', overflowWrap: 'anywhere' }} title={formatRupiah(summary.totalTechValue)}>
                             {formatRupiah(summary.totalTechValue)}
                             <span className="pcm-tile__unit">BOQ {formatRupiah(summary.engBoqValue)}</span>
                         </strong>
@@ -440,8 +580,9 @@ export function ProjectReportSection({
                                 </div>
                             </div>
                             <div className="mt-3 pt-3 border-top text-muted small d-flex justify-content-between flex-wrap gap-2">
-                                <span>NDT Reject Rate Global: <strong className="text-dark">{overview?.reject_rate ?? 0}%</strong></span>
+                                <span>NDT Reject Rate Proyek: <strong className="text-dark">{summary.rejectRate}%</strong></span>
                                 <span>BOM Material: <strong className="text-dark">{formatRupiah(summary.bomValue)}</strong></span>
+                                <span>Material: <strong className="text-dark">{summary.materialReceivingCount} receiving · {summary.materialIssuingCount} issuing{summary.materialStockItems !== null ? ` · ${summary.materialStockItems} lot stok` : ''}</strong></span>
                             </div>
                         </div>
                     </div>
@@ -601,7 +742,7 @@ export function ProjectReportSection({
                                 <td>Shop Fabrication</td>
                                 <td className="text-end">{summary.shopWelded}</td>
                                 <td className="text-end">{summary.shopJointsCount}</td>
-                                <td className="text-end">NDT Reject {overview?.reject_rate ?? 0}%</td>
+                                <td className="text-end">NDT Reject {summary.rejectRate}%</td>
                             </tr>
                             <tr>
                                 <td>Field Erection</td>
@@ -612,6 +753,13 @@ export function ProjectReportSection({
                             <tr>
                                 <td>Nilai Material (BOM)</td>
                                 <td className="text-end" colSpan={3}>{formatRupiah(summary.bomValue)}</td>
+                            </tr>
+                            <tr>
+                                <td>Mutasi Material Proyek</td>
+                                <td className="text-end" colSpan={3}>
+                                    {summary.materialReceivingCount} receiving · {summary.materialIssuingCount} issuing
+                                    {summary.materialStockItems !== null ? ` · ${summary.materialStockItems} lot stok` : ''}
+                                </td>
                             </tr>
                         </tbody>
                     </table>

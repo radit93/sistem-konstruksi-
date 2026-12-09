@@ -59,8 +59,9 @@ class BillOfMaterial extends Model
             }
         });
 
+        // Total harga selalu hasil hitung server dari qty x harga satuan.
         static::saving(function (BillOfMaterial $bom) {
-            if ($bom->unit_price > 0 && empty($bom->total_price)) {
+            if ($bom->unit_price !== null) {
                 $bom->total_price = round(((float) $bom->qty) * ((float) $bom->unit_price), 2);
             }
         });

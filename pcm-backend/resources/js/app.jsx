@@ -22,6 +22,7 @@ import { AdminTab } from './components/AdminTab';
 import { ProjectManagerTab } from './components/ProjectManagerTab';
 import { ProjectListSection as ConstructionProjectListSection } from './components/construction/ProjectListSection';
 import { QaqcProjectListSection } from './components/qaqc/ProjectListSection';
+import './modalEscape';
 
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
 const ROLE_DEFAULT_TABS = {
@@ -177,7 +178,8 @@ function App() {
                 loadResource('/joints', setJoints),
             ]);
             const second = await Promise.all([
-                loadResource('/stock', setStockMoves),
+                // Ledger material (bukan tabel legacy stock), M-9.
+                loadResource('/material-stock-movements', setStockMoves),
                 loadResource('/inspections', setInspections),
                 loadResource('/test-packages', setTestPackages),
             ]);
@@ -435,7 +437,7 @@ function App() {
         : (user.department?.code || null);
     const scopeLabel = user.is_superadmin
         ? (activeDepartment ? `Dept. ${activeDepartment.code}` : 'Semua departemen')
-        : `Dept. ${user.department?.code || '—'}`;
+        : `Dept. ${user.department?.code || '-'}`;
 
     return (
         <>
@@ -667,16 +669,7 @@ function App() {
                                     &copy; 2026 PCM Piping Suite{activeProject?.job_no ? ` • Job No. ${activeProject.job_no}` : ''}
                                 </p>
                             </div>
-                            <div className="col-sm-6 d-none d-sm-block text-end">
-                                <ul className="breadcrumb pt-0 pe-0 mb-0 float-end">
-                                    <li className="breadcrumb-item mb-0 text-medium">
-                                        <span className="badge bg-outline-primary me-2">MySQL 3306</span>
-                                    </li>
-                                    <li className="breadcrumb-item mb-0 text-medium">
-                                        <span className="badge bg-outline-success">Sanctum Token</span>
-                                    </li>
-                                </ul>
-                            </div>
+
                         </div>
                     </div>
                 </div>
@@ -693,7 +686,6 @@ function App() {
                         <div className="modal-content border-0 shadow">
                             <div className="modal-header border-0 pb-0">
                                 <h5 className="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                                    <span className="text-warning">🔒</span>
                                     <span>Global Dashboard Belum Bisa Dibuka</span>
                                 </h5>
                                 <button

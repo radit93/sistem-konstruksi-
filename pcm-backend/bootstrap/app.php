@@ -3,11 +3,13 @@
 use App\Http\Middleware\PermissionMiddleware;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Support\AccessDeniedMessage;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,6 +29,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // 403 dari abort(): sembunyikan kode izin dan detail exception (E-05, P-12).
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+            if ($e->getStatusCode() !== 403 || (! $request->is('api/*') && ! $request->expectsJson())) {
+                return null;
+            }
+
+            return response()->json([
+                'message' => AccessDeniedMessage::friendly($e->getMessage() ?: 'Akses ditolak.'),
+            ], 403, $e->getHeaders());
+        });
 
         $exceptions->render(function (QueryException $e, Request $request) {
             if (! $request->is('api/*') && ! $request->expectsJson()) {

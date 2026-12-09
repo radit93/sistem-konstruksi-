@@ -8,6 +8,7 @@ import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
 import { asList, integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialReceivingSection({
     user,
@@ -20,6 +21,14 @@ export function MaterialReceivingSection({
     const [standards, setStandards] = useState([]);
     const masters = useMaterialMasters();
     const { categories, units } = masters;
+    // Vendor yang baru ditambah dari form ini, digabung ke master tanpa memuat ulang.
+    const [addedVendors, setAddedVendors] = useState([]);
+    const [vendorDraft, setVendorDraft] = useState(null);
+    const [savingVendor, setSavingVendor] = useState(false);
+    const vendorNames = useMemo(() => Array.from(new Set([
+        ...masters.vendors.map((vendor) => vendor.name),
+        ...addedVendors,
+    ])), [masters.vendors, addedVendors]);
     const [lineNumbers, setLineNumbers] = useState([]);
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
@@ -48,7 +57,7 @@ export function MaterialReceivingSection({
         schedule_rating: '',
         heat_no: '',
         mtc_no: '',
-        qty: 1,
+        qty: '',
         unit: 'meter',
         packing_type: '',
         storage_site: 'WORKSHOP',
@@ -59,6 +68,23 @@ export function MaterialReceivingSection({
     });
 
     const canEdit = can(user, 'stock.write');
+
+    const handleAddVendor = async () => {
+        const name = (vendorDraft || '').trim();
+        if (!name) return;
+        setSavingVendor(true);
+        try {
+            const vendor = await api.post('/material-masters/vendors', { name });
+            setAddedVendors((prev) => (prev.includes(vendor.name) ? prev : [...prev, vendor.name]));
+            setForm((prev) => ({ ...prev, vendor: vendor.name }));
+            setVendorDraft(null);
+            notify(`Vendor ${vendor.name} ditambahkan.`);
+        } catch (err) {
+            notify(err.message || 'Gagal menambah vendor.');
+        } finally {
+            setSavingVendor(false);
+        }
+    };
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -194,7 +220,7 @@ export function MaterialReceivingSection({
                 schedule_rating: '',
                 heat_no: '',
                 mtc_no: '',
-                qty: 1,
+                qty: '',
                 unit: 'meter',
                 packing_type: '',
                 storage_site: 'WORKSHOP',
@@ -287,6 +313,9 @@ export function MaterialReceivingSection({
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+
     return (
         <div className="section-material-receiving">
             {/* Header Title & Subtitle */}
@@ -295,7 +324,7 @@ export function MaterialReceivingSection({
                     Material Receiving Report
                 </h2>
                 <p className="text-muted small mt-1 mb-0">
-                    Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) — Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
+                    Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) - Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
                 </p>
             </div>
             
@@ -321,56 +350,38 @@ export function MaterialReceivingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Batch Masuk</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.total}</span>
-                                <span className="text-muted small">Surat Jalan / Shipment</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Batch Masuk</span>
+                        <strong className="pcm-tile__value">{stats.total}</strong>
+                        <span className="pcm-tile__unit">Surat Jalan / Shipment</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Lolos QC (Accepted)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.accepted}</span>
-                                <span className="text-muted small">Batch siap pakai</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Lolos QC (Accepted)</span>
+                        <strong className="pcm-tile__value text-success">{stats.accepted}</strong>
+                        <span className="pcm-tile__unit">Batch siap pakai</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Pending QC / Karantina</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.pending}</span>
-                                <span className="text-muted small">Perlu inspeksi</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Pending QC / Karantina</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.pending}</strong>
+                        <span className="pcm-tile__unit">Perlu inspeksi</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #64748b' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Distribusi Penyimpanan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h5 mb-0 fw-bold text-dark">{stats.openYardCount}</span>
-                                <span className="text-muted small">Yard /</span>
-                                <span className="h5 mb-0 fw-bold text-dark">{stats.warehouseCount}</span>
-                                <span className="text-muted small">Warehouse</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Distribusi Penyimpanan</span>
+                        <strong className="pcm-tile__value">{stats.openYardCount} / {stats.warehouseCount}</strong>
+                        <span className="pcm-tile__unit">Yard / Warehouse</span>
                     </div>
                 </div>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body py-3">
+            <div className="pcm-card mb-4">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-5">
                             <input
@@ -415,11 +426,11 @@ export function MaterialReceivingSection({
             </div>
 
             {/* Data Table */}
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Tgl Tiba</th>
                                     <th className="py-3">No. Shipment / PO</th>
@@ -450,7 +461,7 @@ export function MaterialReceivingSection({
                                 ) : (
                                     filtered.map((item) => (
                                         <tr key={item.id}>
-                                            <td className="px-3 text-nowrap fw-semibold text-secondary">
+                                            <td className="px-3 text-nowrap fw-semibold text-muted">
                                                 {formatDateId(item.arrival_date)}
                                             </td>
                                             <td>
@@ -469,7 +480,7 @@ export function MaterialReceivingSection({
                                                 </div>
                                             </td>
                                             <td>
-                                                <span className="badge bg-light text-dark border">
+                                                <span className="pcm-chip pcm-chip--neutral">
                                                     {item.specification}
                                                 </span>
                                                 {item.material_standard?.code && (
@@ -485,7 +496,7 @@ export function MaterialReceivingSection({
                                                 )}
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                     {item.heat_no}
                                                 </span>
                                                 {item.mtc_no && (
@@ -498,18 +509,18 @@ export function MaterialReceivingSection({
                                                 {parseFloat(item.qty).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {item.unit}
                                             </td>
                                             <td className="text-nowrap">
-                                                <span className={`badge ${item.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`}>
+                                                <span className={`pcm-chip ${item.storage_type === 'OPEN_YARD' ? 'pcm-chip--primary' : 'pcm-chip--neutral'}`}>
                                                     {item.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Warehouse'}
                                                 </span>
                                                 <div className="text-muted small mt-1">{siteName(item.storage_site)} · {item.storage_location}</div>
                                                 {item.work_location && <div className="text-muted small">Kerja: {item.work_location}</div>}
                                             </td>
                                             <td className="text-center text-nowrap">
-                                                <span className={`badge ${
-                                                    item.status === 'ACCEPTED' ? 'bg-success' :
-                                                    item.status === 'REJECTED' ? 'bg-danger' :
-                                                    item.status === 'REQUESTED' || item.status === 'INSPECTED' ? 'bg-info text-dark' :
-                                                    item.status === 'HOLD' ? 'bg-warning text-dark' : 'bg-secondary'
+                                                <span className={`pcm-chip ${
+                                                    item.status === 'ACCEPTED' ? 'pcm-chip--success' :
+                                                    item.status === 'REJECTED' ? 'pcm-chip--danger' :
+                                                    item.status === 'REQUESTED' || item.status === 'INSPECTED' ? 'pcm-chip--warning' :
+                                                    item.status === 'HOLD' ? 'pcm-chip--warning' : 'pcm-chip--neutral'
                                                 }`}>
                                                     {item.status}
                                                 </span>
@@ -561,9 +572,9 @@ export function MaterialReceivingSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
-                    <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
+                    <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Penerimaan Material' : 'Catat Penerimaan Material Baru'}
@@ -578,7 +589,7 @@ export function MaterialReceivingSection({
                                         </div>
                                     )}
                                     {editingItem?.storing && (
-                                        <div className="alert alert-info py-2 mb-3 small">
+                                        <div className="alert alert-light border py-2 mb-3 small">
                                             Stok lot sudah dibuat. Qty, spesifikasi, heat, dan lokasi tidak dapat diubah dari form ini;
                                             gunakan transfer atau koreksi stok.
                                         </div>
@@ -586,7 +597,7 @@ export function MaterialReceivingSection({
 
                                     <div className="row g-3">
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Tanggal Tiba</label>
+                                            <label className="form-label small fw-semibold text-muted">Tanggal Tiba</label>
                                             <input
                                                 type="date"
                                                 className="form-control"
@@ -596,7 +607,7 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">No. Paket / Surat Jalan (Package No)</label>
+                                            <label className="form-label small fw-semibold text-muted">No. Paket / Surat Jalan (Package No)</label>
                                             <input
                                                 className="form-control font-monospace"
                                                 required
@@ -606,7 +617,7 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Line No / Item Line</label>
+                                            <label className="form-label small fw-semibold text-muted">Line No / Item Line</label>
                                             <PcmSelect
                                                 value={form.line_no}
                                                 onChange={(e) => setForm({ ...form, line_no: e.target.value })}
@@ -622,7 +633,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor PO Proyek</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor PO Proyek</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -633,24 +644,53 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Vendor / Supplier</label>
+                                            <label className="form-label small fw-semibold text-muted">Vendor / Supplier</label>
                                             <PcmSelect
                                                 required
                                                 value={form.vendor}
                                                 onChange={(e) => setForm({ ...form, vendor: e.target.value })}
                                             >
                                                 <option value="">Pilih Vendor</option>
-                                                {withCurrent(masters.vendors.map((vendor) => vendor.name), form.vendor).map((name) => (
+                                                {withCurrent(vendorNames, form.vendor).map((name) => (
                                                     <option key={name} value={name}>{name}</option>
                                                 ))}
                                             </PcmSelect>
                                             {/* Nama vendor disimpan sebagai snapshot pada transaksi. */}
-                                            {masters.vendors.length === 0 && (
-                                                <div className="form-text text-danger">Belum ada vendor di master. Tambahkan lewat Admin &gt; Master Parameter.</div>
+                                            {vendorNames.length === 0 && vendorDraft === null && (
+                                                <div className="form-text text-danger">Belum ada vendor di master.</div>
+                                            )}
+                                            {canEdit && vendorDraft === null && (
+                                                <button type="button" className="btn btn-link btn-sm px-0" onClick={() => setVendorDraft('')}>
+                                                    + Tambah vendor
+                                                </button>
+                                            )}
+                                            {canEdit && vendorDraft !== null && (
+                                                <div className="input-group input-group-sm mt-2">
+                                                    <input
+                                                        type="text"
+                                                        className="form-control"
+                                                        placeholder="Nama vendor baru"
+                                                        maxLength={128}
+                                                        value={vendorDraft}
+                                                        onChange={(e) => setVendorDraft(e.target.value)}
+                                                        aria-label="Nama vendor baru"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-primary"
+                                                        disabled={savingVendor || vendorDraft.trim() === ''}
+                                                        onClick={handleAddVendor}
+                                                    >
+                                                        {savingVendor ? 'Menyimpan...' : 'Simpan'}
+                                                    </button>
+                                                    <button type="button" className="btn btn-outline-secondary" onClick={() => setVendorDraft(null)}>
+                                                        Batal
+                                                    </button>
+                                                </div>
                                             )}
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Kategori Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Kategori Material</label>
                                             <PcmSelect
                                                 value={form.category}
                                                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -660,7 +700,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Kode Standar Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Kode Standar Material</label>
                                             <PcmSelect
                                                 
                                                 value={form.material_standard_id}
@@ -670,7 +710,7 @@ export function MaterialReceivingSection({
                                                 <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification} ({standard.category})
+                                                        {standard.code} - {standard.specification} ({standard.category})
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -680,7 +720,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama Item Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama Item Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -692,7 +732,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Deskripsi Lengkap Item</label>
+                                            <label className="form-label small fw-semibold text-muted">Deskripsi Lengkap Item</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -704,7 +744,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Spesifikasi Material (ASTM)</label>
+                                            <label className="form-label small fw-semibold text-muted">Spesifikasi Material (ASTM)</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -715,7 +755,7 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Ukuran Nominal (NPS)</label>
+                                            <label className="form-label small fw-semibold text-muted">Ukuran Nominal (NPS)</label>
                                             {/* allowCustom: ukuran reducer/branch (mis. 4" x 2") belum ada di master Pipe Schedule. */}
                                             <SearchSelect
                                                 required
@@ -728,7 +768,7 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Rating / Schedule</label>
+                                            <label className="form-label small fw-semibold text-muted">Rating / Schedule</label>
                                             <SearchSelect
                                                 allowCustom
                                                 value={form.schedule_rating}
@@ -740,7 +780,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Heat (Heat No)</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Heat (Heat No)</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -751,7 +791,7 @@ export function MaterialReceivingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Sertifikat Pabrik (MTC No)</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Sertifikat Pabrik (MTC No)</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -762,7 +802,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Kuantitas Masuk</label>
+                                            <label className="form-label small fw-semibold text-muted">Kuantitas Masuk</label>
                                             <input
                                                 className="form-control"
                                                 required
@@ -771,7 +811,7 @@ export function MaterialReceivingSection({
                                             <div className="form-text">Bilangan bulat, minimal 1.</div>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Satuan</label>
+                                            <label className="form-label small fw-semibold text-muted">Satuan</label>
                                             <PcmSelect
                                                 value={form.unit}
                                                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
@@ -781,7 +821,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Lokasi Simpan</label>
+                                            <label className="form-label small fw-semibold text-muted">Lokasi Simpan</label>
                                             <PcmSelect
                                                 required
                                                 value={form.storage_site}
@@ -794,7 +834,7 @@ export function MaterialReceivingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Jenis Penyimpanan</label>
+                                            <label className="form-label small fw-semibold text-muted">Jenis Penyimpanan</label>
                                             <PcmSelect
                                                 
                                                 value={form.storage_type}
@@ -805,7 +845,7 @@ export function MaterialReceivingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Area Simpan</label>
+                                            <label className="form-label small fw-semibold text-muted">Area Simpan</label>
                                             <PcmSelect
                                                 required
                                                 value={form.storage_location}
@@ -820,7 +860,7 @@ export function MaterialReceivingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Lokasi Pengerjaan</label>
+                                            <label className="form-label small fw-semibold text-muted">Lokasi Pengerjaan</label>
                                             <PcmSelect
                                                 value={form.work_location}
                                                 onChange={(e) => setForm({ ...form, work_location: e.target.value })}
@@ -832,7 +872,7 @@ export function MaterialReceivingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Packing Type</label>
+                                            <label className="form-label small fw-semibold text-muted">Packing Type</label>
                                             <PcmSelect
                                                 value={form.packing_type}
                                                 onChange={(e) => setForm({ ...form, packing_type: e.target.value })}
@@ -845,7 +885,7 @@ export function MaterialReceivingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Catatan / Remarks</label>
+                                            <label className="form-label small fw-semibold text-muted">Catatan / Remarks</label>
                                             <textarea
                                                 className="form-control"
                                                 rows="2"
@@ -864,7 +904,6 @@ export function MaterialReceivingSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Simpan Data Penerimaan'}
                                     </button>

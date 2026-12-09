@@ -55,7 +55,7 @@ export function MaterialReportModal({
                         overflow: visible !important;
                         border: 0 !important;
                         border-radius: 0 !important;
-                        background: #fff !important;
+                        background: var(--pcm-surface) !important;
                         box-shadow: none !important;
                     }
                     .pcm-report-modal-root .modal-header,
@@ -66,17 +66,16 @@ export function MaterialReportModal({
             `}</style>
 
             <div
-                className="modal show d-block pcm-report-modal"
+                className="modal show d-block pcm-modal pcm-report-modal"
                 tabIndex="-1"
                 role="dialog"
                 aria-modal="true"
-                style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}
                 onMouseDown={(event) => {
                     if (event.target === event.currentTarget) onClose();
                 }}
             >
                 <div className="modal-dialog modal-fullscreen modal-dialog-scrollable">
-                    <div className="modal-content border-0 shadow pcm-modal-content">
+                    <div className="modal-content pcm-modal-content">
                         <div className="modal-header bg-white border-bottom px-4">
                             <div>
                                 <h5 className="modal-title fw-bold text-dark mb-1">

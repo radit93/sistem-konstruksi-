@@ -28,10 +28,10 @@ const emptyForm = () => ({
 });
 
 const SEVERITY_TONE = {
-    LOW: 'bg-secondary',
-    MEDIUM: 'bg-warning text-dark',
-    HIGH: 'bg-danger',
-    CRITICAL: 'bg-dark',
+    LOW: 'pcm-chip--neutral',
+    MEDIUM: 'pcm-chip--warning',
+    HIGH: 'pcm-chip--danger',
+    CRITICAL: 'pcm-chip--neutral',
 };
 
 export function HseHazardSection({
@@ -179,7 +179,7 @@ export function HseHazardSection({
         event.preventDefault();
         setError('');
 
-        if (form.pic_mode === 'external' && !form.pic_name.trim() && !form.pic_company.trim()) {
+        if (mode !== 'respond' && form.pic_mode === 'external' &&!form.pic_name.trim() && !form.pic_company.trim()) {
             setError('Isi nama PIC atau pilih PIC internal.');
             return;
         }
@@ -244,7 +244,7 @@ export function HseHazardSection({
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canReport && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Lapor hazard
                     </button>
                 )}
@@ -319,7 +319,7 @@ export function HseHazardSection({
                                         <td>{row.location || '-'}</td>
                                         <td>
                                             <div>{labelOf(HAZARD_CATEGORIES, row.category)}</div>
-                                            <span className={`badge ${SEVERITY_TONE[row.severity] || 'bg-secondary'} mt-1`}>
+                                            <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'} mt-1`}>
                                                 {labelOf(HAZARD_SEVERITIES, row.severity)}
                                             </span>
                                         </td>
@@ -349,8 +349,8 @@ export function HseHazardSection({
                                                 </button>
                                             )}
                                             {canManage && (
-                                                <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                    Edit
+                                                <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                    Ubah
                                                 </button>
                                             )}
                                             {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
@@ -399,7 +399,7 @@ export function HseHazardSection({
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-hazard-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-hazard-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : mode === 'respond' ? 'Simpan tindakan' : 'Simpan temuan'}
                             </button>
                         </>
@@ -484,6 +484,8 @@ export function HseHazardSection({
                                 <div className="col-12">
                                     <hr className="my-1" />
                                     <div className="fw-semibold small text-dark mb-2">PIC (penanggung jawab perbaikan)</div>
+                                    {/* Daftar user hanya dimuat untuk HSE; pelapor lain mengisi PIC dengan nama [H-5]. */}
+                                    {canManage && (
                                     <div className="d-flex flex-wrap gap-3 mb-2">
                                         <label className="form-check-label small">
                                             <input
@@ -504,7 +506,8 @@ export function HseHazardSection({
                                             Nama &amp; perusahaan (termasuk subcon)
                                         </label>
                                     </div>
-                                    {form.pic_mode === 'internal' ? (
+                                    )}
+                                    {canManage && form.pic_mode === 'internal' ? (
                                         <div className="row g-2">
                                             <div className="col-md-6">
                                                 <select
@@ -515,7 +518,7 @@ export function HseHazardSection({
                                                     <option value="">Pilih user…</option>
                                                     {picOptions.map((option) => (
                                                         <option key={option.id} value={option.id}>
-                                                            {option.name} — {option.department?.code || option.role}
+                                                            {option.name} - {option.department?.code || option.role}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -555,6 +558,7 @@ export function HseHazardSection({
                                     <div className="col-12">
                                         <hr className="my-1" />
                                         <div className="fw-semibold small text-dark mb-2">Pelapor</div>
+                                        {canManage && (
                                         <div className="d-flex flex-wrap gap-3 mb-2">
                                             <label className="form-check-label small">
                                                 <input
@@ -575,7 +579,11 @@ export function HseHazardSection({
                                                 Atas nama pekerja / subcon tanpa akun
                                             </label>
                                         </div>
-                                        {form.reporter_mode === 'other' && (
+                                        )}
+                                        {!canManage && (
+                                            <div className="small text-muted mb-2">Tercatat atas nama {user?.name}.</div>
+                                        )}
+                                        {canManage && form.reporter_mode === 'other' && (
                                             <div className="row g-2">
                                                 <div className="col-md-6">
                                                     <input
@@ -630,7 +638,7 @@ export function HseHazardSection({
                                         {mode === 'respond' ? (
                                             <>
                                                 <option value="IN_PROGRESS">In progress</option>
-                                                <option value="RESOLVED">Resolved — bukti perbaikan sudah diunggah</option>
+                                                <option value="RESOLVED">Resolved - bukti perbaikan sudah diunggah</option>
                                             </>
                                         ) : HAZARD_STATUS.map(([value, label]) => (
                                             <option key={value} value={value}>{label}</option>
@@ -682,7 +690,7 @@ export function HseHazardSection({
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setVerifying(null)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-verify-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-verify-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan verifikasi'}
                             </button>
                         </>
@@ -696,8 +704,8 @@ export function HseHazardSection({
                                 value={verifyAction}
                                 onChange={(event) => setVerifyAction(event.target.value)}
                             >
-                                <option value="CLOSED">Tutup — perbaikan diterima</option>
-                                <option value="REOPENED">Buka kembali — perbaikan belum diterima</option>
+                                <option value="CLOSED">Tutup - perbaikan diterima</option>
+                                <option value="REOPENED">Buka kembali - perbaikan belum diterima</option>
                             </select>
                         </div>
                         <div className="col-12">

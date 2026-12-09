@@ -74,16 +74,11 @@ class MaterialRequirementService
             $remaining = max(0, round($required - $issued, 2));
             $surplus = max(0, round($issued - $required, 2));
             $identity = (string) $group['identity'];
-            $stockBalance = round($stockByIdentity[$identity] ?? 0, 2);
             $received = round($receivedByIdentity[$identity] ?? 0, 2);
             $status = $issued + 0.0001 >= $required ? 'FULFILLED' : 'SHORTAGE';
-            $statusFilter = $filters['status'] ?? null;
-
-            if ($statusFilter && $statusFilter !== 'ALL' && $statusFilter !== $status) {
-                continue;
-            }
 
             $rows[] = [
+                'identity' => $identity,
                 'key' => $group['key'],
                 'drawing_id' => $group['drawing_id'],
                 'drawing_no' => $group['drawing_no'],
@@ -100,11 +95,10 @@ class MaterialRequirementService
                 'remaining_qty' => $remaining,
                 'surplus_qty' => $surplus,
                 'received_qty' => $received,
-                'stock_balance' => $stockBalance,
+                'stock_total' => round($stockByIdentity[$identity] ?? 0, 2),
                 'bom_lines' => $group['bom_lines'],
                 'bom_ids' => $group['bom_ids'],
                 'status' => $status,
-                'procurement' => $stockBalance + 0.0001 >= $remaining ? 'STOCK_READY' : 'TO_PROCURE',
             ];
         }
 
@@ -112,6 +106,13 @@ class MaterialRequirementService
             return [$a['status'] === 'SHORTAGE' ? 0 : 1, (string) $a['drawing_no'], (string) $a['spool_no'], (string) $a['description']]
                 <=> [$b['status'] === 'SHORTAGE' ? 0 : 1, (string) $b['drawing_no'], (string) $b['spool_no'], (string) $b['description']];
         });
+
+        $rows = $this->allocateStock($rows, $stockByIdentity);
+
+        $statusFilter = $filters['status'] ?? null;
+        if ($statusFilter && $statusFilter !== 'ALL') {
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $row['status'] === $statusFilter));
+        }
 
         return [
             'summary' => [
@@ -328,6 +329,38 @@ class MaterialRequirementService
     }
 
     /**
+     * Stok satu identitas material dibagi ke baris yang masih kurang, urut
+     * dari baris pertama. Setiap baris hanya melihat stok jatahnya sendiri,
+     * jadi dua baris tidak bisa sama-sama "stok siap" dari lot yang sama.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<string, float>  $stockByIdentity
+     * @return array<int, array<string, mixed>>
+     */
+    private function allocateStock(array $rows, array $stockByIdentity): array
+    {
+        $pool = $stockByIdentity;
+
+        foreach ($rows as $index => $row) {
+            $remaining = (float) $row['remaining_qty'];
+            $available = max(0.0, (float) ($pool[$row['identity']] ?? 0));
+            $allocated = round(min($remaining, $available), 2);
+            $pool[$row['identity']] = $available - $allocated;
+
+            $rows[$index]['stock_balance'] = $allocated;
+            $rows[$index]['procurement'] = match (true) {
+                $remaining <= 0.0001 => 'NONE',
+                $allocated + 0.0001 >= $remaining => 'STOCK_READY',
+                default => 'TO_PROCURE',
+            };
+            $rows[$index]['to_procure_qty'] = round(max(0, $remaining - $allocated), 2);
+            unset($rows[$index]['identity']);
+        }
+
+        return $rows;
+    }
+
+    /**
      * @template TModel
      *
      * @param  Collection<int, TModel>  $items
@@ -350,36 +383,45 @@ class MaterialRequirementService
     private function bomIdentity(BillOfMaterial $bom): string
     {
         return $bom->material_standard_id
-            ? 'std:'.$bom->material_standard_id
-            : 'txt:'.$this->textKey($bom->material_spec, $bom->size, $bom->unit);
+            ? 'std:'.$bom->material_standard_id.'|'.$this->physicalKey($bom->size, $bom->rating_sch, $bom->unit)
+            : 'txt:'.$this->textKey($bom->material_spec, $bom->size, $bom->rating_sch, $bom->unit);
     }
 
     private function issuingIdentity(MaterialIssuing $issuing): string
     {
         return $issuing->material_standard_id
-            ? 'std:'.$issuing->material_standard_id
-            : 'txt:'.$this->textKey($issuing->specification, $issuing->size, $issuing->unit);
+            ? 'std:'.$issuing->material_standard_id.'|'.$this->physicalKey($issuing->size, $issuing->schedule_rating, $issuing->unit)
+            : 'txt:'.$this->textKey($issuing->specification, $issuing->size, $issuing->schedule_rating, $issuing->unit);
     }
 
     private function storingIdentity(MaterialStoring $stock): string
     {
         return $stock->material_standard_id
-            ? 'std:'.$stock->material_standard_id
-            : 'txt:'.$this->textKey($stock->specification, $stock->size, $stock->unit);
+            ? 'std:'.$stock->material_standard_id.'|'.$this->physicalKey($stock->size, $stock->schedule_rating, $stock->unit)
+            : 'txt:'.$this->textKey($stock->specification, $stock->size, $stock->schedule_rating, $stock->unit);
     }
 
     private function receivingIdentity(MaterialReceiving $receiving): string
     {
         return $receiving->material_standard_id
-            ? 'std:'.$receiving->material_standard_id
-            : 'txt:'.$this->textKey($receiving->specification, $receiving->size, $receiving->unit);
+            ? 'std:'.$receiving->material_standard_id.'|'.$this->physicalKey($receiving->size, $receiving->schedule_rating, $receiving->unit)
+            : 'txt:'.$this->textKey($receiving->specification, $receiving->size, $receiving->schedule_rating, $receiving->unit);
     }
 
-    private function textKey(?string $specification, ?string $size, ?string $unit): string
+    /**
+     * Identitas material = standar/spesifikasi + ukuran + schedule + satuan,
+     * supaya pipa 2" dan 4" dengan standar yang sama tidak tergabung.
+     */
+    private function textKey(?string $specification, ?string $size, ?string $schedule, ?string $unit): string
     {
         $normalize = fn (?string $value): string => strtolower(preg_replace('/\s+/', ' ', trim((string) $value)) ?? '');
 
-        return $normalize($specification).'|'.implode(',', MaterialText::sizes($size)).'|'.MaterialText::unit($unit);
+        return $normalize($specification).'|'.$this->physicalKey($size, $schedule, $unit);
+    }
+
+    private function physicalKey(?string $size, ?string $schedule, ?string $unit): string
+    {
+        return implode(',', MaterialText::sizes($size)).'|'.MaterialText::schedule($schedule).'|'.MaterialText::unit($unit);
     }
 
     private function drawingKey(int|string|null $drawingId, ?string $drawingNo): string

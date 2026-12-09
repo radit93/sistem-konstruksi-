@@ -92,6 +92,17 @@ class MaterialText
         return mb_substr($sizes[0].'"-'.end($sizes).'"', 0, $maxLength);
     }
 
+    /**
+     * Schedule/rating dalam bentuk baku: 'Sch 40', 'SCH40', dan '40' menjadi '40';
+     * 'Sch STD' menjadi 'std'.
+     */
+    public static function schedule(?string $schedule): string
+    {
+        $value = str_replace(' ', '', self::clean($schedule));
+
+        return (string) preg_replace('/^(sch\.?|schedule)/', '', $value);
+    }
+
     private static function normalizeSize(string $size): string
     {
         $value = self::clean(str_replace(['”', '“', '″', "''", '"'], '', $size));

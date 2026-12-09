@@ -338,7 +338,7 @@ export function SCurveSection({
                 <div>
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                         <div>
-                            <h2 className="h4 fw-bold text-dark mb-1">S-Curve &amp; Schedule &mdash; Pilih Proyek</h2>
+                            <h2 className="h4 fw-bold text-dark mb-1">S-Curve &amp; Schedule - Pilih Proyek</h2>
                             <p className="text-muted small mb-0">
                                 Daftar seluruh proyek. Klik salah satu proyek untuk melihat grafik Kurva S progres global proyek serta progresing per akun pekerja.
                             </p>
@@ -405,13 +405,13 @@ export function SCurveSection({
                                                 <td className="ps-3 text-muted fw-bold">{idx + 1}</td>
                                                 <td>
                                                     <span className="pcm-chip pcm-chip--primary pcm-code fw-bold">
-                                                        {p.job_no || '—'}
+                                                        {p.job_no || '-'}
                                                     </span>
                                                 </td>
                                                 <td>
                                                     <div className="fw-bold text-dark">{p.name}</div>
                                                 </td>
-                                                <td className="text-secondary">{p.client || '—'}</td>
+                                                <td className="text-muted">{p.client || '-'}</td>
                                                 <td className="text-center font-monospace">
                                                     {p.scopes_count || 0} scope
                                                 </td>
@@ -717,7 +717,7 @@ export function SCurveSection({
                                                             {/* Hari Mulai */}
                                                             <rect x={xStart} y="67" width={colW} height="32" fill={isSunday ? '#fee2e2' : '#ffffff'} />
                                                             <text x={xMid} y="87" fill={isSunday ? '#dc2626' : '#475569'} fontSize="10" fontWeight="bold" textAnchor="middle">
-                                                                {dayNames[dayOfWeek] || '—'}
+                                                                {dayNames[dayOfWeek] || '-'}
                                                             </text>
 
                                                             {/* Tanggal Kalender */}
@@ -858,17 +858,17 @@ export function SCurveSection({
                                                     <td className="text-end font-monospace">{p.plannedPct}%</td>
                                                     <td className="text-end font-monospace text-muted">{formatHours(p.plannedHours)}</td>
                                                     <td className="text-end font-monospace fw-bold text-primary">
-                                                        {isPassed ? `${p.actualPct}%` : '—'}
+                                                        {isPassed ? `${p.actualPct}%` : '-'}
                                                     </td>
                                                     <td className="text-end font-monospace fw-bold text-success">
-                                                        {isPassed ? formatHours(p.actualHours) : '—'}
+                                                        {isPassed ? formatHours(p.actualHours) : '-'}
                                                     </td>
                                                     <td className="text-end font-monospace">
                                                         {p.variancePct !== null ? (
                                                             <span className={isNegative ? 'text-danger fw-bold' : 'text-success fw-bold'}>
                                                                 {p.variancePct > 0 ? '+' : ''}{p.variancePct}%
                                                             </span>
-                                                        ) : '—'}
+                                                        ) : '-'}
                                                     </td>
                                                     <td className="text-center">
                                                         {isPassed ? (

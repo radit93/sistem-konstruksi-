@@ -121,7 +121,7 @@ export function ReportTab({ overview, joints, stockMoves, scopes, user }) {
                     <div className="col-3">
                         <div className="border rounded p-3 text-center bg-light">
                             <small className="text-muted fw-bold d-block">QC VISUAL & NDT</small>
-                            <h4 className="fw-bold text-info mb-0">{ndtOk}</h4>
+                            <h4 className="fw-bold text-primary mb-0">{ndtOk}</h4>
                             <small className="text-muted">{ndtOk} Joint Cleared</small>
                         </div>
                     </div>

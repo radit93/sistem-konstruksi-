@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
+import { confirmDelete } from '../../confirm';
 import { PcmSelect } from '../SearchSelect';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 const emptyReturn = { material_issuing_id: '', qty: '', condition: 'GOOD', reason: '' };
 const emptyAdjustment = { material_storing_id: '', qty_delta: '', reason: '', notes: '' };
@@ -22,7 +24,6 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
     const [adjustmentForm, setAdjustmentForm] = useState(emptyAdjustment);
 
     const canWrite = can(user, 'stock.write');
-    const isSuperAdmin = Boolean(user?.is_superadmin);
     const project = projects.find((item) => String(item.id) === String(activeProjectId));
 
     const load = useCallback(async () => {
@@ -66,7 +67,19 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
     const selectedIssuing = returnableIssuings.find((row) => String(row.id) === String(returnForm.material_issuing_id));
     const selectedStock = storings.find((row) => String(row.id) === String(adjustmentForm.material_storing_id));
 
+    const ACTION_ERRORS = {
+        approve: 'Gagal menyetujui adjustment.',
+        reject: 'Gagal menolak adjustment.',
+        cancel: 'Gagal membatalkan adjustment.',
+    };
+
     const decide = async (id, action) => {
+        if (action === 'cancel' && !(await confirmDelete(
+            'Batalkan pengajuan adjustment ini? Stok tidak berubah dan pengajuan tidak bisa diaktifkan lagi.',
+            { confirmLabel: 'Batalkan Pengajuan', cancelLabel: 'Kembali' },
+        ))) {
+            return;
+        }
         setBusy(true);
         setError('');
         try {
@@ -74,7 +87,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
             await load();
             if (onToast) onToast();
         } catch (err) {
-            setError(err.message || (action === 'approve' ? 'Gagal menyetujui adjustment.' : 'Gagal menolak adjustment.'));
+            setError(err.message || ACTION_ERRORS[action]);
         } finally {
             setBusy(false);
         }
@@ -127,6 +140,9 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(Boolean(modal), () => setModal(null));
+
     return (
         <div>
             {/* Header Title & Subtitle */}
@@ -151,8 +167,8 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                     )}
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
                                 <th className="px-3">No</th>
                                 <th>Issuing</th>
@@ -173,12 +189,12 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                         <td className="text-muted small">{row.issuing?.issue_no || '-'}</td>
                                         <td className="fw-semibold text-dark">{row.qty} {row.unit}</td>
                                         <td>
-                                            <span className={`badge ${row.condition === 'GOOD' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                            <span className={`pcm-chip ${row.condition === 'GOOD' ? 'pcm-chip--success' : 'pcm-chip--warning'}`}>
                                                 {row.condition}
                                             </span>
                                         </td>
                                         <td>
-                                            <span className="badge bg-light text-dark border">{row.status}</span>
+                                            <span className="pcm-chip pcm-chip--neutral">{row.status}</span>
                                         </td>
                                     </tr>
                                 ))
@@ -198,8 +214,8 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                     )}
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
                                 <th className="px-3">No</th>
                                 <th>Stok / Item</th>
@@ -229,12 +245,13 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                         </td>
                                         <td className="text-muted small">{row.reason}</td>
                                         <td>
-                                            <span className={`badge ${row.status === 'APPROVED' ? 'bg-success' : row.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                                            <span className={`pcm-chip ${row.status === 'APPROVED' ? 'pcm-chip--success' : row.status === 'REJECTED' ? 'pcm-chip--danger' : row.status === 'CANCELLED' ? 'pcm-chip--neutral' : 'pcm-chip--warning'}`}>
                                                 {row.status}
                                             </span>
                                         </td>
                                         <td className="text-end px-3">
-                                            {canWrite && row.status === 'PENDING' && (isSuperAdmin || Number(row.requested_by) !== Number(user?.id)) && (
+                                            {/* can_approve dari server: izin approve adjustment dan bukan pengaju sendiri. */}
+                                            {row.can_approve && (
                                                 <div className="d-inline-flex gap-2">
                                                     <button
                                                         type="button"
@@ -254,8 +271,19 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                     </button>
                                                 </div>
                                             )}
-                                            {canWrite && row.status === 'PENDING' && Number(row.requested_by) === Number(user?.id) && !isSuperAdmin && (
-                                                <span className="text-muted small">Menunggu approver lain</span>
+                                            {/* Pengaju menarik pengajuannya sendiri; keputusan approve/reject tetap milik orang lain. */}
+                                            {canWrite && row.can_cancel && (
+                                                <div className="d-inline-flex align-items-center gap-2 ms-2">
+                                                    {!row.can_approve && <span className="text-muted small">Menunggu approver lain</span>}
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        disabled={busy}
+                                                        onClick={() => decide(row.id, 'cancel')}
+                                                    >
+                                                        Batalkan
+                                                    </button>
+                                                </div>
                                             )}
                                         </td>
                                     </tr>
@@ -267,9 +295,9 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
             </div>
 
             {modal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(() => setModal(null))}>
                     <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {modal === 'return' ? 'Input Material Return' : 'Ajukan Stock Adjustment'}
@@ -283,7 +311,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                     {modal === 'return' ? (
                                         <div className="row g-3">
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Bukti Issuing</label>
+                                                <label className="form-label small fw-semibold text-muted">Bukti Issuing</label>
                                                 <PcmSelect
                                                     value={returnForm.material_issuing_id}
                                                     onChange={(e) => setReturnForm({ ...returnForm, material_issuing_id: e.target.value })}
@@ -298,7 +326,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-6">
-                                                <label className="form-label small fw-semibold text-secondary">
+                                                <label className="form-label small fw-semibold text-muted">
                                                     Qty Return{selectedIssuing ? ` (${selectedIssuing.unit})` : ''}
                                                 </label>
                                                 <input
@@ -313,7 +341,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-6">
-                                                <label className="form-label small fw-semibold text-secondary">Kondisi</label>
+                                                <label className="form-label small fw-semibold text-muted">Kondisi</label>
                                                 <PcmSelect
                                                     searchable={false}
                                                     clearable={false}
@@ -326,7 +354,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Alasan</label>
+                                                <label className="form-label small fw-semibold text-muted">Alasan</label>
                                                 <textarea
                                                     className="form-control"
                                                     rows="2"
@@ -340,7 +368,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                     ) : (
                                         <div className="row g-3">
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Lot Stok</label>
+                                                <label className="form-label small fw-semibold text-muted">Lot Stok</label>
                                                 <PcmSelect
                                                     value={adjustmentForm.material_storing_id}
                                                     onChange={(e) => setAdjustmentForm({ ...adjustmentForm, material_storing_id: e.target.value })}
@@ -355,7 +383,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">
+                                                <label className="form-label small fw-semibold text-muted">
                                                     Selisih Qty{selectedStock ? ` (${selectedStock.unit})` : ''}
                                                 </label>
                                                 <input
@@ -369,7 +397,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Alasan</label>
+                                                <label className="form-label small fw-semibold text-muted">Alasan</label>
                                                 <input
                                                     type="text"
                                                     className="form-control"
@@ -381,7 +409,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Catatan</label>
+                                                <label className="form-label small fw-semibold text-muted">Catatan</label>
                                                 <textarea
                                                     className="form-control"
                                                     rows="2"

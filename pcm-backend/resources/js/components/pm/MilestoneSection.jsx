@@ -126,7 +126,7 @@ function diffDaysInclusive(startStr, endStr) {
 
 function formatDurationBadge(days) {
     const d = Number(days) || 0;
-    if (!d) return '—';
+    if (!d) return '-';
     if (d === 30) return '30 Hari (1 Bulan)';
     if (d === 14) return '14 Hari (2 Minggu)';
     if (d === 7) return '7 Hari (1 Minggu)';
@@ -487,7 +487,7 @@ export function MilestoneSection({
         const weldPct = jTotal > 0 ? Math.round((jWelded / jTotal) * 100) : 0;
 
         const tpTotal = testPackages.length;
-        const tpPass = testPackages.filter(t => ['PASSED', 'TESTED', 'COMPLETED', 'REINSTATED'].includes((t.status || '').toUpperCase())).length;
+        const tpPass = testPackages.filter(t => ['PASSED', 'REINSTATED', 'CLOSED'].includes((t.status || '').toUpperCase())).length;
         const tpPct = tpTotal > 0 ? Math.round((tpPass / tpTotal) * 100) : 0;
 
         const visualPass = joints.filter(j => (j.visual || '').toUpperCase() === 'PASS').length;
@@ -849,11 +849,11 @@ export function MilestoneSection({
                 <div>
                     <h2 className="h4 fw-bold text-dark mb-1">
                         {showAccountDirectory
-                            ? 'Project Milestone — Monitoring Per Akun'
+                            ? 'Project Milestone - Monitoring Per Akun'
                             : showAccountProjects
                                 ? `Proyek Dikerjakan: ${selectedAccount.name}`
                                 : (isPmAccountFlow && selectedAccount && selectedPmProject)
-                                    ? `Milestone: ${selectedAccount.name} — ${selectedPmProject.name}`
+                                    ? `Milestone: ${selectedAccount.name} - ${selectedPmProject.name}`
                                     : 'Project Milestone & Rencana Kerja Per Akun'}
                     </h2>
                     <p className="text-muted small mb-0">
@@ -1041,8 +1041,8 @@ export function MilestoneSection({
                                                     </td>
                                                     <td>
                                                         <div className="d-flex justify-content-between small fw-bold mb-1">
-                                                            <span>{acc.totalSlots > 0 ? `${acc.doneSlots}/${acc.totalSlots}` : '—'}</span>
-                                                            <span>{acc.totalSlots > 0 ? `${slotPct}%` : '—'}</span>
+                                                            <span>{acc.totalSlots > 0 ? `${acc.doneSlots}/${acc.totalSlots}` : '-'}</span>
+                                                            <span>{acc.totalSlots > 0 ? `${slotPct}%` : '-'}</span>
                                                         </div>
                                                         <div className="progress" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
                                                             <div
@@ -1478,21 +1478,21 @@ export function MilestoneSection({
                                                     <td>
                                                         <div className="fw-semibold text-dark">{m.name}</div>
                                                         <div className="text-muted" style={{ fontSize: '0.73rem' }}>
-                                                            {m.phase}{m.remarks ? ` — ${m.remarks}` : ''}
+                                                            {m.phase}{m.remarks ? ` - ${m.remarks}` : ''}
                                                         </div>
                                                     </td>
                                                     <td>
-                                                        <div className="fw-bold text-dark">{m.user?.name || m.pic_lead || '—'}</div>
+                                                        <div className="fw-bold text-dark">{m.user?.name || m.pic_lead || '-'}</div>
                                                         <span className="badge px-2 py-0.5 text-dark border" style={{ backgroundColor: '#f1f5f9', fontSize: '0.7rem' }}>
                                                             {m.project_role || 'Team Member'}
                                                         </span>
                                                     </td>
                                                     <td className="font-monospace small">
                                                         <div className="fw-bold text-primary">
-                                                            {estDays ? formatDurationBadge(estDays) : '—'}
+                                                            {estDays ? formatDurationBadge(estDays) : '-'}
                                                         </div>
                                                         <div className="text-muted" style={{ fontSize: '0.72rem' }}>
-                                                            {m.start_date ? `${m.start_date} s/d ` : 'Target: '}{m.target_date || '—'}
+                                                            {m.start_date ? `${m.start_date} s/d ` : 'Target: '}{m.target_date || '-'}
                                                         </div>
                                                     </td>
                                                     <td>
@@ -1580,7 +1580,7 @@ export function MilestoneSection({
                             <div className="modal-header border-bottom">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark mb-0">
-                                        {scheduleModalItem.code} &mdash; {scheduleModalItem.name}
+                                        {scheduleModalItem.code} - {scheduleModalItem.name}
                                     </h5>
                                     <div className="small text-muted mt-1">
                                         Akun: <strong className="text-dark">{scheduleModalItem.user?.name || scheduleModalItem.pic_lead}</strong> &bull;{' '}
@@ -1688,7 +1688,7 @@ export function MilestoneSection({
                                                                             </td>
                                                                             <td className="text-center font-monospace">
                                                                                 <span className="badge bg-light text-dark border">
-                                                                                    {slotHrs > 0 ? formatHoursLabel(slotHrs) : '—'}
+                                                                                    {slotHrs > 0 ? formatHoursLabel(slotHrs) : '-'}
                                                                                 </span>
                                                                             </td>
                                                                             <td className={`fw-semibold ${act.is_done ? 'text-decoration-line-through text-muted' : 'text-dark'}`}>
@@ -1700,7 +1700,7 @@ export function MilestoneSection({
                                                                                 )}
                                                                             </td>
                                                                             <td className="text-muted small">
-                                                                                {act.target_output || '—'}
+                                                                                {act.target_output || '-'}
                                                                             </td>
                                                                         </tr>
                                                                     );

@@ -487,7 +487,7 @@ export function MilestoneSection({
         const weldPct = jTotal > 0 ? Math.round((jWelded / jTotal) * 100) : 0;
 
         const tpTotal = testPackages.length;
-        const tpPass = testPackages.filter(t => ['PASSED', 'TESTED', 'COMPLETED', 'REINSTATED'].includes((t.status || '').toUpperCase())).length;
+        const tpPass = testPackages.filter(t => ['PASSED', 'REINSTATED', 'CLOSED'].includes((t.status || '').toUpperCase())).length;
         const tpPct = tpTotal > 0 ? Math.round((tpPass / tpTotal) * 100) : 0;
 
         const visualPass = joints.filter(j => (j.visual || '').toUpperCase() === 'PASS').length;

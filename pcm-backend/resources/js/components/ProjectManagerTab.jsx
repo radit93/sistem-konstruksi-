@@ -202,18 +202,31 @@ export function ProjectManagerTab({
 
     // Muat data lintas departemen hanya jika user punya izin pengawasan PM (scope.view)
     useEffect(() => {
-        if (!effectiveProjectId || currentSection === 'pm_projects' || !isPmOversight) return undefined;
+        if (!effectiveProjectId || currentSection === 'pm_projects' || !isPmOversight) {
+            setCrossData({
+                engineeringBoqs: [],
+                boms: [],
+                dailyLogs: [],
+                materialInspections: [],
+                inspections: [],
+                testPackages: [],
+                hseLogs: [],
+                loading: false,
+            });
+            return undefined;
+        }
         let alive = true;
         setCrossData((prev) => ({ ...prev, loading: true }));
 
+        const q = `project_id=${effectiveProjectId}`;
         Promise.allSettled([
-            api.get('/engineering-boqs'),
-            api.get('/bill-of-materials'),
-            api.get(`/daily-progress?project_id=${effectiveProjectId}`),
-            api.get('/material-inspections'),
-            api.get('/inspections'),
-            api.get('/test-packages'),
-            api.get('/hse'),
+            api.get(`/engineering-boqs?${q}`),
+            api.get(`/bill-of-materials?${q}`),
+            api.get(`/daily-progress?${q}`),
+            api.get(`/material-inspections?${q}`),
+            api.get(`/inspections?${q}`),
+            api.get(`/test-packages?${q}`),
+            api.get(`/hse?${q}`),
         ]).then((results) => {
             if (!alive) return;
             const val = (idx) => (results[idx]?.status === 'fulfilled' && Array.isArray(results[idx].value) ? results[idx].value : []);
@@ -288,6 +301,36 @@ export function ProjectManagerTab({
             Number(l.project_id) === Number(activeProject.id) || (!l.project_id && Number(activeProject.id) === 1)
         );
     }, [activeProject, crossData.dailyLogs]);
+
+    const projectJointIds = useMemo(
+        () => new Set(projectJoints.map(j => Number(j.id))),
+        [projectJoints]
+    );
+
+    const projectInspections = useMemo(() => {
+        if (!activeProject) return [];
+        return crossData.inspections.filter(i => projectJointIds.has(Number(i.joint_id)));
+    }, [activeProject, crossData.inspections, projectJointIds]);
+
+    const projectMaterialInspections = useMemo(() => {
+        if (!activeProject) return [];
+        return crossData.materialInspections.filter(m => Number(m.project_id) === Number(activeProject.id));
+    }, [activeProject, crossData.materialInspections]);
+
+    const projectTestPackages = useMemo(() => {
+        if (!activeProject) return [];
+        return crossData.testPackages.filter(tp => Number(tp.project_id) === Number(activeProject.id));
+    }, [activeProject, crossData.testPackages]);
+
+    const projectHseLogs = useMemo(() => {
+        if (!activeProject) return [];
+        return crossData.hseLogs.filter(h => Number(h.project_id) === Number(activeProject.id));
+    }, [activeProject, crossData.hseLogs]);
+
+    const projectStockMoves = useMemo(() => {
+        if (!activeProject) return [];
+        return (stockMoves || []).filter(m => Number(m.project_id) === Number(activeProject.id));
+    }, [activeProject, stockMoves]);
 
     // Handler buat proyek baru
     const handleCreateProject = async (e) => {
@@ -530,9 +573,9 @@ export function ProjectManagerTab({
                         projects={enrichedProjects}
                         drawings={projectDrawings}
                         joints={projectJoints}
-                        materialInspections={crossData.materialInspections}
-                        inspections={crossData.inspections}
-                        testPackages={crossData.testPackages}
+                        materialInspections={projectMaterialInspections}
+                        inspections={projectInspections}
+                        testPackages={projectTestPackages}
                         user={user}
                         onToast={onReload}
                     />
@@ -614,9 +657,9 @@ export function ProjectManagerTab({
                             projects={enrichedProjects}
                             drawings={projectDrawings}
                             joints={projectJoints}
-                            materialInspections={crossData.materialInspections}
-                            inspections={crossData.inspections}
-                            testPackages={crossData.testPackages}
+                            materialInspections={projectMaterialInspections}
+                            inspections={projectInspections}
+                            testPackages={projectTestPackages}
                             user={user}
                             onToast={onReload}
                         />
@@ -626,12 +669,13 @@ export function ProjectManagerTab({
                             project={activeProject}
                             overview={overview}
                             joints={projectJoints}
-                            stockMoves={stockMoves}
+                            inspections={projectInspections}
+                            stockMoves={projectStockMoves}
                             scopes={projectScopes}
                             engBoqs={projectEngBoqs}
                             boms={projectBoms}
-                            testPackages={crossData.testPackages}
-                            hseLogs={crossData.hseLogs}
+                            testPackages={projectTestPackages}
+                            hseLogs={projectHseLogs}
                             user={user}
                         />
                     )}

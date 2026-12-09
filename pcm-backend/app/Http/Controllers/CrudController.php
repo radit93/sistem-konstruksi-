@@ -1033,27 +1033,32 @@ class CrudController extends Controller
             $data['kind'] = $kind;
             $data['result'] = $result;
 
-            $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
-            $currentStatus = strtoupper((string) ($joint->status ?: 'PLANNED'));
-            // Joint REPAIR harus dikerjakan ulang (kembali ke WELDED/FITUP_OK)
-            // sebelum diperiksa lagi, dan NDT selalu didahului visual.
-            $builtStatus = $isBolted ? 'FITUP_OK' : 'WELDED';
-            $allowedFrom = in_array($kind, self::NDT_KINDS, true)
-                ? ['VISUAL_OK', 'NDT_OK']
-                : [$builtStatus, 'VISUAL_OK', 'NDT_OK'];
-
-            if (! in_array($currentStatus, $allowedFrom, true)) {
-                $minimum = in_array($kind, self::NDT_KINDS, true) ? 'VISUAL_OK' : $builtStatus;
-
-                throw ValidationException::withMessages([
-                    'joint_id' => "Joint berstatus {$currentStatus}. Inspeksi {$kind} baru boleh dilakukan setelah status minimal {$minimum}.",
-                ]);
-            }
-
             // Server adalah penerbit nomor laporan; nilai dari klien diabaikan.
             unset($data['report_no']);
 
-            $inspection = DB::transaction(function () use ($model, $data, $joint, $kind, $currentStatus, $builtStatus, $isBolted) {
+            $inspection = DB::transaction(function () use ($model, $data, $joint, $kind) {
+                // Kunci baris joint: dua laporan untuk joint yang sama, atau
+                // laporan yang bersamaan dengan paket uji menjadi PASSED, harus
+                // antre supaya status joint dan nomor laporan tidak balapan.
+                $joint = Joint::query()->lockForUpdate()->findOrFail($joint->id);
+
+                $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+                $currentStatus = strtoupper((string) ($joint->status ?: 'PLANNED'));
+                // Joint REPAIR harus dikerjakan ulang (kembali ke WELDED/FITUP_OK)
+                // sebelum diperiksa lagi, dan NDT selalu didahului visual.
+                $builtStatus = $isBolted ? 'FITUP_OK' : 'WELDED';
+                $allowedFrom = in_array($kind, self::NDT_KINDS, true)
+                    ? ['VISUAL_OK', 'NDT_OK']
+                    : [$builtStatus, 'VISUAL_OK', 'NDT_OK'];
+
+                if (! in_array($currentStatus, $allowedFrom, true)) {
+                    $minimum = in_array($kind, self::NDT_KINDS, true) ? 'VISUAL_OK' : $builtStatus;
+
+                    throw ValidationException::withMessages([
+                        'joint_id' => "Joint berstatus {$currentStatus}. Inspeksi {$kind} baru boleh dilakukan setelah status minimal {$minimum}.",
+                    ]);
+                }
+
                 $drawing = Drawing::query()
                     ->where('project_id', $joint->project_id)
                     ->where('drawing_no', $joint->drawing_no)
@@ -1079,7 +1084,11 @@ class CrudController extends Controller
 
                 $data['report_no'] = $reportNo;
 
-                $inspection = $model::create($data);
+                try {
+                    $inspection = $model::create($data);
+                } catch (QueryException $exception) {
+                    $this->throwDuplicateException($exception);
+                }
 
                 if ($inspection->result === 'FAIL') {
                     $this->markJointForRepair($joint, $inspection);
@@ -1340,27 +1349,33 @@ class CrudController extends Controller
         if ($res === 'test-packages') {
             [$data, $testPackageJoints] = $this->prepareTestPackage($request, $data);
 
-            // Hasil uji tidak boleh lahir tanpa melewati alur status.
+            // Hasil uji tidak boleh lahir tanpa melewati alur status. Status
+            // READY_FOR_TEST hanya boleh lahir dari paket yang benar-benar siap;
+            // DRAFT tidak diuji gate karena paket masih boleh disusun.
             if (! in_array($data['status'], ['DRAFT', 'READY_FOR_TEST'], true)) {
                 throw ValidationException::withMessages([
                     'status' => 'Paket baru hanya boleh berstatus Draft atau Siap Uji.',
                 ]);
             }
 
-            // Status READY_FOR_TEST hanya boleh lahir dari paket yang benar-benar
-            // siap. DRAFT tidak diuji gate karena paket masih boleh disusun.
-            if (! in_array($data['status'], ['DRAFT', 'READY_FOR_TEST'], true)) {
-                throw ValidationException::withMessages([
-                    'status' => 'Paket baru hanya boleh berstatus Draft atau Ready for Test.',
-                ]);
-            }
-
-            if ($data['status'] !== 'DRAFT') {
-                $this->assertTestPackageReady($data, $testPackageJoints ?? []);
-            }
-
             $obj = DB::transaction(function () use ($model, $data, $testPackageJoints) {
-                $pkg = $model::create($data);
+                // Nomor otomatis diterbitkan di dalam transaksi dengan baris
+                // project terkunci, supaya dua paket baru tidak mendapat nomor sama.
+                Project::query()->whereKey($data['project_id'])->lockForUpdate()->first();
+                if (blank($data['pkg_no'] ?? null)) {
+                    $data['pkg_no'] = $this->nextTestPackageNo((int) $data['project_id']);
+                }
+
+                if ($data['status'] !== 'DRAFT') {
+                    $this->lockJoints($testPackageJoints ?? []);
+                    $this->assertTestPackageReady($data, $testPackageJoints ?? []);
+                }
+
+                try {
+                    $pkg = $model::create($data);
+                } catch (QueryException $exception) {
+                    $this->throwDuplicateException($exception);
+                }
                 $pkg->joints()->sync($testPackageJoints ?? []);
 
                 return $pkg->fresh()->load([
@@ -2798,14 +2813,30 @@ class CrudController extends Controller
         // Nomor laporan diterbitkan server dan tidak berubah.
         unset($data['report_no'], $data['joint_id'], $data['kind'], $data['department_id']);
 
+        if (array_key_exists('result', $data)) {
+            $data['result'] = strtoupper((string) $data['result']);
+        }
+
         DB::transaction(function () use ($inspection, $data, $joint) {
+            $joint = $joint ? Joint::query()->lockForUpdate()->find($joint->id) : null;
             $previousResult = $inspection->result;
+            $resultChanges = array_key_exists('result', $data) && $data['result'] !== $previousResult;
+
+            if ($joint && $resultChanges) {
+                $this->assertInspectionResultCorrectable($inspection, $joint, deleting: false);
+            }
+
             $inspection->update($data);
 
-            if ($joint && $inspection->result !== $previousResult) {
-                $inspection->result === 'FAIL'
-                    ? $this->markJointForRepair($joint, $inspection)
-                    : $this->recomputeJointStatus($joint, true);
+            if ($joint && $resultChanges) {
+                if ($inspection->result === 'FAIL') {
+                    $this->markJointForRepair($joint, $inspection);
+                } else {
+                    if ($previousResult === 'FAIL') {
+                        $this->revertRepairCycle($joint);
+                    }
+                    $this->recomputeJointStatus($joint, true);
+                }
             }
         });
 
@@ -2818,14 +2849,85 @@ class CrudController extends Controller
         $this->assertInspectionEditable($joint);
 
         DB::transaction(function () use ($inspection, $joint) {
+            $joint = $joint ? Joint::query()->lockForUpdate()->find($joint->id) : null;
+            $wasFail = $inspection->result === 'FAIL';
+
+            if ($joint) {
+                $this->assertInspectionResultCorrectable($inspection, $joint, deleting: true);
+            }
+
             $inspection->delete();
 
             if ($joint) {
-                $this->recomputeJointStatus($joint, $inspection->result === 'FAIL');
+                if ($wasFail) {
+                    $this->revertRepairCycle($joint);
+                }
+                $this->recomputeJointStatus($joint, $wasFail);
             }
         });
 
         return response()->json(['message' => 'OK']);
+    }
+
+    /**
+     * Hasil laporan QC hanya boleh dikoreksi selama belum ada pekerjaan yang
+     * bergantung padanya.
+     *
+     * - Mengubah hasil (PASS/FAIL) hanya pada laporan terakhir joint itu.
+     * - Laporan FAIL hanya boleh dihapus atau dikoreksi selama joint masih
+     *   menunggu repair dari FAIL tersebut. Begitu joint dilas ulang, FAIL itu
+     *   menjadi rekaman repair; kalau dihapus, laporan PASS lama akan
+     *   menaikkan joint hasil las ulang tanpa diinspeksi ulang.
+     */
+    private function assertInspectionResultCorrectable(Inspection $inspection, Joint $joint, bool $deleting): void
+    {
+        if (! $deleting) {
+            $latestId = (int) $joint->inspections()->max('id');
+            if ((int) $inspection->id !== $latestId) {
+                throw ValidationException::withMessages([
+                    'result' => 'Hasil hanya bisa dikoreksi pada laporan terakhir joint ini. Laporan lama sudah diikuti laporan sesudahnya.',
+                ]);
+            }
+        }
+
+        if ($inspection->result !== 'FAIL') {
+            return;
+        }
+
+        $lastFailId = (int) $joint->inspections()->where('result', 'FAIL')->max('id');
+        $awaitingRepair = strtoupper((string) $joint->status) === 'REPAIR'
+            && strtoupper((string) $joint->repair_status) !== 'CLOSED';
+
+        if ((int) $inspection->id !== $lastFailId || ! $awaitingRepair) {
+            throw ValidationException::withMessages([
+                'result' => 'Joint sudah dikerjakan ulang setelah laporan FAIL ini, jadi laporan ini menjadi rekaman repair dan tidak bisa '
+                    .($deleting ? 'dihapus' : 'diubah hasilnya').'. Catat hasil terbaru sebagai laporan inspeksi baru.',
+            ]);
+        }
+    }
+
+    /**
+     * FAIL yang dikoreksi atau dihapus berarti siklus repair yang dibukanya
+     * tidak pernah terjadi: kembalikan penghitung repair joint.
+     */
+    private function revertRepairCycle(Joint $joint): void
+    {
+        $status = strtoupper((string) $joint->repair_status);
+
+        if ($status === 'CUT_OUT') {
+            // CUT_OUT lahir dari FAIL ketiga tanpa membuka siklus baru.
+            $joint->update(['repair_status' => 'CLOSED']);
+
+            return;
+        }
+
+        if ($status !== 'OPEN') {
+            return;
+        }
+
+        $joint->update((int) $joint->repair_cycle > 1
+            ? ['repair_cycle' => (int) $joint->repair_cycle - 1, 'repair_status' => 'CLOSED']
+            : ['repair_no' => null, 'repair_status' => null, 'repair_defect' => null, 'repair_cycle' => 1]);
     }
 
     /**
@@ -3719,11 +3821,16 @@ class CrudController extends Controller
             $data['reinstated'] = filter_var($data['reinstated'] ?? false, FILTER_VALIDATE_BOOLEAN);
         }
 
+        // Riwayat percobaan uji hanya ditulis server.
+        unset($data['test_attempts']);
+
         if (blank($data['pkg_no'] ?? null)) {
             unset($data['pkg_no']);
 
-            if (blank($existing?->pkg_no)) {
-                $data['pkg_no'] = $this->nextTestPackageNo((int) $data['project_id'], $existing?->id);
+            // Paket baru diberi nomor di dalam transaksi store(); di sini hanya
+            // paket lama yang belum punya nomor.
+            if ($existing && blank($existing->pkg_no)) {
+                $data['pkg_no'] = $this->nextTestPackageNo((int) $data['project_id'], $existing->id);
             }
         }
 
@@ -3811,26 +3918,10 @@ class CrudController extends Controller
             unset($data['department_id']);
         }
 
+        // Isi paket yang sudah masuk tahap uji dijaga assertTestPackageUnlocked()
+        // di dalam prepareTestPackage().
         $current = $this->normaliseTestPackageStatus($pkg->status);
         $next = $data['status'] ?? $current;
-
-        // Setelah uji dimulai, isi paket adalah rekaman mutu: hanya status
-        // dan kolom penutup (reinstated, blind, punch list) yang boleh berubah.
-        if (in_array($current, ['TEST_IN_PROGRESS', 'PASSED', 'REINSTATED', 'CLOSED'], true)) {
-            $locked = ['project_id', 'test_kind', 'test_pressure_bar', 'holding_time_min', 'line_no', 'system_name'];
-            $changed = collect($locked)->filter(
-                fn ($field) => array_key_exists($field, $data) && $this->fieldChanged($data[$field], $pkg->getRawOriginal($field))
-            );
-            $jointsChanged = $jointIds !== null
-                && collect($jointIds)->sort()->values()->all() !== $pkg->joints()->pluck('joints.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-
-            if ($changed->isNotEmpty() || $jointsChanged) {
-                throw ValidationException::withMessages([
-                    'status' => 'Paket yang sudah masuk tahap uji tidak bisa diubah isinya ('
-                        .$changed->merge($jointsChanged ? ['joint'] : [])->implode(', ').').',
-                ]);
-            }
-        }
 
         if ($next !== $current) {
             $reinstated = array_key_exists('reinstated', $data) ? (bool) $data['reinstated'] : (bool) $pkg->reinstated;
@@ -3847,9 +3938,30 @@ class CrudController extends Controller
             $data['reinstated'] = true;
         }
 
-        $result = DB::transaction(function () use ($pkg, $data, $jointIds, $current, $next, $requestedReady) {
+        $result = DB::transaction(function () use ($pkg, $data, $jointIds, $current, $next, $requestedReady, $request) {
+            // Dua orang yang mengubah status paket yang sama harus antre, dan
+            // status yang dibaca di luar transaksi harus masih berlaku.
+            $locked = TestPackage::query()->lockForUpdate()->findOrFail($pkg->id);
+            if ($this->normaliseTestPackageStatus($locked->status) !== $current) {
+                throw ValidationException::withMessages([
+                    'status' => 'Paket ini baru saja diubah pengguna lain. Muat ulang halaman lalu coba lagi.',
+                ]);
+            }
+
             if ($jointIds !== null) {
                 $pkg->joints()->sync($jointIds);
+            }
+
+            // Joint yang dinilai gate dikunci supaya laporan QC yang masuk
+            // bersamaan tidak bisa mengubah statusnya di tengah penilaian.
+            if (in_array($next, ['READY_FOR_TEST', 'TEST_IN_PROGRESS', 'PASSED'], true)) {
+                $this->lockJoints($pkg->joints()->pluck('joints.id')->all());
+            }
+
+            // Setiap hasil uji (lulus atau gagal) disimpan sebagai riwayat,
+            // supaya parameter uji yang gagal tidak hilang saat paket diuji ulang.
+            if (in_array($next, ['PASSED', 'FAILED'], true) && $next !== $current) {
+                $data['test_attempts'] = $this->appendTestAttempt($pkg, $data, $next, $request->user());
             }
 
             $pkg->update($data);
@@ -3952,6 +4064,43 @@ class CrudController extends Controller
         } while (TestPackage::query()->where('pkg_no', $candidate)->exists());
 
         return $candidate;
+    }
+
+    /**
+     * @param  array<int>  $jointIds
+     */
+    private function lockJoints(array $jointIds): void
+    {
+        if ($jointIds !== []) {
+            Joint::query()->whereKey($jointIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
+    }
+
+    /**
+     * Rekaman satu percobaan uji tekan: parameter yang dipakai, joint yang
+     * diuji, hasil, dan siapa yang mencatat.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<int, array<string, mixed>>
+     */
+    private function appendTestAttempt(TestPackage $pkg, array $data, string $result, $user): array
+    {
+        $value = fn (string $field) => array_key_exists($field, $data) ? $data[$field] : $pkg->getRawOriginal($field);
+        $attempts = is_array($pkg->test_attempts) ? $pkg->test_attempts : [];
+
+        $attempts[] = [
+            'attempt' => count($attempts) + 1,
+            'result' => $result,
+            'test_kind' => $value('test_kind'),
+            'test_pressure_bar' => $value('test_pressure_bar') !== null ? (float) $value('test_pressure_bar') : null,
+            'holding_time_min' => $value('holding_time_min') !== null ? (int) $value('holding_time_min') : null,
+            'schedule_date' => $value('schedule_date') ? substr((string) $value('schedule_date'), 0, 10) : null,
+            'joint_ids' => $pkg->joints()->pluck('joints.id')->map(fn ($id): int => (int) $id)->sort()->values()->all(),
+            'recorded_at' => now()->toIso8601String(),
+            'recorded_by' => $user?->name,
+        ];
+
+        return $attempts;
     }
 
     /**

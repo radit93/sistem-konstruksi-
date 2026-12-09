@@ -252,13 +252,13 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] J-UI Samakan Construction Shop, Construction Fill, dan Field Erection dengan acuan Engineering (bagian 5).
 
 **Track Q (QA/QC & Test Package)**
-- [ ] Q-1 Hapus atau koreksi laporan FAIL tidak boleh menaikkan joint yang sudah di-reweld ke VISUAL_OK/NDT_OK (`recomputeJointStatus`). Blokir perubahan FAIL setelah joint keluar dari REPAIR.
-- [ ] Q-2 Lock baris joint (`lockForUpdate`) saat simpan inspeksi dan saat paket menjadi PASSED.
+- [x] Q-1 Hapus atau koreksi laporan FAIL tidak boleh menaikkan joint yang sudah di-reweld ke VISUAL_OK/NDT_OK (`recomputeJointStatus`). Blokir perubahan FAIL setelah joint keluar dari REPAIR.
+- [x] Q-2 Lock baris joint (`lockForUpdate`) saat simpan inspeksi dan saat paket menjadi PASSED.
 - [ ] Q-3 (D-3) TESTED hanya lewat paket PASSED. Perbarui test yang sekarang mengizinkan TESTED manual.
-- [ ] Q-4 Paket FAILED dikunci (atau parameter uji gagal disimpan sebagai riwayat).
-- [ ] Q-5 Nomor laporan inspeksi dan nomor paket dibuat di server dengan lock, tanpa duplikat.
+- [x] Q-4 Paket FAILED dikunci (atau parameter uji gagal disimpan sebagai riwayat). Dipilih: riwayat di kolom `test_packages.test_attempts`.
+- [x] Q-5 Nomor laporan inspeksi dan nomor paket dibuat di server dengan lock, tanpa duplikat.
 - [ ] Q-6 REINSTATED: paket menjadi REINSTATED, maka joint-nya juga REINSTATED (tambahkan ke daftar status dan stepper). Koordinasi dengan track P (progress 97%).
-- [ ] Q-7 Rapikan kode mati di `store()` (S-17).
+- [x] Q-7 Rapikan kode mati di `store()` (S-17). Bagian test package selesai. Duplikasi `json_decode` drawing di `store()` milik Engineering dan belum punya track.
 - [ ] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5).
 
 **Track M (Material & BOM/BOQ)**
@@ -350,3 +350,5 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 - 2026-12-09 | M | M-UI: layar Material tanpa hex/rgba; KPI pakai `pcm-tile`, status pakai `pcm-chip`, tabel register `pcm-table` (kolom Aksi sticky dari CSS yang ada), header konteks project pakai `pcm-page-head`, modal bisa ditutup tombol/Esc/backdrop (hook `material/useModalDismiss.js`). Tidak ada perubahan `main.css`. Catatan untuk P: `.pcm-card .card-body` tidak punya padding karena variabel Bootstrap hanya ada di `.card`; Material memakai utilitas `p-3`, modul lain mungkin perlu aturan global. | P (opsional: aturan padding `.pcm-card > .card-body`)
 - 2026-12-09 | M | Adjustment: status baru `CANCELLED` (kolom `cancelled_at`, migrasi `2026_12_09_041438`). Pengaju membatalkan lewat `POST /material-adjustments/{id}/cancel` selama PENDING; pengaju tidak lagi bisa reject pengajuannya sendiri (sebelumnya lolos lewat API dan tercatat sebagai approver). Baris adjustment membawa `can_cancel`. | Integrator: jalankan migrasi; laporan yang menghitung status adjustment perlu mengenal CANCELLED
 - 2026-12-09 | M | Temuan untuk P (layout shell, bukan Material): di lebar HP 390px kotak WORKSPACE (JOB/Klien/Switch Project) di header menimpa judul halaman. Semua layar Material sendiri lolos audit 390px dan 1440px (tidak meluber, modal muat, Esc menutup). | P
+- 2026-12-09 | Q | Kolom baru `test_packages.test_attempts` (JSON, diisi server saat paket menjadi PASSED/FAILED: attempt, result, test_kind, test_pressure_bar, holding_time_min, schedule_date, joint_ids, recorded_at, recorded_by). Ikut dikembalikan di respons `/api/test-packages`. Jalankan `php artisan migrate`. | P (laporan bisa menampilkan riwayat uji)
+- 2026-12-09 | Q | Laporan inspeksi: hasil (PASS/FAIL) hanya bisa dikoreksi pada laporan terakhir joint. Laporan FAIL terkunci setelah joint dilas ulang (repair CLOSED). Error 422 dengan pesan Indonesia. | J (alur las ulang tidak berubah)

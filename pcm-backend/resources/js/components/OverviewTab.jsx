@@ -9,6 +9,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { api, notify } from '../api';
 import { PcmSelect } from './SearchSelect';
+import { formatDateId } from '../dates';
 
 /* -------------------------------------------------------------------------
  * Icon set. Heroicons outline paths, one stroke weight, one 24x24 grid, drawn
@@ -163,22 +164,61 @@ const fmt = (value, digits = 1) => (
 
 const Dash = ({ title = 'Belum ada data' }) => <span className="pcm-dash" title={title}>-</span>;
 
+const IconLock = ({ size }) => (
+    <svg className={iconClass(size)} {...SVG_PROPS}>
+        <path d="M6 11h12v10H6z" />
+        <path d="M8 11V7a4 4 0 018 0v4" />
+    </svg>
+);
+
+const TEST_PACKAGE_STATUS = {
+    DRAFT: { label: 'Draft', tone: 'neutral' },
+    PLANNED: { label: 'Direncanakan', tone: 'neutral' },
+    READY_FOR_TEST: { label: 'Siap Uji', tone: 'warning' },
+    TEST_IN_PROGRESS: { label: 'Sedang Diuji', tone: 'warning' },
+    PASSED: { label: 'Lulus', tone: 'success' },
+    FAILED: { label: 'Gagal', tone: 'danger' },
+    REINSTATED: { label: 'Reinstated', tone: 'success' },
+    CLOSED: { label: 'Ditutup', tone: 'success' }
+};
+
+const MOVEMENT_KIND = {
+    IN: 'Masuk',
+    OUT: 'Keluar',
+    ISSUED: 'Dikeluarkan',
+    ADJUSTMENT: 'Penyesuaian',
+    REVERSAL: 'Pembalikan'
+};
+
+const PREVIEW_ROWS = 5;
+
+/* Tombol aksi di kepala kartu. Satu gaya untuk semua kartu; tidak dirender
+   kalau role tidak punya akses ke modul tujuannya. */
+const CardAction = ({ show, onClick, children }) => (show ? (
+    <button type="button" className="btn btn-primary btn-sm fw-bold text-nowrap" onClick={onClick}>
+        {children} &rarr;
+    </button>
+) : null);
+
+const ShowMore = ({ total, expanded, noun, onToggle }) => (total > PREVIEW_ROWS ? (
+    <div className="pcm-overview__more">
+        <span className="pcm-cell-sub">
+            Menampilkan {expanded ? total : PREVIEW_ROWS} dari {total} {noun}
+        </span>
+        <button type="button" className="btn btn-secondary btn-sm fw-bold" onClick={onToggle}>
+            {expanded ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${total})`}
+        </button>
+    </div>
+) : null);
+
 export function OverviewTab({
     overview,
-    joints = [],
-    scopes = [],
-    drawings = [],
-    stockMoves = [],
-    inspections = [],
-    testPackages = [],
-    hseLogs = [],
     projects = [],
     user,
     scopeLabel,
     loading,
     error,
     onSelectTab,
-    onReload
 }) {
     const [selectedDrawing, setSelectedDrawing] = useState(null);
     const [searchIso, setSearchIso] = useState('');
@@ -202,30 +242,41 @@ export function OverviewTab({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [selectedDrawing]);
 
-    const jointList = joints || [];
-    const scopeList = scopes || [];
-    const drawingList = drawings || [];
-    const tpList = testPackages || [];
-    const smList = stockMoves || [];
-    const hseList = hseLogs || [];
-    const inspectionList = inspections || [];
+    /* Semua angka di layar ini berasal dari /overview. Server mengirim
+       ringkasan yang sama untuk setiap role, jadi dashboard tidak lagi
+       bergantung pada register modul yang hanya boleh dibuka role tertentu. */
+    const groups = overview?.joint_groups || [];
+    const scopeList = overview?.scopes || [];
+    const drawingList = overview?.drawings || [];
+    const tpRecent = overview?.test_packages_recent || [];
+    const tpTotal = overview?.test_packages_total || 0;
+    const tpReady = overview?.test_ready?.READY_FOR_TEST || 0;
+    const movesRecent = overview?.stock_moves_recent || [];
+    const movesTotal = overview?.stock_moves_total || 0;
+    const inspectionTotal = overview?.inspections_total || 0;
+    const ndtTotal = overview?.ndt_total || 0;
+    const ndtRejectPct = ndtTotal > 0 ? (overview?.ndt_reject_pct ?? 0) : null;
+    const hseTotal = overview?.hse_total || 0;
+    const hseOpen = overview?.hse_open || 0;
 
-    const totalJoints = jointList.length;
+    const sumWhere = (predicate, field = 'total') => groups
+        .filter(predicate)
+        .reduce((sum, g) => sum + (Number(g[field]) || 0), 0);
 
+    const isShop = (g) => g.shop_field === 'shop';
+    const isField = (g) => g.shop_field === 'field';
+
+    const totalJoints = sumWhere(() => true);
     // Joints that reached a stage or went past it.
-    const reachedAt = (index) => jointList.filter((j) => stageIndex(j.status) >= index).length;
-    const stageCount = (key) => jointList.filter((j) => j.status === key).length;
+    const reachedAt = (index, scope = () => true) => sumWhere((g) => scope(g) && stageIndex(g.status) >= index);
+    const stageCount = (key) => sumWhere((g) => g.status === key);
 
-    const shopJoints = jointList.filter((j) => (j.shop_field || '').toLowerCase() === 'shop');
-    const fieldJoints = jointList.filter((j) => (j.shop_field || '').toLowerCase() === 'field');
-    const shopCount = shopJoints.length;
-    const fieldCount = fieldJoints.length;
+    const shopCount = sumWhere(isShop);
+    const fieldCount = sumWhere(isField);
     // Menu dipisah: Construction Fill menangani fill weld, Field Erection
     // menangani assembly dan bolted connection.
-    const fillWeldCount = fieldJoints.filter((j) => j.erection_type === 'FILL_WELD').length;
-    const erectionCount = fieldJoints.filter((j) => ['ASSEMBLY', 'BOLTED'].includes(j.erection_type)).length;
-    const shopReachedAt = (index) => shopJoints.filter((j) => stageIndex(j.status) >= index).length;
-    const fieldReachedAt = (index) => fieldJoints.filter((j) => stageIndex(j.status) >= index).length;
+    const fillWeldCount = sumWhere((g) => isField(g) && g.erection_type === 'FILL_WELD');
+    const erectionCount = sumWhere((g) => isField(g) && ['ASSEMBLY', 'BOLTED'].includes(g.erection_type));
 
     const weldedReached = reachedAt(3);
     const visualReached = reachedAt(4);
@@ -244,50 +295,28 @@ export function OverviewTab({
 
     const furthest = flowSteps.reduce((last, step) => (step.count > 0 ? step : last), null);
 
-    // Diameter-inch volume, summed from the register.
-    const totalDiaInch = useMemo(
-        () => jointList.reduce((sum, j) => sum + (parseFloat(j.size_in) || 0), 0),
-        [jointList]
-    );
-    const weldedDiaInch = useMemo(
-        () => jointList.filter((j) => stageIndex(j.status) >= 3)
-            .reduce((sum, j) => sum + (parseFloat(j.size_in) || 0), 0),
-        [jointList]
-    );
+    // Diameter-inch volume, summed on the server per joint group.
+    const totalDiaInch = sumWhere(() => true, 'dia_inch');
+    const weldedDiaInch = sumWhere((g) => stageIndex(g.status) >= 3, 'dia_inch');
 
     // Contract baseline, read from the scope register.
-    const boqContractDI = scopeList
-        .filter((s) => (s.unit || '').toUpperCase() === 'DI')
-        .reduce((sum, s) => sum + (parseFloat(s.contract_qty) || 0), 0);
-    const boqCumulativeDI = scopeList
-        .filter((s) => (s.unit || '').toUpperCase() === 'DI')
-        .reduce((sum, s) => sum + (parseFloat(s.cumulative_qty) || 0), 0);
+    const diScopes = scopeList.filter((s) => (s.unit || '').toUpperCase() === 'DI');
+    const boqContractDI = diScopes.reduce((sum, s) => sum + (parseFloat(s.contract_qty) || 0), 0);
+    const boqCumulativeDI = diScopes.reduce((sum, s) => sum + (parseFloat(s.cumulative_qty) || 0), 0);
     const boqPct = boqContractDI > 0 ? (boqCumulativeDI / boqContractDI) * 100 : null;
 
-    // HSE, read from the log register. There is no man-hour column in the
-    // schema, so this screen never claims safe man-hours.
-    const hseTotal = hseList.length;
-    const hseOpen = hseList.filter((l) => (l.status || '').toLowerCase() === 'open').length;
-
-    // QA/QC, read from the inspection register.
-    const inspectionTotal = inspectionList.length;
-    const ndtTotal = inspectionList.filter((i) => ['RT', 'PT', 'UT'].includes((i.kind || '').toUpperCase())).length;
-    const ndtRejectPct = ndtTotal > 0 ? (overview?.ndt_reject_pct ?? 0) : null;
-
     // Contract weight model. Every milestone input is derived from the register.
-    const milestones = useMemo(() => {
-        const rows = [
-            { name: 'Material Receiving & Spool Prep', weight: 5, value: totalJoints > 0 ? (reachedAt(0) / totalJoints) * 100 : 0 },
-            { name: 'Shop Spool Fit-Up', weight: 15, value: shopCount > 0 ? (shopReachedAt(2) / shopCount) * 100 : 0 },
-            { name: 'Shop Spool Welding', weight: 20, value: shopCount > 0 ? (shopReachedAt(3) / shopCount) * 100 : 0 },
-            { name: 'Field Spool Erection', weight: 25, value: fieldCount > 0 ? (fieldReachedAt(2) / fieldCount) * 100 : 0 },
-            { name: 'Field Joint Welding', weight: 15, value: fieldCount > 0 ? (fieldReachedAt(3) / fieldCount) * 100 : 0 },
-            { name: 'QA/QC Inspection & NDT', weight: 10, value: totalJoints > 0 ? (reachedAt(4) / totalJoints) * 100 : 0 },
-            { name: 'Hydrostatic Pressure Testing', weight: 7, value: totalJoints > 0 ? (reachedAt(6) / totalJoints) * 100 : 0 },
-            { name: 'Reinstatement & Punch List', weight: 3, value: totalJoints > 0 ? (reachedAt(7) / totalJoints) * 100 : 0 }
-        ];
-        return rows.map((row) => ({ ...row, earned: (row.value * row.weight) / 100 }));
-    }, [totalJoints, shopCount, fieldCount, jointList]);
+    const ratio = (part, whole) => (whole > 0 ? (part / whole) * 100 : 0);
+    const milestones = [
+        { name: 'Material Receiving & Spool Prep', weight: 5, value: ratio(reachedAt(0), totalJoints) },
+        { name: 'Shop Spool Fit-Up', weight: 15, value: ratio(reachedAt(2, isShop), shopCount) },
+        { name: 'Shop Spool Welding', weight: 20, value: ratio(reachedAt(3, isShop), shopCount) },
+        { name: 'Field Spool Erection', weight: 25, value: ratio(reachedAt(2, isField), fieldCount) },
+        { name: 'Field Joint Welding', weight: 15, value: ratio(reachedAt(3, isField), fieldCount) },
+        { name: 'QA/QC Inspection & NDT', weight: 10, value: ratio(reachedAt(4), totalJoints) },
+        { name: 'Hydrostatic Pressure Testing', weight: 7, value: ratio(reachedAt(6), totalJoints) },
+        { name: 'Reinstatement & Punch List', weight: 3, value: ratio(reachedAt(7), totalJoints) }
+    ].map((row) => ({ ...row, earned: (row.value * row.weight) / 100 }));
 
     const weightedProgress = milestones.reduce((sum, m) => sum + m.earned, 0);
 
@@ -328,10 +357,8 @@ export function OverviewTab({
         return matchesSearch && matchesArea;
     }), [drawingList, searchIso, filterArea]);
 
-    const tpReady = tpList.filter((t) => t.status === 'READY_FOR_TEST').length;
-
-    // Kartu navigasi hanya untuk modul yang boleh dibuka role ini. Kalau tidak
-    // difilter, klik kartu akan memantul kembali lewat penjaga tab.
+    // Data ringkasan sama untuk semua role; yang berbeda hanya modul mana
+    // yang boleh dibuka. Kartu modul tanpa akses tetap tampil, tapi terkunci.
     const modulePerms = {
         engineering: 'drawing.view',
         material: 'stock.view',
@@ -340,6 +367,7 @@ export function OverviewTab({
         erection: 'joint.view',
         qaqc: 'inspection.view',
         testpackage: 'testpackage.view',
+        hse_summary: 'hse.view',
         pm_scurve: 'scope.view'
     };
     const canOpen = (tab) =>
@@ -347,19 +375,31 @@ export function OverviewTab({
 
     const quickNav = [
         { tab: 'engineering', icon: <IconFolder size="sm" />, title: 'Engineering Drawing', count: `${drawingList.length} iso` },
-        { tab: 'material', icon: <IconCube size="sm" />, title: 'Material Control', count: `${smList.length} mutasi` },
+        { tab: 'material', icon: <IconCube size="sm" />, title: 'Material Control', count: `${movesTotal} mutasi` },
         { tab: 'construction', icon: <IconWeld size="sm" />, title: 'Construction Shop', count: `${shopCount} joint` },
         { tab: 'construction_fill', icon: <IconWeld size="sm" />, title: 'Construction Fill', count: `${fillWeldCount} joint` },
         { tab: 'erection', icon: <IconGantry size="sm" />, title: 'Field Erection', count: `${erectionCount} joint` },
         { tab: 'qaqc', icon: <IconSearch size="sm" />, title: 'QA-QC Inspection', count: `${inspectionTotal} laporan` },
-        { tab: 'testpackage', icon: <IconFlask size="sm" />, title: 'Test Package', count: `${tpList.length} paket` },
+        { tab: 'testpackage', icon: <IconFlask size="sm" />, title: 'Test Package', count: `${tpTotal} paket` },
+        { tab: 'hse_summary', icon: <IconSafety size="sm" />, title: 'HSE', count: `${hseTotal} catatan` },
         { tab: 'pm_scurve', icon: <IconChart size="sm" />, title: 'Project Manager', count: `${scopeList.length} scope` }
-    ].filter((item) => canOpen(item.tab));
+    ];
+
+    const seesAllDepartments = Boolean(user?.is_superadmin) || user?.role === 'project_manager';
+    const departmentNote = seesAllDepartments ? (scopeLabel || 'Semua departemen') : 'Semua departemen';
 
     const isEmpty = totalJoints === 0 && scopeList.length === 0 && drawingList.length === 0;
+    const firstLoad = !overview && loading;
+
+    const scopeRows = showAllScopes ? scopeList : scopeList.slice(0, PREVIEW_ROWS);
+    const drawingRows = showAllDrawings ? filteredDrawings : filteredDrawings.slice(0, PREVIEW_ROWS);
+
+    const openDrawingFile = (drawing) => api
+        .download(`/drawings/${drawing.id}/file`, drawing.drawing_no || `drawing-${drawing.id}`)
+        .catch((err) => notify(err.message || 'Berkas isometrik gagal dibuka.'));
 
     return (
-        <div className="pcm-dashboard pb-4">
+        <div className="pcm-dashboard pcm-overview pb-4">
 
             {error && (
                 <div className="alert alert-danger d-flex align-items-start gap-2" role="alert">
@@ -379,13 +419,9 @@ export function OverviewTab({
                         {clientName ? ` · ${clientName}` : ''}
                     </span>
                     <h1 className="pcm-page-head__title">Global Project Control Dashboard</h1>
-                    <div className="pcm-page-head__aside mt-2.5">
+                    <div className="pcm-page-head__aside mt-2">
                         <span className="pcm-note">ASME B31.3 Process Piping</span>
-                        <span className="pcm-note">
-                            {scopeLabel || (user?.is_superadmin
-                                ? 'Semua departemen'
-                                : `Dept. ${user?.department?.code || '—'}`)}
-                        </span>
+                        <span className="pcm-note">{departmentNote}</span>
                         {projectList.length > 1 && (
                             <span className="pcm-note">{projectList.length} proyek terdaftar</span>
                         )}
@@ -409,7 +445,12 @@ export function OverviewTab({
                 </div>
             </header>
 
-            {isEmpty && !loading ? (
+            {firstLoad ? (
+                <div className="pcm-state mb-4" role="status">
+                    <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <p className="pcm-state__text mt-2 mb-0">Memuat ringkasan proyek...</p>
+                </div>
+            ) : isEmpty ? (
                 <div className="pcm-state mb-4">
                     <span className="pcm-state__icon"><IconChart size="lg" /></span>
                     <h2 className="pcm-state__title">Belum ada data proyek</h2>
@@ -417,119 +458,86 @@ export function OverviewTab({
                         Dashboard ini membaca register joint, scope BOQ, dan drawing. Mulai dari
                         menu Engineering untuk mengunggah isometrik pertama.
                     </p>
-                    <button
-                        type="button"
-                        className="btn btn-primary btn-sm mt-3"
-                        onClick={() => onSelectTab('engineering')}
-                    >
-                        Buka Engineering
-                    </button>
+                    {canOpen('engineering') && (
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm mt-3"
+                            onClick={() => onSelectTab('engineering')}
+                        >
+                            Buka Engineering
+                        </button>
+                    )}
                 </div>
             ) : (
                 <>
-                    {/* ---------- KPI tiles: peer metrics of one job ---------- */}
+                    {/* ---------- KPI tiles: 3 per baris supaya label tidak terlipat ---------- */}
                     <div className="row g-3 mb-4">
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Kontrak BOQ</span>
-                                    <span className="pcm-kpi__icon"><IconContract size="sm" /></span>
+                        {[
+                            {
+                                key: 'boq',
+                                label: 'Kontrak BOQ',
+                                icon: <IconContract size="sm" />,
+                                value: boqContractDI > 0 ? fmt(boqContractDI, 2) : null,
+                                unit: 'DI',
+                                foot: scopeList.length > 0 ? <><strong>{scopeList.length}</strong> scope kontrak</> : 'belum ada scope'
+                            },
+                            {
+                                key: 'joint',
+                                label: 'Total Joint',
+                                icon: <IconJoint size="sm" />,
+                                value: totalJoints > 0 ? totalJoints : null,
+                                unit: 'joint',
+                                foot: totalJoints > 0 ? `Shop ${shopCount} · Field ${fieldCount}` : 'belum ada joint'
+                            },
+                            {
+                                key: 'weld',
+                                label: 'Selesai Las',
+                                icon: <IconWeld size="sm" />,
+                                value: totalJoints > 0 ? weldedReached : null,
+                                unit: 'joint',
+                                foot: totalJoints > 0 ? `${fmt(ratio(weldedReached, totalJoints))}% dari total joint` : 'belum ada joint'
+                            },
+                            {
+                                key: 'di',
+                                label: 'Volume DI Selesai Las',
+                                icon: <IconVolume size="sm" />,
+                                value: totalDiaInch > 0 ? fmt(weldedDiaInch, 2) : null,
+                                unit: 'DI',
+                                foot: totalDiaInch > 0 ? `dari ${fmt(totalDiaInch, 2)} DI terdaftar` : 'belum ada ukuran joint'
+                            },
+                            {
+                                key: 'visual',
+                                label: 'Lolos Visual',
+                                icon: <IconQuality size="sm" />,
+                                value: totalJoints > 0 ? visualReached : null,
+                                unit: 'joint',
+                                foot: ndtTotal > 0
+                                    ? <>NDT reject <strong>{fmt(ndtRejectPct)}%</strong> dari {ndtTotal} inspeksi</>
+                                    : 'belum ada inspeksi NDT'
+                            },
+                            {
+                                key: 'hse',
+                                label: 'Log HSE',
+                                icon: <IconSafety size="sm" />,
+                                value: hseTotal > 0 ? hseTotal : null,
+                                unit: 'catatan',
+                                foot: hseTotal > 0 ? <><strong>{hseOpen}</strong> masih open</> : 'belum ada catatan'
+                            }
+                        ].map((tile) => (
+                            <div key={tile.key} className="col-12 col-sm-6 col-lg-4">
+                                <div className="pcm-tile h-100">
+                                    <div className="pcm-kpi__head">
+                                        <span className="pcm-tile__label">{tile.label}</span>
+                                        <span className="pcm-kpi__icon">{tile.icon}</span>
+                                    </div>
+                                    <span className="pcm-tile__value">
+                                        {tile.value !== null ? tile.value : <Dash />}
+                                        {tile.value !== null && <span className="pcm-tile__unit">{tile.unit}</span>}
+                                    </span>
+                                    <span className="pcm-kpi__foot">{tile.foot}</span>
                                 </div>
-                                <span className="pcm-tile__value">
-                                    {boqContractDI > 0 ? fmt(boqContractDI, 2) : <Dash />}
-                                    {boqContractDI > 0 && <span className="pcm-tile__unit">DI</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {scopeList.length > 0 ? <><strong>{scopeList.length}</strong> scope</> : <Dash />}
-                                </span>
                             </div>
-                        </div>
-
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Total Joint</span>
-                                    <span className="pcm-kpi__icon"><IconJoint size="sm" /></span>
-                                </div>
-                                <span className="pcm-tile__value">
-                                    {totalJoints > 0 ? totalJoints : <Dash />}
-                                    {totalJoints > 0 && <span className="pcm-tile__unit">joint</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {totalJoints > 0 ? `Shop ${shopCount} · Field ${fieldCount}` : <Dash />}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Selesai Las</span>
-                                    <span className="pcm-kpi__icon"><IconWeld size="sm" /></span>
-                                </div>
-                                <span className="pcm-tile__value">
-                                    {totalJoints > 0 ? weldedReached : <Dash />}
-                                    {totalJoints > 0 && <span className="pcm-tile__unit">joint</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {totalJoints > 0
-                                        ? `${fmt((weldedReached / totalJoints) * 100)}% joint`
-                                        : <Dash />}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Volume DI</span>
-                                    <span className="pcm-kpi__icon"><IconVolume size="sm" /></span>
-                                </div>
-                                <span className="pcm-tile__value">
-                                    {totalDiaInch > 0 ? fmt(weldedDiaInch, 2) : <Dash />}
-                                    {totalDiaInch > 0 && <span className="pcm-tile__unit">DI</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {totalDiaInch > 0
-                                        ? `dari ${fmt(totalDiaInch, 2)} DI`
-                                        : <Dash />}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Lolos Visual</span>
-                                    <span className="pcm-kpi__icon"><IconQuality size="sm" /></span>
-                                </div>
-                                <span className="pcm-tile__value">
-                                    {totalJoints > 0 ? visualReached : <Dash />}
-                                    {totalJoints > 0 && <span className="pcm-tile__unit">joint</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {ndtTotal > 0
-                                        ? <>NDT reject <strong>{fmt(ndtRejectPct)}%</strong> dari {ndtTotal} inspeksi NDT</>
-                                        : 'belum ada inspeksi'}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="col-12 col-sm-6 col-xl-4 col-xxl-2">
-                            <div className="pcm-tile">
-                                <div className="pcm-kpi__head">
-                                    <span className="pcm-tile__label">Log HSE</span>
-                                    <span className="pcm-kpi__icon"><IconSafety size="sm" /></span>
-                                </div>
-                                <span className="pcm-tile__value">
-                                    {hseTotal > 0 ? hseTotal : <Dash />}
-                                    {hseTotal > 0 && <span className="pcm-tile__unit">catatan</span>}
-                                </span>
-                                <span className="pcm-kpi__foot">
-                                    {hseTotal > 0 ? <><strong>{hseOpen}</strong> open</> : 'belum ada catatan'}
-                                </span>
-                            </div>
-                        </div>
+                        ))}
                     </div>
 
                     {/* ---------- Joint lifecycle funnel ---------- */}
@@ -538,12 +546,9 @@ export function OverviewTab({
                             <div>
                                 <h2 className="pcm-card__title" id="flow-title">Posisi Pipeline Joint</h2>
                                 <small className="pcm-card__sub">
-                                    Angka adalah joint yang sudah mencapai tahap ini atau lebih jauh.
+                                    {totalJoints} joint di register. Angka adalah joint yang sudah mencapai tahap ini atau lebih jauh.
                                 </small>
                             </div>
-                            <span className="pcm-chip pcm-chip--neutral">
-                                {totalJoints} joint di register
-                            </span>
                         </div>
                         <div className="pcm-card__body">
                             {totalJoints === 0 ? (
@@ -565,7 +570,7 @@ export function OverviewTab({
                                             </span>
                                             <span className="pcm-flow__label">{step.label}</span>
                                             {step.exact > 0 && (
-                                                <span className="pcm-flow__sub">{step.exact} joint tepat di tahap ini</span>
+                                                <span className="pcm-flow__sub">{step.exact} tepat di tahap ini</span>
                                             )}
                                             <span className="pcm-flow__bar" aria-hidden="true">
                                                 <span style={{ width: `${Math.min(100, step.share)}%` }}></span>
@@ -577,128 +582,130 @@ export function OverviewTab({
                         </div>
                     </section>
 
-                    {/* ---------- Row 1: Weight model & Quick Nav ---------- */}
-                    <div className="row g-4 mb-4">
-                        <div className="col-12 col-xl-8">
-                            <section className="pcm-card h-100 mb-0" aria-labelledby="weight-title">
-                                <div className="pcm-card__head">
-                                    <div>
-                                        <h2 className="pcm-card__title" id="weight-title">Bobot Progres Fisik</h2>
-                                        <small className="pcm-card__sub">Bobot kontrak, dihitung dari register joint aktual.</small>
-                                    </div>
-                                    <span className="pcm-chip pcm-chip--primary">
-                                        {fmt(weightedProgress)}% terbobot
-                                    </span>
-                                </div>
-                                <div className="pcm-card__body pcm-card__body--flush">
-                                    <div className="table-responsive">
-                                        <table className="table pcm-table align-middle mb-0">
-                                            <thead>
-                                                <tr>
-                                                    <th className="ps-3">Milestone</th>
-                                                    <th className="text-end">Bobot</th>
-                                                    <th style={{ minWidth: '12rem' }}>Pencapaian</th>
-                                                    <th className="text-end pe-3">Terbobot</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {milestones.map((item) => (
-                                                    <tr key={item.name}>
-                                                        <td className="ps-3 pcm-cell-strong">{item.name}</td>
-                                                        <td className="text-end pcm-cell-sub">{item.weight}%</td>
-                                                        <td>
-                                                            <div className="d-flex align-items-center gap-2">
-                                                                <div className="pcm-bar flex-grow-1">
-                                                                    <span style={{ width: `${Math.min(100, item.value)}%` }}></span>
-                                                                </div>
-                                                                <span className="pcm-cell-sub" style={{ minWidth: '3rem' }}>
-                                                                    {fmt(item.value)}%
-                                                                </span>
-                                                            </div>
-                                                        </td>
-                                                        <td className="text-end pe-3 pcm-cell-strong">{fmt(item.earned)}%</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </section>
+                    {/* ---------- Navigasi modul: grid lebar penuh ---------- */}
+                    <section className="pcm-card mb-4" aria-labelledby="nav-title">
+                        <div className="pcm-card__head">
+                            <div>
+                                <h2 className="pcm-card__title" id="nav-title">Navigasi Modul</h2>
+                                <small className="pcm-card__sub">Modul bertanda kunci tidak termasuk akses role Anda.</small>
+                            </div>
                         </div>
-
-                        <div className="col-12 col-xl-4">
-                            <section className="pcm-card h-100 mb-0" aria-labelledby="nav-title">
-                                <div className="pcm-card__head">
-                                    <div>
-                                        <h2 className="pcm-card__title" id="nav-title">Navigasi Modul</h2>
-                                        <small className="pcm-card__sub">Akses cepat ke modul aktif</small>
-                                    </div>
-                                </div>
-                                <div className="pcm-card__body">
-                                    <div className="d-grid gap-2">
-                                        {quickNav.map((item) => (
+                        <div className="pcm-card__body">
+                            <div className="row g-2">
+                                {quickNav.map((item) => {
+                                    const open = canOpen(item.tab);
+                                    return (
+                                        <div key={item.tab} className="col-12 col-md-6 col-xl-4">
                                             <button
-                                                key={item.tab}
                                                 type="button"
-                                                className="pcm-quick"
-                                                onClick={() => onSelectTab(item.tab)}
+                                                className={`pcm-quick${open ? '' : ' pcm-quick--locked'}`}
+                                                onClick={open ? () => onSelectTab(item.tab) : undefined}
+                                                disabled={!open}
+                                                title={open ? `Buka ${item.title}` : 'Tidak termasuk akses role Anda'}
                                             >
-                                                <span className="pcm-quick__icon">{item.icon}</span>
+                                                <span className="pcm-quick__icon">{open ? item.icon : <IconLock size="sm" />}</span>
                                                 <span className="pcm-quick__text">
                                                     <span className="pcm-quick__title">{item.title}</span>
                                                 </span>
                                                 <span className="pcm-quick__count">{item.count}</span>
                                             </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            </section>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
-                    </div>
+                    </section>
 
-                    {/* ---------- Row 2: Status Hydrotest & Mutasi Material (2 Kolom Seimbang) ---------- */}
+                    {/* ---------- Bobot progres fisik ---------- */}
+                    <section className="pcm-card mb-4" aria-labelledby="weight-title">
+                        <div className="pcm-card__head">
+                            <div>
+                                <h2 className="pcm-card__title" id="weight-title">Bobot Progres Fisik</h2>
+                                <small className="pcm-card__sub">
+                                    Bobot kontrak, dihitung dari register joint. Total terbobot <strong>{fmt(weightedProgress)}%</strong>.
+                                </small>
+                            </div>
+                        </div>
+                        <div className="pcm-card__body pcm-card__body--flush">
+                            <div className="table-responsive">
+                                <table className="table pcm-table align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th className="ps-3">Milestone</th>
+                                            <th className="text-end">Bobot</th>
+                                            <th style={{ minWidth: '12rem' }}>Pencapaian</th>
+                                            <th className="text-end pe-3">Terbobot</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {milestones.map((item) => (
+                                            <tr key={item.name}>
+                                                <td className="ps-3 pcm-cell-strong">{item.name}</td>
+                                                <td className="text-end pcm-cell-sub">{item.weight}%</td>
+                                                <td>
+                                                    <div className="d-flex align-items-center gap-2">
+                                                        <div className="pcm-bar flex-grow-1">
+                                                            <span style={{ width: `${Math.min(100, item.value)}%` }}></span>
+                                                        </div>
+                                                        <span className="pcm-cell-sub text-end" style={{ minWidth: '3rem' }}>
+                                                            {fmt(item.value)}%
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td className="text-end pe-3 pcm-cell-strong">{fmt(item.earned)}%</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td className="ps-3 pcm-cell-strong">Total</td>
+                                            <td className="text-end pcm-cell-sub">100%</td>
+                                            <td></td>
+                                            <td className="text-end pe-3 pcm-cell-strong">{fmt(weightedProgress)}%</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* ---------- Test package & mutasi material ---------- */}
                     <div className="row g-4 mb-4">
                         <div className="col-12 col-lg-6">
                             <section className="pcm-card h-100 mb-0" aria-labelledby="tp-title">
                                 <div className="pcm-card__head">
                                     <div>
                                         <h2 className="pcm-card__title" id="tp-title">Status Hydrotest &amp; Uji Tekan</h2>
-                                        <small className="pcm-card__sub">{tpReady} paket siap uji</small>
+                                        <small className="pcm-card__sub">{tpTotal} paket terdaftar, {tpReady} siap uji</small>
                                     </div>
-                                    <div className="d-flex align-items-center gap-2">
-                                        <span className="pcm-chip pcm-chip--neutral">{tpList.length} paket</span>
-                                        <button
-                                            type="button"
-                                            className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                            onClick={() => onSelectTab('testpackage')}
-                                        >
-                                            Buka Paket Uji &rarr;
-                                        </button>
-                                    </div>
+                                    <CardAction show={canOpen('testpackage')} onClick={() => onSelectTab('testpackage')}>
+                                        Buka Test Package
+                                    </CardAction>
                                 </div>
                                 <div className="pcm-card__body">
-                                    {tpList.length === 0 ? (
+                                    {tpRecent.length === 0 ? (
                                         <p className="pcm-card__sub mb-0 py-3 text-center">Belum ada test package terdaftar.</p>
                                     ) : (
                                         <div className="d-flex flex-column gap-2">
-                                            {tpList.slice(0, 5).map((tp, index) => (
-                                                <div key={tp.id || index} className="pcm-row">
-                                                    <div className="pcm-row__top">
-                                                        <span className="pcm-row__id">{tp.pkg_no || <Dash />}</span>
-                                                        <span className={`pcm-chip ${tp.status === 'READY_FOR_TEST' ? 'pcm-chip--success' : 'pcm-chip--neutral'}`}>
-                                                            {tp.status || <Dash />}
-                                                        </span>
+                                            {tpRecent.map((tp) => {
+                                                const status = TEST_PACKAGE_STATUS[String(tp.status || '').toUpperCase()] || { label: tp.status || '-', tone: 'neutral' };
+                                                return (
+                                                    <div key={tp.id} className="pcm-row">
+                                                        <div className="pcm-row__top">
+                                                            <span className="pcm-row__id">{tp.pkg_no || <Dash />}</span>
+                                                            <span className={`pcm-chip pcm-chip--${status.tone}`}>{status.label}</span>
+                                                        </div>
+                                                        <div className="pcm-row__meta">
+                                                            <span>{tp.system_name || 'Sistem belum diisi'}</span>
+                                                            <span>
+                                                                {tp.test_pressure_bar ? `${fmt(tp.test_pressure_bar, 2)} bar` : 'Tekanan belum diisi'}
+                                                                {' · '}
+                                                                {tp.schedule_date ? formatDateId(tp.schedule_date) : 'Belum dijadwalkan'}
+                                                            </span>
+                                                        </div>
                                                     </div>
-                                                    <div className="pcm-row__meta">
-                                                        <span>{tp.system_name || <Dash />}</span>
-                                                        <span>
-                                                            <strong>{tp.test_pressure_bar ? `${fmt(tp.test_pressure_bar, 2)} bar` : '-'}</strong>
-                                                            {' · '}
-                                                            {tp.schedule_date || '-'}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </div>
@@ -710,37 +717,34 @@ export function OverviewTab({
                                 <div className="pcm-card__head">
                                     <div>
                                         <h2 className="pcm-card__title" id="sm-title">Mutasi Material Terkini</h2>
-                                        <small className="pcm-card__sub">{smList.length} total mutasi gudang &amp; yard</small>
+                                        <small className="pcm-card__sub">{movesTotal} mutasi gudang &amp; yard</small>
                                     </div>
-                                    <button
-                                        type="button"
-                                        className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                        onClick={() => onSelectTab('material')}
-                                    >
-                                        Buka Material &rarr;
-                                    </button>
+                                    <CardAction show={canOpen('material')} onClick={() => onSelectTab('material')}>
+                                        Buka Material
+                                    </CardAction>
                                 </div>
                                 <div className="pcm-card__body">
-                                    {smList.length === 0 ? (
+                                    {movesRecent.length === 0 ? (
                                         <p className="pcm-card__sub mb-0 py-3 text-center">Belum ada transaksi mutasi material.</p>
                                     ) : (
                                         <div className="d-flex flex-column gap-2">
-                                            {smList.slice(0, 5).map((sm, index) => (
-                                                <div key={sm.id || index} className="pcm-row">
+                                            {movesRecent.map((sm) => (
+                                                <div key={sm.id} className="pcm-row">
                                                     <div className="pcm-row__top">
-                                                        <span className="pcm-cell-strong">{sm.description || <Dash />}</span>
-                                                        <span className="pcm-cell-strong pcm-code">
-                                                            {sm.qty !== null && sm.qty !== undefined
-                                                                ? `${fmt(sm.qty, 2)} ${sm.unit || ''}`.trim()
-                                                                : <Dash />}
+                                                        <span className="pcm-cell-strong pcm-cell-clip">{sm.description || 'Item tanpa nama'}</span>
+                                                        <span className="pcm-cell-strong pcm-code text-nowrap">
+                                                            {`${sm.qty > 0 ? '+' : ''}${fmt(sm.qty, 2)} ${sm.unit || ''}`.trim()}
                                                         </span>
                                                     </div>
                                                     <div className="pcm-row__meta">
                                                         <span>
-                                                            {sm.kind || '-'}
-                                                            {' · '}Heat {sm.heat_no || '-'}
+                                                            {MOVEMENT_KIND[sm.kind] || sm.kind || '-'}
+                                                            {sm.heat_no ? ` · Heat ${sm.heat_no}` : ''}
                                                         </span>
-                                                        <span>{sm.location || '-'} · {sm.move_date || '-'}</span>
+                                                        <span>
+                                                            {sm.location ? `${sm.location} · ` : ''}
+                                                            {sm.move_date ? formatDateId(sm.move_date) : '-'}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             ))}
@@ -751,38 +755,32 @@ export function OverviewTab({
                         </div>
                     </div>
 
-                    {/* ---------- Row 3: Monitoring BOQ Pipa (Compact & Expandable) ---------- */}
+                    {/* ---------- Monitoring BOQ kontrak ---------- */}
                     <section className="pcm-card mb-4" aria-labelledby="boq-title">
                         <div className="pcm-card__head">
                             <div>
                                 <h2 className="pcm-card__title" id="boq-title">Monitoring BOQ Kontrak Pipa</h2>
-                                <small className="pcm-card__sub">Realisasi kumulatif terhadap baseline kontrak</small>
+                                <small className="pcm-card__sub">
+                                    {boqCumulativeDI > 0
+                                        ? `Realisasi ${fmt(boqPct)}% dari ${fmt(boqContractDI, 2)} DI kontrak`
+                                        : 'Realisasi kumulatif terhadap baseline kontrak'}
+                                </small>
                             </div>
-                            <div className="d-flex align-items-center gap-2">
-                                <span className="pcm-chip pcm-chip--neutral">
-                                    {boqCumulativeDI > 0 ? `${fmt(boqPct)}% dari ${fmt(boqContractDI, 2)} DI` : 'Realisasi belum diinput'}
-                                </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                    onClick={() => onSelectTab('pm_scurve')}
-                                >
-                                    Buka Kurva S &rarr;
-                                </button>
-                            </div>
+                            <CardAction show={canOpen('pm_scurve')} onClick={() => onSelectTab('pm_scurve')}>
+                                Buka Kurva S
+                            </CardAction>
                         </div>
                         <div className="table-responsive">
                             <table className="table pcm-table align-middle mb-0">
                                 <thead>
                                     <tr>
-                                        <th className="ps-3" style={{ width: '45px' }}>No</th>
+                                        <th className="ps-3" style={{ width: '3rem' }}>No</th>
                                         <th>Item Scope Pekerjaan</th>
-                                        <th className="text-center" style={{ width: '80px' }}>Satuan</th>
-                                        <th className="text-end" style={{ width: '130px' }}>Target Kontrak</th>
-                                        <th className="text-end" style={{ width: '130px' }}>Realisasi</th>
+                                        <th className="text-center" style={{ width: '6.5rem' }}>Satuan</th>
+                                        <th className="text-end" style={{ width: '8rem' }}>Target</th>
+                                        <th className="text-end" style={{ width: '8rem' }}>Realisasi</th>
                                         <th style={{ minWidth: '12rem' }}>Persentase</th>
-                                        <th className="pe-3 text-end" style={{ width: '120px' }}>Status</th>
+                                        <th className="pe-3 text-end" style={{ width: '8rem' }}>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -793,17 +791,17 @@ export function OverviewTab({
                                             </td>
                                         </tr>
                                     ) : (
-                                        (showAllScopes ? scopeList : scopeList.slice(0, 5)).map((scope, index) => {
+                                        scopeRows.map((scope, index) => {
                                             const contractQty = parseFloat(scope.contract_qty) || 0;
                                             const cumulativeQty = parseFloat(scope.cumulative_qty) || 0;
                                             const pct = contractQty > 0 ? Math.min(100, (cumulativeQty / contractQty) * 100) : 0;
                                             const tone = pct >= 100 ? 'pcm-chip--success' : pct > 0 ? 'pcm-chip--primary' : 'pcm-chip--neutral';
-                                            const label = pct >= 100 ? 'SELESAI' : pct > 0 ? 'BERJALAN' : 'BELUM MULAI';
+                                            const label = pct >= 100 ? 'Selesai' : pct > 0 ? 'Berjalan' : 'Belum mulai';
                                             return (
                                                 <tr key={scope.id || index}>
                                                     <td className="ps-3 pcm-cell-sub">{index + 1}</td>
                                                     <td className="pcm-cell-strong">{scope.scope}</td>
-                                                    <td className="text-center pcm-code">{scope.unit || <Dash />}</td>
+                                                    <td className="text-center pcm-code text-nowrap">{scope.unit || <Dash />}</td>
                                                     <td className="text-end pcm-cell-sub">{fmt(contractQty, 2)}</td>
                                                     <td className="text-end pcm-cell-strong">{fmt(cumulativeQty, 2)}</td>
                                                     <td>
@@ -811,7 +809,7 @@ export function OverviewTab({
                                                             <div className="pcm-bar flex-grow-1">
                                                                 <span style={{ width: `${pct}%` }}></span>
                                                             </div>
-                                                            <span className="pcm-cell-sub" style={{ minWidth: '3.2rem' }}>
+                                                            <span className="pcm-cell-sub text-end" style={{ minWidth: '3.2rem' }}>
                                                                 {fmt(pct)}%
                                                             </span>
                                                         </div>
@@ -826,135 +824,98 @@ export function OverviewTab({
                                 </tbody>
                             </table>
                         </div>
-                        {scopeList.length > 5 && (
-                            <div className="d-flex align-items-center justify-content-between px-3 py-2 border-top bg-light">
-                                <span className="pcm-cell-sub small">
-                                    Menampilkan {showAllScopes ? scopeList.length : 5} dari {scopeList.length} item scope kontrak
-                                </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-link text-decoration-none fw-bold p-0"
-                                    style={{ color: '#1e40af' }}
-                                    onClick={() => setShowAllScopes(prev => !prev)}
-                                >
-                                    {showAllScopes ? 'Tampilkan 5 Teratas ▲' : `Tampilkan Seluruh ${scopeList.length} Scope ▼`}
-                                </button>
-                            </div>
-                        )}
+                        <ShowMore
+                            total={scopeList.length}
+                            expanded={showAllScopes}
+                            noun="item scope"
+                            onToggle={() => setShowAllScopes((prev) => !prev)}
+                        />
                     </section>
 
-                    {/* ---------- Row 4: Drawing Isometrik Registry (Compact & Expandable) ---------- */}
+                    {/* ---------- Register drawing isometrik ---------- */}
                     <section className="pcm-card mb-4" aria-labelledby="registry-title">
                         <div className="pcm-card__head">
                             <div>
-                                <h2 className="pcm-card__title" id="registry-title">Isometrik Drawing Prioritas</h2>
-                                <small className="pcm-card__sub">{drawingList.length} total drawing isometrik terdaftar</small>
+                                <h2 className="pcm-card__title" id="registry-title">Drawing Isometrik</h2>
+                                <small className="pcm-card__sub">{drawingList.length} drawing terdaftar</small>
                             </div>
-                            <div className="d-flex flex-wrap align-items-center gap-2">
-                                {availableAreas.length > 0 && (
-                                    <PcmSelect
-                                        
-                                        style={{ width: '10rem' }}
-                                        value={filterArea}
-                                        onChange={(e) => setFilterArea(e.target.value)}
-                                        aria-label="Filter area"
-                                    >
-                                        <option value="ALL">Semua Area</option>
-                                        {availableAreas.map((area) => (
-                                            <option key={area} value={area}>{area}</option>
-                                        ))}
-                                    </PcmSelect>
-                                )}
-                                <input
-                                    type="text"
-                                    className="form-control form-control-sm"
-                                    style={{ minWidth: '11rem' }}
-                                    placeholder="Cari isometrik, line..."
-                                    value={searchIso}
-                                    onChange={(e) => setSearchIso(e.target.value)}
-                                    aria-label="Cari isometrik"
-                                />
-                                <button
-                                    type="button"
-                                    className="btn btn-primary btn-sm fw-bold px-3 py-1.5 text-nowrap"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                    onClick={() => onSelectTab('engineering')}
+                            <CardAction show={canOpen('engineering')} onClick={() => onSelectTab('engineering')}>
+                                Buka Engineering
+                            </CardAction>
+                        </div>
+                        <div className="pcm-overview__filters">
+                            <input
+                                type="search"
+                                className="form-control form-control-sm"
+                                placeholder="Cari nomor drawing, line, judul, atau spec"
+                                value={searchIso}
+                                onChange={(e) => setSearchIso(e.target.value)}
+                                aria-label="Cari drawing isometrik"
+                            />
+                            {availableAreas.length > 0 && (
+                                <PcmSelect
+                                    style={{ width: '12rem' }}
+                                    value={filterArea}
+                                    onChange={(e) => setFilterArea(e.target.value)}
+                                    aria-label="Filter area"
                                 >
-                                    Buka Engineering &rarr;
-                                </button>
-                            </div>
+                                    <option value="ALL">Semua area</option>
+                                    {availableAreas.map((area) => (
+                                        <option key={area} value={area}>{area}</option>
+                                    ))}
+                                </PcmSelect>
+                            )}
                         </div>
                         <div className="table-responsive">
-                            <table className="table pcm-table align-middle mb-0">
+                            <table className="table pcm-table align-middle mb-0" style={{ minWidth: '46rem' }}>
                                 <thead>
                                     <tr>
-                                        <th className="ps-3" style={{ width: '110px' }}>Rev / Sheet</th>
-                                        <th>Drawing Isometrik</th>
-                                        <th style={{ width: '180px' }}>Line No &amp; Area</th>
-                                        <th style={{ width: '200px' }}>Material Spec</th>
-                                        <th className="text-end" style={{ width: '110px' }}>Total DI</th>
-                                        <th className="pe-3 text-end" style={{ width: '130px' }}>Aksi</th>
+                                        <th className="ps-3">Drawing</th>
+                                        <th>Line &amp; Area</th>
+                                        <th>Material Spec</th>
+                                        <th className="text-center" style={{ width: '6rem' }}>Rev</th>
+                                        <th className="text-end" style={{ width: '7rem' }}>Total DI</th>
+                                        <th className="pe-3 text-end" style={{ width: '7rem' }}>Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {filteredDrawings.length === 0 ? (
                                         <tr>
                                             <td colSpan="6" className="text-center py-4 pcm-cell-sub">
-                                                Tidak ada isometrik yang cocok dengan pencarian.
+                                                {drawingList.length === 0
+                                                    ? 'Belum ada drawing isometrik terdaftar.'
+                                                    : 'Tidak ada drawing yang cocok dengan pencarian.'}
                                             </td>
                                         </tr>
                                     ) : (
-                                        (showAllDrawings ? filteredDrawings : filteredDrawings.slice(0, 5)).map((d, index) => (
-                                            <tr key={d.id || index}>
+                                        drawingRows.map((d) => (
+                                            <tr key={d.id}>
                                                 <td className="ps-3">
-                                                    <span className="pcm-chip pcm-chip--neutral pcm-code">
-                                                        REV {d.rev || 0}
-                                                    </span>
-                                                    <span className="pcm-cell-sub d-block mt-1 font-monospace">
-                                                        {d.sheet || <Dash />}
-                                                    </span>
-                                                </td>
-                                                <td>
                                                     <span className="pcm-cell-id">{d.drawing_no}</span>
-                                                    <span className="pcm-cell-sub d-block pcm-cell-clip">
-                                                        {d.title || <Dash />}
-                                                    </span>
+                                                    {d.title && <span className="pcm-cell-sub d-block pcm-cell-clip">{d.title}</span>}
                                                 </td>
                                                 <td>
-                                                    <span className="pcm-cell-strong pcm-code">{d.line_no || <Dash />}</span>
-                                                    <span className="pcm-cell-sub d-block">{d.area || <Dash />}</span>
+                                                    {d.line_no ? <span className="pcm-cell-strong pcm-code d-block">{d.line_no}</span> : <Dash />}
+                                                    {d.area && <span className="pcm-cell-sub d-block">{d.area}</span>}
                                                 </td>
                                                 <td>
-                                                    <span className="pcm-cell-strong">{d.material_spec || <Dash />}</span>
-                                                    <span className="pcm-cell-sub d-block pcm-code">
-                                                        {d.size_range || '-'}
-                                                    </span>
+                                                    {d.material_spec ? <span className="pcm-cell-strong d-block">{d.material_spec}</span> : <Dash />}
+                                                    {d.size_range && <span className="pcm-cell-sub d-block pcm-code">{d.size_range}</span>}
+                                                </td>
+                                                <td className="text-center">
+                                                    <span className="pcm-chip pcm-chip--neutral pcm-code">REV {d.rev || 0}</span>
                                                 </td>
                                                 <td className="text-end pcm-cell-strong pcm-code">
-                                                    {d.total_dia_inch ? `${fmt(d.total_dia_inch, 2)} DI` : <Dash />}
+                                                    {d.total_dia_inch ? fmt(d.total_dia_inch, 2) : <Dash />}
                                                 </td>
                                                 <td className="pe-3 text-end">
-                                                    <div className="d-flex justify-content-end gap-1.5">
-                                                        {d.scan_path && (
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-outline-primary btn-sm px-2 py-1"
-                                                                aria-label={`Buka berkas isometrik ${d.drawing_no}`}
-                                                                title="Buka berkas isometrik"
-                                                                onClick={() => api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch((err) => notify(err.message || 'Berkas isometrik gagal dibuka.'))}
-                                                            >
-                                                                <IconDoc size="sm" />
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-primary btn-sm px-2.5 py-1 fw-bold"
-                                                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                                            onClick={() => setSelectedDrawing(d)}
-                                                        >
-                                                            Detail
-                                                        </button>
-                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-primary btn-sm fw-bold"
+                                                        onClick={() => setSelectedDrawing(d)}
+                                                    >
+                                                        Detail
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))
@@ -962,21 +923,12 @@ export function OverviewTab({
                                 </tbody>
                             </table>
                         </div>
-                        {filteredDrawings.length > 5 && (
-                            <div className="d-flex align-items-center justify-content-between px-3 py-2 border-top bg-light">
-                                <span className="pcm-cell-sub small">
-                                    Menampilkan {showAllDrawings ? filteredDrawings.length : 5} dari {filteredDrawings.length} drawing isometrik
-                                </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-link text-decoration-none fw-bold p-0"
-                                    style={{ color: '#1e40af' }}
-                                    onClick={() => setShowAllDrawings(prev => !prev)}
-                                >
-                                    {showAllDrawings ? 'Tampilkan 5 Teratas ▲' : `Tampilkan Seluruh ${filteredDrawings.length} Isometrik ▼`}
-                                </button>
-                            </div>
-                        )}
+                        <ShowMore
+                            total={filteredDrawings.length}
+                            expanded={showAllDrawings}
+                            noun="drawing"
+                            onToggle={() => setShowAllDrawings((prev) => !prev)}
+                        />
                     </section>
                 </>
             )}
@@ -1015,67 +967,24 @@ export function OverviewTab({
                             </div>
                             <div className="modal-body">
                                 <div className="row g-3">
-                                    <div className="col-12 col-md-6">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Judul Gambar</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.title || <Dash />}</span>
+                                    {[
+                                        { label: 'Judul Gambar', value: selectedDrawing.title, col: 6 },
+                                        { label: 'Revision / Sheet', value: `REV ${selectedDrawing.rev || 0} · ${selectedDrawing.sheet || '-'}`, col: 3, code: true },
+                                        { label: 'Area', value: selectedDrawing.area, col: 3 },
+                                        { label: 'Line Number', value: selectedDrawing.line_no, sub: selectedDrawing.line_service, col: 6, code: true },
+                                        { label: 'Material Specification', value: selectedDrawing.material_spec, col: 3 },
+                                        { label: 'Size Range', value: selectedDrawing.size_range, col: 3 },
+                                        { label: 'Total Diameter-Inch', value: selectedDrawing.total_dia_inch ? `${fmt(selectedDrawing.total_dia_inch, 2)} DI` : null, col: 6, code: true },
+                                        { label: 'Total Joint', value: selectedDrawing.total_joints ? `${selectedDrawing.total_joints} joint` : null, col: 6, code: true }
+                                    ].map((spec) => (
+                                        <div key={spec.label} className={`col-12 col-md-${spec.col}`}>
+                                            <div className="pcm-spec">
+                                                <span className="pcm-spec__label">{spec.label}</span>
+                                                <span className={`pcm-spec__value${spec.code ? ' pcm-code' : ''}`}>{spec.value || <Dash />}</span>
+                                                {spec.sub && <span className="pcm-cell-sub">{spec.sub}</span>}
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="col-12 col-md-3">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Revision / Sheet</span>
-                                            <span className="pcm-spec__value pcm-code">
-                                                REV {selectedDrawing.rev || 0} · {selectedDrawing.sheet || '-'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-3">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Area</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.area || <Dash />}</span>
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-6">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Line Number &amp; Service</span>
-                                            <span className="pcm-spec__value pcm-code">{selectedDrawing.line_no || <Dash />}</span>
-                                            {selectedDrawing.line_service && (
-                                                <span className="pcm-cell-sub">{selectedDrawing.line_service}</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-3">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Material Specification</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.material_spec || <Dash />}</span>
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-3">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Size Range</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.size_range || <Dash />}</span>
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-6">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Total Diameter-Inch</span>
-                                            <span className="pcm-spec__value pcm-code">
-                                                {selectedDrawing.total_dia_inch
-                                                    ? `${fmt(selectedDrawing.total_dia_inch, 2)} DI`
-                                                    : <Dash />}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="col-12 col-md-6">
-                                        <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Total Joint</span>
-                                            <span className="pcm-spec__value pcm-code">
-                                                {selectedDrawing.total_joints
-                                                    ? `${selectedDrawing.total_joints} joint`
-                                                    : <Dash />}
-                                            </span>
-                                        </div>
-                                    </div>
+                                    ))}
                                 </div>
 
                                 <div className="pcm-file-box mt-3">
@@ -1087,16 +996,15 @@ export function OverviewTab({
                                                 : <Dash title="Berkas belum diunggah" />}
                                         </span>
                                     </div>
-                                    {selectedDrawing.scan_path && (
-                                        <a
-                                            href={selectedDrawing.scan_path}
-                                            target="_blank"
-                                            rel="noreferrer"
+                                    {selectedDrawing.scan_path && canOpen('engineering') && (
+                                        <button
+                                            type="button"
                                             className="btn btn-primary btn-sm"
+                                            onClick={() => openDrawingFile(selectedDrawing)}
                                         >
                                             <IconDoc size="sm" />
                                             <span className="ms-2">Buka berkas</span>
-                                        </a>
+                                        </button>
                                     )}
                                 </div>
                             </div>

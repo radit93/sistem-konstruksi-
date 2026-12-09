@@ -25,6 +25,7 @@ use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
 use App\Models\MaterialReturn;
 use App\Models\MaterialStandard;
+use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
 use App\Models\MilestoneActivity;
 use App\Models\PipeSchedule;
@@ -4380,27 +4381,45 @@ class CrudController extends Controller
     }
 
     // Ringkasan angka untuk Overview. Angka mengikuti departemen user, kecuali Superadmin & Project Manager.
-    public function overview(Request $request)
+    /**
+     * Ringkasan Global Dashboard. Semua role yang punya dashboard.view melihat
+     * angka yang sama (lintas departemen, hanya baca). Superadmin dan PM masih
+     * bisa mempersempit lewat filter departemen. Hanya agregat dan daftar
+     * ringkas yang dikirim, bukan register penuh tiap modul.
+     */
+    public function overview(Request $request): JsonResponse
     {
-        // Global dashboard menampilkan ringkasan lintas departemen untuk superadmin dan project manager.
-        $canViewAll = $request->user()->isSuperAdmin() || $request->user()->role === 'project_manager';
+        $user = $request->user();
+        abort_unless($user->isSuperAdmin() || $user->hasPermission('dashboard.view'), 403);
 
-        $joints = $canViewAll ? Joint::query() : $this->scope($request, Joint::query(), 'joints');
-        $inspections = $canViewAll ? Inspection::query() : $this->scope($request, Inspection::query(), 'inspections');
-        $stock = $canViewAll ? MaterialStoring::query() : $this->scope($request, MaterialStoring::query(), 'material-storings');
-        $testPackages = $canViewAll ? TestPackage::query() : $this->scope($request, TestPackage::query(), 'test-packages');
-        $hse = $canViewAll ? HseLog::query() : $this->scope($request, HseLog::query(), 'hse');
-        $scopes = $canViewAll ? Scope::query() : $this->scope($request, Scope::query(), 'scopes');
-        $daily = $canViewAll ? DailyProgress::query() : $this->scope($request, DailyProgress::query(), 'daily-progress');
+        $canFilterDepartment = $user->isSuperAdmin() || $user->role === 'project_manager';
+        $summaryQuery = fn (Builder $query, string $res): Builder => $canFilterDepartment
+            ? $this->scope($request, $query, $res)
+            : $query;
+
+        $joints = $summaryQuery(Joint::query(), 'joints');
+        $inspections = $summaryQuery(Inspection::query(), 'inspections');
+        $stock = $summaryQuery(MaterialStoring::query(), 'material-storings');
+        $testPackages = $summaryQuery(TestPackage::query(), 'test-packages');
+        $hse = $summaryQuery(HseLog::query(), 'hse');
+        $scopes = $summaryQuery(Scope::query(), 'scopes');
+        $daily = $summaryQuery(DailyProgress::query(), 'daily-progress');
+        $drawings = $summaryQuery(Drawing::query(), 'drawings');
+
+        $department = $this->requestedDepartment($request);
+        $movements = MaterialStockMovement::query()
+            ->with('storing:id,item_name,heat_no,location_detail')
+            ->when($canFilterDepartment && $department !== null, fn (Builder $query) => $query->where('department_id', $department));
 
         if ($request->filled('project_id')) {
             $projectId = (int) $request->input('project_id');
-            foreach ([$joints, $stock, $testPackages, $hse, $scopes, $daily] as $query) {
+            foreach ([$joints, $stock, $testPackages, $hse, $scopes, $daily, $drawings, $movements] as $query) {
                 $query->where($query->getModel()->getTable().'.project_id', $projectId);
             }
             $inspections->whereHas('joint', fn (Builder $query) => $query->where('project_id', $projectId));
         }
 
+        $inspectionTotal = (clone $inspections)->count();
         // Reject rate NDT tidak mencampur hasil visual.
         $inspections->whereIn('kind', self::NDT_KINDS);
 
@@ -4412,16 +4431,50 @@ class CrudController extends Controller
         return response()->json([
             'joints_total' => $total,
             'joints_by_status' => $by,
+            // Satu baris per kombinasi status, shop/field, dan jenis erection.
+            // Dashboard menghitung funnel, bobot, dan volume DI dari sini.
+            'joint_groups' => (clone $joints)
+                ->selectRaw('status, LOWER(COALESCE(shop_field, \'\')) as shop_field, erection_type, COUNT(*) as total, COALESCE(SUM(size_in), 0) as dia_inch')
+                ->groupBy('status', DB::raw('LOWER(COALESCE(shop_field, \'\'))'), 'erection_type')
+                ->get()
+                ->map(fn ($row): array => [
+                    'status' => $row->status,
+                    'shop_field' => $row->shop_field,
+                    'erection_type' => $row->erection_type,
+                    'total' => (int) $row->total,
+                    'dia_inch' => (float) $row->dia_inch,
+                ])->values(),
             'scopes' => (clone $scopes)->get(),
             'daily' => (clone $daily)->orderBy('prog_date')->get(),
+            'drawings' => (clone $drawings)
+                ->orderBy('drawing_no')
+                ->get(['id', 'project_id', 'drawing_no', 'title', 'line_no', 'line_service', 'material_spec', 'size_range', 'area', 'sheet', 'rev', 'total_dia_inch', 'total_joints', 'scan_path']),
+            'inspections_total' => $inspectionTotal,
+            'ndt_total' => $ndtTotal,
             'ndt_reject_pct' => $ndtTotal ? round($ndtFail / $ndtTotal * 100, 1) : 0,
             'stock_alerts' => (clone $stock)->where('status', '!=', 'VOID')
                 ->selectRaw('item_name as description, specification as spec, SUM(balance) as bal')
                 ->groupBy('item_name', 'specification')
                 ->havingRaw('SUM(balance) < 1 OR SUM(balance) < MAX(min_stock_alert)')->get(),
+            'stock_moves_total' => (clone $movements)->count(),
+            'stock_moves_recent' => (clone $movements)
+                ->orderByDesc('occurred_at')->orderByDesc('id')->limit(5)->get()
+                ->map(fn (MaterialStockMovement $movement): array => [
+                    'id' => $movement->id,
+                    'move_date' => $movement->occurred_at?->toDateString(),
+                    'kind' => $movement->type,
+                    'description' => $movement->storing?->item_name,
+                    'qty' => (float) $movement->qty,
+                    'unit' => $movement->unit,
+                    'heat_no' => $movement->storing?->heat_no,
+                    'location' => $movement->to_location ?: $movement->storing?->location_detail,
+                ])->values(),
             'test_ready' => (clone $testPackages)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status'),
             'test_packages_total' => (clone $testPackages)->count(),
             'test_packages_passed' => (clone $testPackages)->whereIn('status', self::TESTED_PACKAGE_STATUSES)->count(),
+            'test_packages_recent' => (clone $testPackages)
+                ->orderByDesc('id')->limit(5)
+                ->get(['id', 'pkg_no', 'system_name', 'status', 'test_pressure_bar', 'schedule_date']),
             'hse_total' => (clone $hse)->count(),
             'hse_open' => (clone $hse)->where('status', 'open')->count(),
         ]);

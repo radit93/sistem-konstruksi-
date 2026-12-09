@@ -149,7 +149,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                 <div>
                     <h2 className="h4 fw-bold text-dark mb-1">Kontrak &amp; BOQ Scope Monitoring</h2>
                     <p className="text-muted small mb-0">
-                        Baseline kontrak lingkup pekerjaan piping, target volume kontrak vs realisasi aktual kumulatif {project ? `(Job ${project.job_no || '-'} — ${project.name})` : ''}.
+                        Baseline kontrak lingkup pekerjaan piping, target volume kontrak vs realisasi aktual kumulatif {project ? `(Job ${project.job_no || '-'} - ${project.name})` : ''}.
                     </p>
                 </div>
                 {canEdit && (

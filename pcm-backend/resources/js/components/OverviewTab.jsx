@@ -384,7 +384,7 @@ export function OverviewTab({
                         <span className="pcm-note">
                             {scopeLabel || (user?.is_superadmin
                                 ? 'Semua departemen'
-                                : `Dept. ${user?.department?.code || '—'}`)}
+                                : `Dept. ${user?.department?.code || '-'}`)}
                         </span>
                         {projectList.length > 1 && (
                             <span className="pcm-note">{projectList.length} proyek terdaftar</span>

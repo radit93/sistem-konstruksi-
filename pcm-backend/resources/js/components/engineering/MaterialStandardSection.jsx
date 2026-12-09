@@ -103,7 +103,7 @@ const getCategoryBadgeStyle = (cat) => {
 /* Label tampilan untuk tab kategori — nilai data (id) tetap utuh agar filter tidak rusak */
 const cleanFittingItemCode = (rawCode) => {
     const s = String(rawCode || '').trim();
-    if (!s) return '—';
+    if (!s) return '-';
     // 1. Hapus suffix schedule / rating / pressure class dari akhir kode
     // Contoh: -Sch40, -Sch160, -STD, -XS, -XXS, -SGP, -3000#, -6000#, -9000#
     let code = s.replace(/-(?:sch\s*\w+|std|xs|xxs|sgp|\d+#|class\s*\d+)$/i, '');
@@ -134,8 +134,8 @@ const CATEGORY_TAB_LABELS = {
 
 /* Parser untuk memisahkan Rating Tekanan (#) dan Pressure Class bila ada data gabungan lama */
 const parseRatingClass = (val) => {
-    if (!val || val === 'N/A' || val === '—' || val === '-') {
-        return { rating: '—', classVal: '—' };
+    if (!val || val === 'N/A' || val === '-' || val === '-') {
+        return { rating: '-', classVal: '-' };
     }
     const s = String(val).trim();
     const ratingMatches = s.match(/\d+#/g);
@@ -146,39 +146,39 @@ const parseRatingClass = (val) => {
         return { rating: ratingStr, classVal: classStr };
     }
     if (/class/i.test(s)) {
-        return { rating: '—', classVal: s };
+        return { rating: '-', classVal: s };
     }
-    return { rating: s, classVal: '—' };
+    return { rating: s, classVal: '-' };
 };
 
 /* Helper untuk mengambil nilai Pressure Class yang bersih dan baku */
 const getPressureClassDisplay = (item) => {
-    if (item.class && item.class !== 'N/A' && item.class !== '—') {
+    if (item.class && item.class !== 'N/A' && item.class !== '-') {
         return item.class;
     }
-    if (item.rating && item.rating !== 'N/A' && item.rating !== '—') {
+    if (item.rating && item.rating !== 'N/A' && item.rating !== '-') {
         return item.rating.includes('Class') ? item.rating : `Class ${item.rating.replace('#', '')}`;
     }
-    if (item.rating_class && item.rating_class !== 'N/A' && item.rating_class !== '—') {
+    if (item.rating_class && item.rating_class !== 'N/A' && item.rating_class !== '-') {
         const parsed = parseRatingClass(item.rating_class);
-        if (parsed.classVal !== '—') return parsed.classVal;
-        if (parsed.rating !== '—') return parsed.rating;
+        if (parsed.classVal !== '-') return parsed.classVal;
+        if (parsed.rating !== '-') return parsed.rating;
         return item.rating_class;
     }
-    return '—';
+    return '-';
 };
 
 /* Render Schedule: Selalu 1 baris (nowrap, no wrap). Ukuran chip & teks otomatis mengecil jika banyak */
 const renderDynamicSchedule = (schedule) => {
-    if (!schedule || schedule === 'N/A' || schedule === '—' || schedule === '-') {
-        return <span className="pcm-cell-sub">—</span>;
+    if (!schedule || schedule === 'N/A' || schedule === '-' || schedule === '-') {
+        return <span className="pcm-cell-sub">-</span>;
     }
     const items = String(schedule)
         .split('/')
         .map(it => it.trim())
         .filter(Boolean);
 
-    if (items.length === 0) return <span className="pcm-cell-sub">—</span>;
+    if (items.length === 0) return <span className="pcm-cell-sub">-</span>;
 
     // 1 item: ukuran normal
     if (items.length === 1) {
@@ -613,9 +613,9 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
         setFormError('');
         if (item) {
             setEditingItem(item);
-            const pClass = item.class && item.class !== 'N/A' && item.class !== '—'
+            const pClass = item.class && item.class !== 'N/A' && item.class !== '-'
                 ? item.class
-                : (item.rating && item.rating !== 'N/A' && item.rating !== '—'
+                : (item.rating && item.rating !== 'N/A' && item.rating !== '-'
                     ? (item.rating.includes('Class') ? item.rating : `Class ${item.rating.replace('#', '')}`)
                     : (item.rating_class && item.rating_class !== 'N/A' ? item.rating_class : ''));
 
@@ -765,11 +765,11 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                 <h2 className="h3 fw-bolder text-dark mb-0" style={{ letterSpacing: '-0.02em' }}>
                     {activeStandardView === 'material'
                         ? (materialScope === 'pipe'
-                            ? 'Material Standard — Pipe'
+                            ? 'Material Standard - Pipe'
                             : materialScope === 'fitting'
-                                ? 'Material Standard — Fitting'
+                                ? 'Material Standard - Fitting'
                                 : materialScope === 'additional'
-                                    ? 'Material Standard — Additional'
+                                    ? 'Material Standard - Additional'
                                     : 'ASTM Material Standards Catalog')
                         : scope === 'pipe'
                             ? 'Pipe Dimension & Wall Thickness ASME B36.10M'
@@ -922,22 +922,22 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                         </span>
                                                     </td>
                                                     <td className="text-center pcm-code font-monospace" style={{ fontSize: '0.8125rem' }}>
-                                                        {pressureClassDisplay && pressureClassDisplay !== '—' && pressureClassDisplay !== 'N/A' ? (
+                                                        {pressureClassDisplay && pressureClassDisplay !== '-' && pressureClassDisplay !== 'N/A' ? (
                                                             <span className="pcm-chip pcm-chip--neutral pcm-code" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem', whiteSpace: 'nowrap' }}>
                                                                 {pressureClassDisplay}
                                                             </span>
                                                         ) : (
-                                                            <span className="pcm-cell-sub">—</span>
+                                                            <span className="pcm-cell-sub">-</span>
                                                         )}
                                                     </td>
                                                     <td className="text-center" style={{ overflow: 'hidden', whiteSpace: 'nowrap' }}>
                                                         {renderDynamicSchedule(s.schedule)}
                                                     </td>
                                                     <td className="text-center pcm-code font-monospace" style={{ fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
-                                                        {s.size_range && s.size_range !== 'N/A' && s.size_range !== '—' ? (
+                                                        {s.size_range && s.size_range !== 'N/A' && s.size_range !== '-' ? (
                                                             s.size_range
                                                         ) : (
-                                                            <span className="pcm-cell-sub">—</span>
+                                                            <span className="pcm-cell-sub">-</span>
                                                         )}
                                                     </td>
                                                     {canEdit && (
@@ -1113,14 +1113,14 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                             </span>
                                                         </td>
                                                         <td className="text-center pcm-code font-monospace text-nowrap" style={{ fontSize: '0.78rem', verticalAlign: 'middle', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }}>
-                                                            <span className="pcm-table-cell-collider text-center">{row.asme_standard || '—'}</span>
+                                                            <span className="pcm-table-cell-collider text-center">{row.asme_standard || '-'}</span>
                                                         </td>
                                                         <td className="text-center pcm-cell-sub text-nowrap" style={{ fontSize: '0.76rem', verticalAlign: 'middle', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }} title={row.connection}>
-                                                            <span className="pcm-table-cell-collider text-center">{row.connection || '—'}</span>
+                                                            <span className="pcm-table-cell-collider text-center">{row.connection || '-'}</span>
                                                         </td>
                                                         <td className="text-center pcm-code fw-semibold text-nowrap" style={{ fontSize: '0.8rem', verticalAlign: 'middle', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }}>
                                                             <span className="pcm-table-cell-collider text-center">
-                                                                {row.nps_main || '—'}
+                                                                {row.nps_main || '-'}
                                                                 {row.nps_secondary ? ` × ${row.nps_secondary}` : ''}
                                                             </span>
                                                         </td>
@@ -1128,11 +1128,11 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                             <span className="pcm-table-cell-collider text-center">{renderDynamicSchedule(row.schedule_class)}</span>
                                                         </td>
                                                         <td className="text-center pcm-cell-sub text-nowrap" style={{ fontSize: '0.76rem', verticalAlign: 'middle', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }} title={row.material_cs}>
-                                                            <span className="pcm-table-cell-collider text-center">{row.material_cs || '—'}</span>
+                                                            <span className="pcm-table-cell-collider text-center">{row.material_cs || '-'}</span>
                                                         </td>
                                                         <td className="text-center pcm-code fw-semibold text-nowrap" style={{ fontSize: '0.8rem', verticalAlign: 'middle', whiteSpace: 'nowrap', borderRight: '1px solid #e2e8f0' }}>
                                                             <span className="pcm-table-cell-collider text-center">
-                                                                {row.weight_cs_kg != null && row.weight_cs_kg !== '' ? `${parseFloat(row.weight_cs_kg).toFixed(3)} kg` : '—'}
+                                                                {row.weight_cs_kg != null && row.weight_cs_kg !== '' ? `${parseFloat(row.weight_cs_kg).toFixed(3)} kg` : '-'}
                                                             </span>
                                                         </td>
                                                         {canEdit && (
@@ -1289,17 +1289,17 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                 <td className="text-center fw-bold pcm-code" style={{ fontSize: '0.9375rem', color: '#0f172a' }}>
                                                     {p.nps}
                                                 </td>
-                                                <td className="text-center pcm-cell-sub font-monospace">{p.dn || '—'}</td>
+                                                <td className="text-center pcm-cell-sub font-monospace">{p.dn || '-'}</td>
                                                 <td className="text-center">
                                                     <span className="pcm-chip pcm-chip--neutral pcm-code">{p.schedule}</span>
                                                 </td>
-                                                <td className="text-center pcm-code fw-semibold">{p.wall_thickness_mm ? `${parseFloat(p.wall_thickness_mm).toFixed(2)} mm` : '—'}</td>
-                                                <td className="text-center pcm-code">{p.outer_diameter_mm ? `${parseFloat(p.outer_diameter_mm).toFixed(2)} mm` : '—'}</td>
-                                                <td className="text-center pcm-code">{p.weight_kg_m ? `${parseFloat(p.weight_kg_m).toFixed(2)} kg/m` : '—'}</td>
+                                                <td className="text-center pcm-code fw-semibold">{p.wall_thickness_mm ? `${parseFloat(p.wall_thickness_mm).toFixed(2)} mm` : '-'}</td>
+                                                <td className="text-center pcm-code">{p.outer_diameter_mm ? `${parseFloat(p.outer_diameter_mm).toFixed(2)} mm` : '-'}</td>
+                                                <td className="text-center pcm-code">{p.weight_kg_m ? `${parseFloat(p.weight_kg_m).toFixed(2)} kg/m` : '-'}</td>
                                                 <td className="text-center pcm-code">{p.standard_length_m ? `${parseFloat(p.standard_length_m).toFixed(2)} m` : '6.00 m'}</td>
-                                                <td className="text-center pcm-code fw-semibold">{stickWeightOf(p) != null ? `${stickWeightOf(p).toFixed(2)} kg` : '—'}</td>
+                                                <td className="text-center pcm-code fw-semibold">{stickWeightOf(p) != null ? `${stickWeightOf(p).toFixed(2)} kg` : '-'}</td>
                                                 <td className="text-center pcm-code fw-bold text-success">
-                                                    {weldingCostOf(p) != null ? formatRupiah(weldingCostOf(p)) : '—'}
+                                                    {weldingCostOf(p) != null ? formatRupiah(weldingCostOf(p)) : '-'}
                                                 </td>
                                                 {canEdit && (
                                                     <td className="text-center pe-2 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>

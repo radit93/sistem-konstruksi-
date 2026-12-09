@@ -62,7 +62,7 @@ export function ProjectGuard({
                         Project Guard
                     </span>
                     <h2 className="h5 fw-bold text-dark mb-2">Pilih Project Terlebih Dahulu</h2>
-                    <p className="text-secondary mb-3" style={{ maxWidth: '760px' }}>
+                    <p className="text-muted mb-3" style={{ maxWidth: '760px' }}>
                         {description
                             || `${sectionLabel} hanya menampilkan data dari satu project. Data baru tidak dimuat sebelum project dipilih, supaya tidak tercampur antar project.`}
                     </p>

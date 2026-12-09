@@ -35,9 +35,9 @@ const parseThicknessText = (val) => {
 };
 
 const fmt = (val, digits = 2) => {
-    if (val === null || val === undefined || val === '') return '—';
+    if (val === null || val === undefined || val === '') return '-';
     const n = Number(val);
-    return Number.isFinite(n) ? n.toFixed(digits) : '—';
+    return Number.isFinite(n) ? n.toFixed(digits) : '-';
 };
 
 /* Jumlah sheet mengikuti data ISO, mis. "Sheet 1 of 4" -> 4. */
@@ -128,16 +128,16 @@ function MaterialCard({ label, info, attributeLabel = 'Class / Sch' }) {
                     : <span className="pcm-chip pcm-chip--neutral">Manual</span>}
             </div>
             <dl className="wm-spec">
-                <dt>Group</dt><dd>{info.group || '—'}</dd>
-                <dt>Kategori</dt><dd>{info.category || '—'}</dd>
-                <dt>Spec</dt><dd>{info.spec || '—'}</dd>
-                <dt>Size</dt><dd>{info.size || '—'}</dd>
-                <dt>{attributeLabel}</dt><dd>{info.sch || '—'}</dd>
-                <dt>Thickness</dt><dd>{info.thickness ? `${fmt(info.thickness)} mm` : '—'}</dd>
-                <dt>OD</dt><dd>{info.od ? `${fmt(info.od)} mm` : '—'}</dd>
-                <dt>DN</dt><dd>{info.dn || '—'}</dd>
-                <dt>Weight</dt><dd>{info.weightPerM ? `${fmt(info.weightPerM)} kg/m` : '—'}</dd>
-                <dt>Per Batang</dt><dd>{info.stickWeight != null ? `${fmt(info.stickWeight)} kg` : '—'}</dd>
+                <dt>Group</dt><dd>{info.group || '-'}</dd>
+                <dt>Kategori</dt><dd>{info.category || '-'}</dd>
+                <dt>Spec</dt><dd>{info.spec || '-'}</dd>
+                <dt>Size</dt><dd>{info.size || '-'}</dd>
+                <dt>{attributeLabel}</dt><dd>{info.sch || '-'}</dd>
+                <dt>Thickness</dt><dd>{info.thickness ? `${fmt(info.thickness)} mm` : '-'}</dd>
+                <dt>OD</dt><dd>{info.od ? `${fmt(info.od)} mm` : '-'}</dd>
+                <dt>DN</dt><dd>{info.dn || '-'}</dd>
+                <dt>Weight</dt><dd>{info.weightPerM ? `${fmt(info.weightPerM)} kg/m` : '-'}</dd>
+                <dt>Per Batang</dt><dd>{info.stickWeight != null ? `${fmt(info.stickWeight)} kg` : '-'}</dd>
             </dl>
             {!info.std && (
                 <p className="wm-mat__note">
@@ -1100,14 +1100,14 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                                 </div>
                                                                             </td>
                                                                             <td className="text-center">
-                                                                                <span className="wm-size">{m.mat_a_size || m.size || '—'}</span>
+                                                                                <span className="wm-size">{m.mat_a_size || m.size || '-'}</span>
                                                                             </td>
                                                                             <td className="text-center">
                                                                                 <span className="pcm-code wm-di">{fmt(m.dia_inch, 1)}</span>
                                                                             </td>
                                                                             <td className="text-center">
                                                                                 <span className="pcm-code fw-semibold text-success">
-                                                                                    {jointWeldingCost(m) != null ? formatRupiah(jointWeldingCost(m)) : '—'}
+                                                                                    {jointWeldingCost(m) != null ? formatRupiah(jointWeldingCost(m)) : '-'}
                                                                                 </span>
                                                                             </td>
                                                                             <td className="text-center">
@@ -1170,31 +1170,31 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                                             <div className="wm-calc__head">Calculation</div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Length</span>
-                                                                                                <strong>{length ? `${fmt(length, 0)} mm` : '—'}</strong>
+                                                                                                <strong>{length ? `${fmt(length, 0)} mm` : '-'}</strong>
                                                                                             </div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Thickness (A)</span>
-                                                                                                <strong>{materialA.thickness ? `${fmt(materialA.thickness)} mm` : '—'}</strong>
+                                                                                                <strong>{materialA.thickness ? `${fmt(materialA.thickness)} mm` : '-'}</strong>
                                                                                             </div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Weight (A)</span>
                                                                                                 <strong className="wm-calc__value">
-                                                                                                    {weight != null ? `${fmt(weight, 3)} kg` : '—'}
+                                                                                                    {weight != null ? `${fmt(weight, 3)} kg` : '-'}
                                                                                                 </strong>
                                                                                             </div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Electrode Cost</span>
                                                                                                 <strong className="wm-calc__value text-success">
-                                                                                                    {jointWeldingCost(m) != null ? formatRupiah(jointWeldingCost(m)) : '—'}
+                                                                                                    {jointWeldingCost(m) != null ? formatRupiah(jointWeldingCost(m)) : '-'}
                                                                                                 </strong>
                                                                                             </div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Sheet</span>
-                                                                                                <span>{m.sheet || '—'}</span>
+                                                                                                <span>{m.sheet || '-'}</span>
                                                                                             </div>
                                                                                             <div className="wm-calc__row">
                                                                                                 <span>Line</span>
-                                                                                                <span>{m.line_no || '—'}</span>
+                                                                                                <span>{m.line_no || '-'}</span>
                                                                                             </div>
                                                                                             {weight == null && (
                                                                                                 <p className="wm-calc__note">
@@ -1224,10 +1224,10 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                 {filteredMaps.length} joints · {grouped.length} ISO · {filteredSpools} spools
                             </span>
                             <span>
-                                Total Material A Weight: <strong>{filteredWeight > 0 ? `${fmt(filteredWeight, 2)} kg` : '—'}</strong>
+                                Total Material A Weight: <strong>{filteredWeight > 0 ? `${fmt(filteredWeight, 2)} kg` : '-'}</strong>
                             </span>
                             <span>
-                                Total Electrode Cost: <strong className="text-success">{filteredWeldingCost > 0 ? formatRupiah(filteredWeldingCost) : '—'}</strong>
+                                Total Electrode Cost: <strong className="text-success">{filteredWeldingCost > 0 ? formatRupiah(filteredWeldingCost) : '-'}</strong>
                             </span>
                         </div>
                     </>
@@ -1433,7 +1433,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                 {drawingSpecs.map((spec, idx) => (
                                                     <div key={idx} className="wm-fitup">
                                                         <span className="pcm-chip pcm-chip--neutral pcm-code">
-                                                            {spec.size || '—'} {spec.schedule || ''}
+                                                            {spec.size || '-'} {spec.schedule || ''}
                                                         </span>
                                                         {spec.material_spec && (
                                                             <span className="wm-fitup__spec" title={spec.material_spec}>

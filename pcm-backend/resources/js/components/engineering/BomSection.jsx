@@ -730,7 +730,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 {b.size}
                                             </div>
                                             <div className="pcm-cell-sub small">
-                                                {b.rating_sch || '—'}
+                                                {b.rating_sch || '-'}
                                             </div>
                                         </td>
                                         <td>
@@ -756,7 +756,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                         </td>
                                         <td>
                                             <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
-                                                {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '—')}
+                                                {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
                                             </div>
                                             {b.unit_price > 0 && (
                                                 <div className="pcm-cell-sub small">
@@ -954,8 +954,8 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                         <td className="font-monospace fw-semibold">{template.piping_class}</td>
                                                         <td>{template.component_type}</td>
                                                         <td className="small">{template.description}</td>
-                                                        <td className="small">{template.default_rating_sch || '—'}</td>
-                                                        <td className="small">{template.material_spec || '—'}</td>
+                                                        <td className="small">{template.default_rating_sch || '-'}</td>
+                                                        <td className="small">{template.material_spec || '-'}</td>
                                                         <td>{template.unit}</td>
                                                         <td className="small">{template.basis}</td>
                                                         <td>{parseFloat(template.ratio_formula).toFixed(2)}</td>
@@ -1074,7 +1074,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <option value="">Tanpa drawing</option>
                                                 {bomDrawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} — {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -1192,7 +1192,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <option value="">No standard code (match by text)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification}
+                                                        {standard.code} - {standard.specification}
                                                     </option>
                                                 ))}
                                             </PcmSelect>

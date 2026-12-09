@@ -436,7 +436,7 @@ function App() {
         : (user.department?.code || null);
     const scopeLabel = user.is_superadmin
         ? (activeDepartment ? `Dept. ${activeDepartment.code}` : 'Semua departemen')
-        : `Dept. ${user.department?.code || '—'}`;
+        : `Dept. ${user.department?.code || '-'}`;
 
     return (
         <>
@@ -694,7 +694,6 @@ function App() {
                         <div className="modal-content border-0 shadow">
                             <div className="modal-header border-0 pb-0">
                                 <h5 className="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                                    <span className="text-warning">🔒</span>
                                     <span>Global Dashboard Belum Bisa Dibuka</span>
                                 </h5>
                                 <button

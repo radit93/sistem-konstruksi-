@@ -193,7 +193,7 @@ export function EngineeringTab({
     const lineServiceOptions = useMemo(() => {
         return (lineServices || []).map((s) => ({
             value: String(s.id),
-            label: `${s.line_no} — ${s.service_name}${s.fluid_code ? ` (${s.fluid_code})` : ''}${s.piping_class ? ` · Class: ${s.piping_class}` : ''}`,
+            label: `${s.line_no} - ${s.service_name}${s.fluid_code ? ` (${s.fluid_code})` : ''}${s.piping_class ? ` · Class: ${s.piping_class}` : ''}`,
             line_no: s.line_no,
             service_name: s.service_name
         }));
@@ -210,7 +210,7 @@ export function EngineeringTab({
         );
         return active
             .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
-            .map((p) => ({ value: p.name, label: p.description ? `${p.name} — ${p.description}` : p.name }));
+            .map((p) => ({ value: p.name, label: p.description ? `${p.name} - ${p.description}` : p.name }));
     }, [systemParameters]);
 
     useEffect(() => {
@@ -1279,7 +1279,7 @@ export function EngineeringTab({
                                                 >
                                                     <td className="text-center font-monospace">
                                                         <span className="pcm-chip pcm-chip--neutral pcm-code" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }}>
-                                                            {d.rev != null ? `Rev ${d.rev}` : '—'}
+                                                            {d.rev != null ? `Rev ${d.rev}` : '-'}
                                                         </span>
                                                     </td>
                                                     <td className="text-center">
@@ -1299,7 +1299,7 @@ export function EngineeringTab({
                                                     </td>
                                                     <td className="text-center">
                                                         <div className="pcm-code fw-bold text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                            {d.line_no || '—'}
+                                                            {d.line_no || '-'}
                                                         </div>
                                                         {d.line_service && (
                                                             <div className="pcm-cell-sub small text-truncate mx-auto" style={{ maxWidth: '180px' }} title={d.line_service}>
@@ -1320,7 +1320,7 @@ export function EngineeringTab({
                                                     </td>
                                                     <td className="text-center font-monospace" style={{ fontSize: '0.8125rem' }}>
                                                         <span className="fw-bold text-dark">
-                                                            {d.total_joints ? `${d.total_joints} J` : '—'}
+                                                            {d.total_joints ? `${d.total_joints} J` : '-'}
                                                         </span>
                                                     </td>
                                                     <td className="text-center">
@@ -1880,9 +1880,9 @@ export function EngineeringTab({
                                                                     {spec.component_type || 'Pipe'}
                                                                 </span>
                                                             </td>
-                                                            <td className="fw-semibold pcm-code text-dark">{spec.material_spec || '—'}</td>
-                                                            <td className="text-center pcm-code fw-bold text-dark">{spec.size || '—'}</td>
-                                                            <td className="text-center pcm-code text-dark">{spec.schedule || '—'}</td>
+                                                            <td className="fw-semibold pcm-code text-dark">{spec.material_spec || '-'}</td>
+                                                            <td className="text-center pcm-code fw-bold text-dark">{spec.size || '-'}</td>
+                                                            <td className="text-center pcm-code text-dark">{spec.schedule || '-'}</td>
                                                             <td className="text-center">
                                                                 <button
                                                                     type="button"
@@ -1943,7 +1943,7 @@ export function EngineeringTab({
                             <div className="modal-header">
                                 <div>
                                     <h4 className="modal-title fw-bold text-dark mb-0">
-                                        Manage Fit-Up Specs — <span className="pcm-code text-dark">{fitupModalDrawing.drawing_no}</span>
+                                        Manage Fit-Up Specs - <span className="pcm-code text-dark">{fitupModalDrawing.drawing_no}</span>
                                     </h4>
                                     <span className="pcm-modal__sub">
                                         Line No: <strong>{fitupModalDrawing.line_no || '-'}</strong> • Sheet: <strong>{fitupModalDrawing.sheet || 'Sheet 1 of 1'}</strong>

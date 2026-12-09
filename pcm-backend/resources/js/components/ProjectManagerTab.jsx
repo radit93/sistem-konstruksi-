@@ -700,7 +700,7 @@ export function ProjectManagerTab({
                                     )}
 
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Nama Perusahaan Client</label>
+                                        <label className="form-label small fw-semibold">Nama Perusahaan Client</label>
                                         <input
                                             type="text"
                                             className="form-control"
@@ -711,7 +711,7 @@ export function ProjectManagerTab({
                                         />
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Nama Folder / Paket Proyek</label>
+                                        <label className="form-label small fw-semibold">Nama Folder / Paket Proyek</label>
                                         <input
                                             type="text"
                                             className="form-control"
@@ -722,7 +722,7 @@ export function ProjectManagerTab({
                                         />
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Nomor Kontrak / Job No</label>
+                                        <label className="form-label small fw-semibold">Nomor Kontrak / Job No</label>
                                         <input
                                             type="text"
                                             className="form-control font-monospace"

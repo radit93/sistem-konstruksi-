@@ -561,7 +561,9 @@ export function Sidebar({
 
                 {/* Active Project Workspace Indicator (Bila Proyek Sedang Dibuka) */}
                 {activeProject && (
+                    // Di bawah lg menu Acorn jadi bar atas; kotak ini menimpa judul halaman.
                     <div
+                        className="d-none d-lg-block"
                         style={{
                             margin: '0.5rem 0.85rem',
                             padding: '0.65rem 0.85rem',

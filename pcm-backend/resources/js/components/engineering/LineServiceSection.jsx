@@ -313,21 +313,21 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                                 <span className="pcm-cell-strong d-block">{l.service_name}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-chip pcm-chip--primary pcm-code">{l.fluid_code || '—'}</span>
+                                                <span className="pcm-chip pcm-chip--primary pcm-code">{l.fluid_code || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-code small d-block font-monospace">{l.piping_class || '—'}</span>
+                                                <span className="pcm-code small d-block font-monospace">{l.piping_class || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="d-block pcm-cell-strong">{l.design_press || '—'}</span>
-                                                <span className="d-block pcm-cell-sub">{l.design_temp || '—'}</span>
+                                                <span className="d-block pcm-cell-strong">{l.design_press || '-'}</span>
+                                                <span className="d-block pcm-cell-sub">{l.design_temp || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="d-block pcm-cell-strong">{l.operating_press || '—'}</span>
-                                                <span className="d-block pcm-cell-sub">{l.operating_temp || '—'}</span>
+                                                <span className="d-block pcm-cell-strong">{l.operating_press || '-'}</span>
+                                                <span className="d-block pcm-cell-sub">{l.operating_temp || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-chip pcm-chip--primary pcm-code mb-1">{l.test_press || '—'}</span>
+                                                <span className="pcm-chip pcm-chip--primary pcm-code mb-1">{l.test_press || '-'}</span>
                                                 <span className="pcm-cell-sub d-block">({l.test_medium || 'Hydro'})</span>
                                             </td>
                                             <td className="text-center">

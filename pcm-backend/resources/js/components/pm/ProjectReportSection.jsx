@@ -79,7 +79,7 @@ function ReportPrintFooter({ signers }) {
                 ))}
             </div>
             <div className="pcm-doc-footer">
-                <span>PCM Piping Suite — Laporan Proyek</span>
+                <span>PCM Piping Suite - Laporan Proyek</span>
                 <span>Dicetak: {new Date().toLocaleString('id-ID')}</span>
             </div>
         </div>
@@ -104,7 +104,7 @@ export function ProjectReportSection({
         preparedRole: 'Project Manager (PMO)',
         checkedName: 'Lead Piping Engineer',
         checkedRole: 'Engineering & QA/QC Lead',
-        approvedName: project?.client ? `Representative — ${project.client}` : 'Owner / Client Representative',
+        approvedName: project?.client ? `Representative - ${project.client}` : 'Owner / Client Representative',
         approvedRole: 'Client Project Director',
     });
 
@@ -112,7 +112,7 @@ export function ProjectReportSection({
     useEffect(() => {
         setSigners((prev) => ({
             ...prev,
-            approvedName: project?.client ? `Representative — ${project.client}` : 'Owner / Client Representative',
+            approvedName: project?.client ? `Representative - ${project.client}` : 'Owner / Client Representative',
         }));
     }, [project?.id, project?.client]);
 
@@ -427,7 +427,7 @@ export function ProjectReportSection({
                 <div>
                     <h2 className="h4 fw-bold text-dark mb-1">Laporan Proyek</h2>
                     <p className="text-muted small mb-0">
-                        Rekapitulasi progres fisik, nilai teknis (BOQ + BOM), kualitas QA/QC &amp; HSE, serta lembar pengesahan{project ? ` — Job ${project.job_no || '-'} · ${project.name}` : ''}.
+                        Rekapitulasi progres fisik, nilai teknis (BOQ + BOM), kualitas QA/QC &amp; HSE, serta lembar pengesahan{project ? ` - Job ${project.job_no || '-'} · ${project.name}` : ''}.
                     </p>
                 </div>
                 <div className="d-flex flex-column gap-2 align-items-stretch align-items-lg-end">

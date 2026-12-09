@@ -518,7 +518,7 @@ export function HseHazardSection({
                                                     <option value="">Pilih user…</option>
                                                     {picOptions.map((option) => (
                                                         <option key={option.id} value={option.id}>
-                                                            {option.name} — {option.department?.code || option.role}
+                                                            {option.name} - {option.department?.code || option.role}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -638,7 +638,7 @@ export function HseHazardSection({
                                         {mode === 'respond' ? (
                                             <>
                                                 <option value="IN_PROGRESS">In progress</option>
-                                                <option value="RESOLVED">Resolved — bukti perbaikan sudah diunggah</option>
+                                                <option value="RESOLVED">Resolved - bukti perbaikan sudah diunggah</option>
                                             </>
                                         ) : HAZARD_STATUS.map(([value, label]) => (
                                             <option key={value} value={value}>{label}</option>
@@ -704,8 +704,8 @@ export function HseHazardSection({
                                 value={verifyAction}
                                 onChange={(event) => setVerifyAction(event.target.value)}
                             >
-                                <option value="CLOSED">Tutup — perbaikan diterima</option>
-                                <option value="REOPENED">Buka kembali — perbaikan belum diterima</option>
+                                <option value="CLOSED">Tutup - perbaikan diterima</option>
+                                <option value="REOPENED">Buka kembali - perbaikan belum diterima</option>
                             </select>
                         </div>
                         <div className="col-12">

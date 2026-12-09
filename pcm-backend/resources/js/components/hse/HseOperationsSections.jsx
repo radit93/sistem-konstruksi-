@@ -115,7 +115,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
     };
 
     const remove = async (row) => {
-        const ok = await confirmDelete(`Hapus TBM ${fmtDate(row.tbm_date)} — ${row.topic}?`);
+        const ok = await confirmDelete(`Hapus TBM ${fmtDate(row.tbm_date)} - ${row.topic}?`);
         if (!ok) return;
 
         try {
@@ -424,7 +424,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
     };
 
     const remove = async (row) => {
-        const ok = await confirmDelete(`Hapus man-hours ${fmtDate(row.work_date)} — ${row.area || '-'}?`);
+        const ok = await confirmDelete(`Hapus man-hours ${fmtDate(row.work_date)} - ${row.area || '-'}?`);
         if (!ok) return;
 
         try {
@@ -605,7 +605,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                             label="Total man-hours"
                             hint={Number(form.worker_count) > 0
                                 ? `${fmtNumber(form.worker_count, 0)} pekerja × ${fmtNumber(form.work_hours, 2)} jam = ${fmtNumber(preview, 2)} man-hours`
-                                : 'Isi jumlah pekerja — total muncul otomatis (pekerja × jam) dan dihitung ulang oleh server.'}
+                                : 'Isi jumlah pekerja - total muncul otomatis (pekerja × jam) dan dihitung ulang oleh server.'}
                         >
                             <input
                                 className="form-control"

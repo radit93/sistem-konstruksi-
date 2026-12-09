@@ -378,10 +378,10 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                         </td>
                                         <td>
                                             <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.9375rem' }}>
-                                                {b.total_amount ? formatRupiah(b.total_amount) : '—'}
+                                                {b.total_amount ? formatRupiah(b.total_amount) : '-'}
                                             </div>
                                             <div className="pcm-cell-sub small">
-                                                Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '—'}/DI
+                                                Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '-'}/DI
                                                 {b.welding_cost_total > 0 && ` · Las: ${formatRupiah(b.welding_cost_total)}`}
                                             </div>
                                         </td>

@@ -305,9 +305,9 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                             </span>
                                         </td>
                                         <td className="pcm-cell-sub">{formatDateId(d.issued_date)}</td>
-                                        <td className="small pcm-cell-sub">{d.distributed_to || '—'}</td>
-                                        <td className="small pcm-cell-sub">{d.receiver_name || '—'}</td>
-                                        <td className="pcm-code small">{d.transmittal_no || '—'}</td>
+                                        <td className="small pcm-cell-sub">{d.distributed_to || '-'}</td>
+                                        <td className="small pcm-cell-sub">{d.receiver_name || '-'}</td>
+                                        <td className="pcm-code small">{d.transmittal_no || '-'}</td>
                                         {canEdit && (
                                             <td className="text-end pe-3">
                                                 <button

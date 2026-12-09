@@ -579,7 +579,7 @@ class PcmContractTest extends TestCase
             // PIC tidak boleh mengganti foto before [H-2].
             $this->put("/api/hse-hazards/{$hazard->id}", [
                 'corrective_action' => 'Safety glasses dibagikan dan briefing ulang',
-                'photo_before_file' => \Illuminate\Http\UploadedFile::fake()->image('before.jpg'),
+                'photo_before_file' => UploadedFile::fake()->image('before.jpg'),
             ], ['Authorization' => "Bearer $con", 'Accept' => 'application/json'])->assertOk();
             $this->assertNull($hazard->fresh()->photo_before);
 

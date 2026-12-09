@@ -37,11 +37,8 @@ export function MaterialTab({
        Tanpa project aktif, data stok/penerimaan/pengeluaran tidak dimuat
        sama sekali supaya tidak tercampur antar project. */
     const projectId = activeProjectId ? String(activeProjectId) : '';
+    const project = activeProject || projects.find((item) => String(item.id) === projectId) || null;
     const hasProject = projectId !== '';
-
-    const projectLabel = activeProject
-        ? `${activeProject.name || 'Project'}${activeProject.job_no ? ` • JOB ${activeProject.job_no}` : ''}`
-        : '';
 
     /* Halaman Project List milik Material: tetap bisa dibuka walau belum ada
        project aktif, karena dari sinilah project dipilih. */
@@ -89,34 +86,31 @@ export function MaterialTab({
 
     return (
         <div className="container-fluid px-4 py-4">
-            {/* Project context bar: selalu terlihat, data terkunci ke project ini */}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body py-2">
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <span
-                            className="text-muted fw-bold text-uppercase"
-                            style={{ fontSize: '0.72rem', letterSpacing: '0.06em' }}
-                        >
-                            Project
-                        </span>
-                        <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                            {projectLabel || `Project #${projectId}`}
-                        </span>
-                        <span className="text-muted small">
-                            Data material terkunci ke project ini.
-                        </span>
-                        {onSetActiveProject && (
-                            <button
-                                type="button"
-                                className="btn btn-sm btn-link p-0 ms-1 text-decoration-none"
-                                onClick={() => onSetActiveProject('')}
-                            >
-                                Ganti Project
-                            </button>
-                        )}
+            {/* Header band: judul layar dan konteks project (acuan Engineering, STAGE bagian 5) */}
+            <header className="pcm-page-head mb-4">
+                <div className="pcm-page-head__text">
+                    <span className="pcm-eyebrow">
+                        Material Control · {SECTION_LABELS[currentSection] || 'Material Storing'}
+                    </span>
+                    <h1 className="pcm-page-head__title">{project?.name || `Project #${projectId}`}</h1>
+                    <div className="pcm-page-head__aside mt-2">
+                        {project?.job_no && <span className="pcm-note pcm-code">JOB {project.job_no}</span>}
+                        {project?.client && <span className="pcm-note">Klien: {project.client}</span>}
+                        <span className="pcm-note">Data material terkunci ke project ini</span>
                     </div>
                 </div>
-            </div>
+                {onSetActiveProject && (
+                    <div className="pcm-page-head__aside">
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-light fw-bold"
+                            onClick={() => onSetActiveProject('')}
+                        >
+                            Ganti Project
+                        </button>
+                    </div>
+                )}
+            </header>
 
             {(currentSection === 'material' || currentSection === 'mat_storing') && (
                 <MaterialStoringSection {...sectionProps} />

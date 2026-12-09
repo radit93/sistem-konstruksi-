@@ -6,7 +6,8 @@ import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
-import { defaultProjectId, nextDocumentNo, projectJobNo, scopeRows } from '../engineering/projectScope';
+import { defaultProjectId, projectJobNo, scopeRows } from '../engineering/projectScope';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialIssuingSection({
     user,
@@ -47,7 +48,7 @@ export function MaterialIssuingSection({
         specification: '',
         size: '',
         schedule_rating: '',
-        qty: 1,
+        qty: '',
         unit: 'meter',
         heat_no: '',
         mtc_no: '',
@@ -182,10 +183,7 @@ export function MaterialIssuingSection({
             setEditingItem(null);
             setForm({
                 issue_date: localDate(),
-                issue_no: nextDocumentNo(
-                    `MIS-${projectJobNo(projects, formProjectId)}`,
-                    issuings.map((row) => row.issue_no)
-                ),
+                issue_no: '',
                 requestor: '',
                 vendor: '',
                 target_spool_no: '',
@@ -200,7 +198,7 @@ export function MaterialIssuingSection({
                 specification: '',
                 size: '',
                 schedule_rating: '',
-                qty: 1,
+                qty: '',
                 unit: 'meter',
                 heat_no: '',
                 mtc_no: '',
@@ -330,6 +328,8 @@ export function MaterialIssuingSection({
             : null;
         const payload = {
             ...form,
+            // Nomor MIS dibuat server; drawing dan spool diturunkan dari BOM.
+            issue_no: undefined,
             drawing_id: form.drawing_id || null,
             bom_id: form.bom_id || null,
             material_storing_id: form.material_storing_id || null,
@@ -375,6 +375,9 @@ export function MaterialIssuingSection({
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+
     return (
         <div className="section-material-issuing">
             {/* Header Title & Subtitle */}
@@ -384,7 +387,7 @@ export function MaterialIssuingSection({
                         Material Issuing (Distribusi Spool &amp; Ereksi)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-005 (FE) / MAT-011 (BE) — Pengeluaran material ke Workshop Fabrikasi Spool &amp; Ereksi Lapangan berdasarkan nomor Spool, Jalur Pipa, dan Gambar Isometrik.
+                        Kode WBS 26-00-MAT-005 (FE) / MAT-011 (BE) - Pengeluaran material ke Workshop Fabrikasi Spool &amp; Ereksi Lapangan berdasarkan nomor Spool, Jalur Pipa, dan Gambar Isometrik.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap gap-2">
@@ -400,7 +403,6 @@ export function MaterialIssuingSection({
                             type="button"
                             className="btn btn-primary px-3 py-2"
                             onClick={() => handleOpenModal()}
-                            style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', fontWeight: 600 }}
                         >
                             + Terbitkan Bukti Pengeluaran (MIS)
                         </button>
@@ -411,54 +413,38 @@ export function MaterialIssuingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Bukti Pengeluaran</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.totalSlips}</span>
-                                <span className="text-muted small">Slip MIS Terbit</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Bukti Pengeluaran</span>
+                        <strong className="pcm-tile__value">{stats.totalSlips}</strong>
+                        <span className="pcm-tile__unit">Slip MIS Terbit</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Spool Terlayani</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.totalSpoolsTargeted}</span>
-                                <span className="text-muted small">Nomor Spool Unik</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Spool Terlayani</span>
+                        <strong className="pcm-tile__value text-success">{stats.totalSpoolsTargeted}</strong>
+                        <span className="pcm-tile__unit">Nomor Spool Unik</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Pipa Disalurkan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.totalPipesIssued.toFixed(1)}</span>
-                                <span className="text-muted small">Meter Pipa</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Pipa Disalurkan</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.totalPipesIssued.toFixed(1)}</strong>
+                        <span className="pcm-tile__unit">Meter Pipa</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #64748b' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Komponen Disalurkan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.totalFittingsIssued}</span>
-                                <span className="text-muted small">Fittings / Flanges (pcs)</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Komponen Disalurkan</span>
+                        <strong className="pcm-tile__value">{stats.totalFittingsIssued}</strong>
+                        <span className="pcm-tile__unit">Fittings / Flanges (pcs)</span>
                     </div>
                 </div>
             </div>
 
             {/* Filter & Search */}
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-8">
                             <input
@@ -480,8 +466,8 @@ export function MaterialIssuingSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">No. Bukti MIS</th>
                                     <th className="py-3">Tgl Keluar</th>
@@ -515,13 +501,13 @@ export function MaterialIssuingSection({
                                             <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                 {item.issue_no}
                                             </td>
-                                            <td className="text-nowrap text-secondary">{formatDateId(item.issue_date)}</td>
+                                            <td className="text-nowrap text-muted">{formatDateId(item.issue_date)}</td>
                                             <td>
                                                 <div className="fw-semibold text-dark">{item.requestor}</div>
                                             </td>
                                             <td className="text-nowrap">
-                                                <span className="badge bg-primary me-1">{item.target_spool_no || '-'}</span>
-                                                <span className="badge bg-secondary font-monospace">{item.target_line_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--primary me-1">{item.target_spool_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">{item.target_line_no || '-'}</span>
                                             </td>
                                             <td className="text-nowrap font-monospace small">
                                                 {item.drawing_no || '-'}
@@ -552,7 +538,7 @@ export function MaterialIssuingSection({
                                                 )}
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                     {item.heat_no || '-'}
                                                 </span>
                                             </td>
@@ -598,9 +584,9 @@ export function MaterialIssuingSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Bukti Pengeluaran Material' : 'Terbitkan Bukti Pengeluaran (Material Issuing Slip)'}
@@ -617,18 +603,17 @@ export function MaterialIssuingSection({
 
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Bukti MIS</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Bukti MIS</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
-                                                required
-                                                placeholder="Contoh: MIS-001"
+                                                readOnly
+                                                placeholder={`Otomatis saat disimpan: MIS-${projectJobNo(projects, formProjectId)}-...`}
                                                 value={form.issue_no}
-                                                onChange={(e) => setForm({ ...form, issue_no: e.target.value })}
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Tanggal Pengeluaran</label>
+                                            <label className="form-label small fw-semibold text-muted">Tanggal Pengeluaran</label>
                                             <input
                                                 type="date"
                                                 className="form-control"
@@ -639,7 +624,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Pihak Pemohon (Requestor / Tim Fabrikasi)</label>
+                                            <label className="form-label small fw-semibold text-muted">Pihak Pemohon (Requestor / Tim Fabrikasi)</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -651,7 +636,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Drawing Isometrik (Master)</label>
+                                            <label className="form-label small fw-semibold text-muted">Drawing Isometrik (Master)</label>
                                             <PcmSelect
                                                 
                                                 value={form.drawing_id}
@@ -660,22 +645,22 @@ export function MaterialIssuingSection({
                                                 <option value="">-- Pilih drawing / isometrik --</option>
                                                 {drawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} — {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Baris BOM / MTO</label>
+                                            <label className="form-label small fw-semibold text-muted">Baris BOM / MTO</label>
                                             <PcmSelect
                                                 
                                                 value={form.bom_id}
                                                 onChange={(e) => handleSelectBom(e.target.value)}
                                             >
-                                                <option value="">-- Tanpa link BOM / MTO --</option>
+                                                {!editingItem?.bom_id && <option value="">-- Tanpa link BOM / MTO --</option>}
                                                 {bomOptions.map((bom) => (
                                                     <option key={bom.id} value={bom.id}>
-                                                        {bom.spool_no || 'Tanpa spool'} · Item {bom.item_no} — {bom.description}
+                                                        {bom.spool_no || 'Tanpa spool'} · Item {bom.item_no} - {bom.description}
                                                         {bom.material_standard?.code ? ` [${bom.material_standard.code}]` : ''}
                                                         {` (butuh ${parseFloat(bom.qty || 0).toLocaleString('id-ID')} ${bom.unit})`}
                                                     </option>
@@ -687,17 +672,19 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Target Spool No</label>
+                                            <label className="form-label small fw-semibold text-muted">Target Spool No</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
                                                 placeholder="SP-01 / SP-02"
+                                                readOnly={Boolean(form.bom_id)}
+                                                title={form.bom_id ? 'Mengikuti spool pada baris BOM' : undefined}
                                                 value={form.target_spool_no}
                                                 onChange={(e) => setForm({ ...form, target_spool_no: e.target.value })}
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Target Line No</label>
+                                            <label className="form-label small fw-semibold text-muted">Target Line No</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -707,18 +694,20 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Gambar Isometrik</label>
+                                            <label className="form-label small fw-semibold text-muted">Gambar Isometrik</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
                                                 placeholder="Nomor drawing isometrik"
+                                                readOnly={Boolean(form.bom_id || form.drawing_id)}
+                                                title={form.bom_id || form.drawing_id ? 'Mengikuti drawing yang dipilih' : undefined}
                                                 value={form.drawing_no}
                                                 onChange={(e) => setForm({ ...form, drawing_no: e.target.value })}
                                             />
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Pilih dari Master Stok</label>
+                                            <label className="form-label small fw-semibold text-muted">Pilih dari Master Stok</label>
                                             <PcmSelect
                                                 className={form.material_storing_id ? 'pcm-select-ok' : ''}
                                                 value={form.material_storing_id || ''}
@@ -748,7 +737,7 @@ export function MaterialIssuingSection({
                                             )}
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -759,7 +748,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Kode Standar Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Kode Standar Material</label>
                                             <PcmSelect
                                                 
                                                 value={form.material_standard_id}
@@ -769,7 +758,7 @@ export function MaterialIssuingSection({
                                                 <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification} ({standard.category})
+                                                        {standard.code} - {standard.specification} ({standard.category})
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -779,7 +768,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Vendor / Supplier</label>
+                                            <label className="form-label small fw-semibold text-muted">Vendor / Supplier</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -789,7 +778,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Deskripsi Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Deskripsi Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -800,7 +789,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Spesifikasi ASTM</label>
+                                            <label className="form-label small fw-semibold text-muted">Spesifikasi ASTM</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -810,7 +799,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-semibold text-secondary">Ukuran Nominal</label>
+                                            <label className="form-label small fw-semibold text-muted">Ukuran Nominal</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -820,7 +809,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-semibold text-secondary">Sch / Class</label>
+                                            <label className="form-label small fw-semibold text-muted">Sch / Class</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -830,7 +819,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Heat Stamping</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Heat Stamping</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -841,7 +830,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Jumlah Dikeluarkan</label>
+                                            <label className="form-label small fw-semibold text-muted">Jumlah Dikeluarkan</label>
                                             <input
                                                 type="number"
                                                 step="0.01"
@@ -852,7 +841,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Satuan</label>
+                                            <label className="form-label small fw-semibold text-muted">Satuan</label>
                                             <PcmSelect
                                                 
                                                 value={form.unit}
@@ -865,7 +854,7 @@ export function MaterialIssuingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Petugas Gudang (Issued By)</label>
+                                            <label className="form-label small fw-semibold text-muted">Petugas Gudang (Issued By)</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -876,7 +865,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Catatan / Keperluan Perakitan</label>
+                                            <label className="form-label small fw-semibold text-muted">Catatan / Keperluan Perakitan</label>
                                             <textarea
                                                 className="form-control"
                                                 rows="2"
@@ -895,7 +884,6 @@ export function MaterialIssuingSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Terbitkan Bukti Pengeluaran'}
                                     </button>

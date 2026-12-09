@@ -947,6 +947,8 @@ class CrudController extends Controller
             $data['storage_site'] = $data['storage_site'] ?? 'WORKSHOP';
 
             Validator::make($data, [
+                'specification' => ['required', 'string', 'max:128'],
+                'size' => ['required', 'string', 'max:32'],
                 'stock_in' => ['nullable', 'integer', 'min:0'],
                 'stock_out' => ['nullable', 'integer', 'min:0'],
                 'min_stock_alert' => ['nullable', 'integer', 'min:0'],
@@ -955,6 +957,8 @@ class CrudController extends Controller
             ] + $this->storageLocationRules($data['storage_site'], 'location_detail', true), [
                 'min' => ':attribute tidak boleh negatif.',
                 'integer' => ':attribute harus bilangan bulat.',
+                'specification.required' => 'Spesifikasi material wajib diisi.',
+                'size.required' => 'Ukuran material wajib diisi.',
                 'unit.exists' => 'Satuan tidak terdaftar di master.',
             ] + $this->storageLocationMessages('location_detail'))->validate();
 
@@ -1126,6 +1130,7 @@ class CrudController extends Controller
         }
 
         if ($res === 'bill-of-materials') {
+            unset($data['total_price']);
             $data = PipeSchedule::enrichBom($data);
             $data = FittingStandard::enrichBom($data);
         }
@@ -1707,11 +1712,13 @@ class CrudController extends Controller
         }
 
         if ($res === 'bill-of-materials') {
+            unset($data['total_price']);
             $data = $this->recalculateBom($obj, $data);
         }
 
         if ($res === 'engineering-boqs') {
             unset($data['source']);
+            $this->assertBoqEditable($obj, $data);
         }
 
         if ($res === 'welding-maps') {
@@ -2490,6 +2497,12 @@ class CrudController extends Controller
             ]);
         }
 
+        if ($res === 'engineering-boqs' && $obj->status === 'APPROVED') {
+            throw ValidationException::withMessages([
+                'status' => 'BOQ yang sudah APPROVED tidak bisa dihapus. Ubah statusnya ke ESTIMATED dulu.',
+            ]);
+        }
+
         if ($res === 'material-inspections') {
             $stock = $obj->receiving?->storing;
 
@@ -3213,6 +3226,9 @@ class CrudController extends Controller
                 'project_id' => ['nullable', 'integer', 'exists:projects,id'],
                 'drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
                 'item_no' => ['nullable', 'string', 'max:32'],
+                'component_type' => [$required, 'string', 'max:64'],
+                'size' => [$required, 'string', 'max:32'],
+                'material_spec' => [$required, 'string', 'max:128'],
                 'qty' => [$required, 'numeric', 'min:0.01'],
                 'unit_price' => ['nullable', 'numeric', 'min:0'],
             ]),
@@ -3280,6 +3296,31 @@ class CrudController extends Controller
             ]),
             default => null,
         };
+    }
+
+    /**
+     * Baris BOQ APPROVED adalah angka yang sudah disepakati: isinya terkunci.
+     * Yang boleh hanya mengubah status (misalnya kembali ke ESTIMATED).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertBoqEditable(EngineeringBoq $boq, array $data): void
+    {
+        if ($boq->status !== 'APPROVED') {
+            return;
+        }
+
+        $changed = collect($data)
+            ->except(['status', 'project_id', 'department_id'])
+            ->filter(fn ($value, string $field): bool => in_array($field, $boq->getFillable(), true)
+                && $this->fieldChanged($value, $boq->getRawOriginal($field)))
+            ->keys();
+
+        if ($changed->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'status' => 'BOQ yang sudah APPROVED terkunci ('.$changed->implode(', ').'). Ubah statusnya ke ESTIMATED dulu.',
+            ]);
+        }
     }
 
     private function assertDrawingUnique(int $projectId, string $drawingNo, ?int $ignoreId = null): void

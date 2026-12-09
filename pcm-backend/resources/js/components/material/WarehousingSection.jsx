@@ -75,7 +75,7 @@ export function WarehousingSection({
                         Warehousing (Indoor Storage)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-003 (FE) / MAT-009 (BE) — Manajemen penyimpanan tertutup di dalam gudang: Khusus katup (*Valve*), *Flange*, *Fitting*, baut (*Fasteners*), dan paking (*Gaskets*) dengan proteksi cuaca.
+                        Kode WBS 26-00-MAT-003 (FE) / MAT-009 (BE) - Manajemen penyimpanan tertutup di dalam gudang: Khusus katup (*Valve*), *Flange*, *Fitting*, baut (*Fasteners*), dan paking (*Gaskets*) dengan proteksi cuaca.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-2">
@@ -93,7 +93,7 @@ export function WarehousingSection({
                     >
                         Mapping Lokasi
                     </button>
-                    <div className="badge bg-success px-3 py-2 fs-6">
+                    <div className="pcm-chip pcm-chip--neutral">
                         SOP Indoor: Kelembaban &lt; 65% Terkendali
                     </div>
                 </div>
@@ -102,47 +102,31 @@ export function WarehousingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Item Indoor</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.total}</span>
-                                <span className="text-muted small">Komponen presisi</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Item Indoor</span>
+                        <strong className="pcm-tile__value">{stats.total}</strong>
+                        <span className="pcm-tile__unit">Komponen presisi</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Katup (Valves Bay C)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.valves}</span>
-                                <span className="text-muted small">Gate / Globe / Check</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Katup (Valves Bay C)</span>
+                        <strong className="pcm-tile__value text-success">{stats.valves}</strong>
+                        <span className="pcm-tile__unit">Gate / Globe / Check</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Fittings & Flanges (Rack A/B)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.fittingsFlanges}</span>
-                                <span className="text-muted small">Elbow & WNRF Flange</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Fittings & Flanges (Rack A/B)</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.fittingsFlanges}</strong>
+                        <span className="pcm-tile__unit">Elbow & WNRF Flange</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #64748b' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Fasteners & Gaskets (Bin D/E)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.fastenersGaskets}</span>
-                                <span className="text-muted small">Baut & Spiral Wound</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Fasteners & Gaskets (Bin D/E)</span>
+                        <strong className="pcm-tile__value">{stats.fastenersGaskets}</strong>
+                        <span className="pcm-tile__unit">Baut & Spiral Wound</span>
                     </div>
                 </div>
             </div>
@@ -151,7 +135,7 @@ export function WarehousingSection({
             <div className="row g-3 mb-4">
                 <div className="col-12 col-md-4">
                     <div className="pcm-card h-100 bg-white">
-                        <div className="card-body py-3">
+                        <div className="card-body py-3 px-3">
                             <div className="fw-bold text-dark mb-1">Zona Rak A & B: Fittings & Flanges</div>
                             <p className="text-muted small mb-0">
                                 Disimpan per nomor heat & rating. Flange face dilapisi rust preventative dan penutup kayu lapis/plastik pelindung spiral serration.
@@ -161,7 +145,7 @@ export function WarehousingSection({
                 </div>
                 <div className="col-12 col-md-4">
                     <div className="pcm-card h-100 bg-white">
-                        <div className="card-body py-3">
+                        <div className="card-body py-3 px-3">
                             <div className="fw-bold text-dark mb-1">Zona Bay C: Katup & Instrumentasi</div>
                             <p className="text-muted small mb-0">
                                 Disimpan dalam posisi tertutup penuh (*fully closed*), end-flange blind cap terpasang, serta stem berpelumas anti-debu.
@@ -171,7 +155,7 @@ export function WarehousingSection({
                 </div>
                 <div className="col-12 col-md-4">
                     <div className="pcm-card h-100 bg-white">
-                        <div className="card-body py-3">
+                        <div className="card-body py-3 px-3">
                             <div className="fw-bold text-dark mb-1">Zona Bin D & E: Fastener & Gasket</div>
                             <p className="text-muted small mb-0">
                                 Baut B7/2H tersimpan di kompartemen kering. Gasket spiral wound diletakkan mendatar (*flat*) tanpa tekanan tumpuk berlebih.
@@ -183,7 +167,7 @@ export function WarehousingSection({
 
             {/* Search & Filter */}
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-6">
                             <input
@@ -219,8 +203,8 @@ export function WarehousingSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Kode Item</th>
                                     <th className="py-3">Nama Material</th>
@@ -262,18 +246,18 @@ export function WarehousingSection({
                                                     <div className="fw-semibold text-dark">{item.item_name}</div>
                                                 </td>
                                                 <td>
-                                                    <span className="badge bg-light text-dark border">
+                                                    <span className="pcm-chip pcm-chip--neutral">
                                                         {item.category}
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="text-secondary small">{item.specification}</span>
+                                                    <span className="text-muted small">{item.specification}</span>
                                                 </td>
                                                 <td className="text-nowrap">
                                                     {item.size} {item.schedule_rating ? `(${item.schedule_rating})` : ''}
                                                 </td>
                                                 <td className="text-nowrap">
-                                                    <span className="badge bg-info text-dark font-monospace">
+                                                    <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                         {item.location_detail}
                                                     </span>
                                                 </td>
@@ -287,7 +271,7 @@ export function WarehousingSection({
                                                     {bal.toLocaleString('id-ID')} {item.unit}
                                                 </td>
                                                 <td className="text-center text-nowrap">
-                                                    <span className={`badge ${isLow ? 'bg-danger' : 'bg-success'}`}>
+                                                    <span className={`pcm-chip ${isLow ? 'pcm-chip--danger' : 'pcm-chip--success'}`}>
                                                         {isLow ? 'Stok Tipis' : 'Tersedia'}
                                                     </span>
                                                 </td>

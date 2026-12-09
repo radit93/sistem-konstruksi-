@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\MaterialAdjustment;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReturn;
+use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
+use App\Models\Permission;
+use App\Models\User;
 use App\Services\MaterialFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,23 +87,98 @@ class MaterialInventoryController extends Controller
             $query->whereHas('storing', fn ($stock) => $stock->where('department_id', $user->department_id));
         }
 
-        return response()->json($query->latest()->get());
+        $canDecide = $this->canDecideAdjustments($user);
+
+        return response()->json($query->latest()->get()->each(function (MaterialAdjustment $adjustment) use ($user, $canDecide): void {
+            $adjustment->setAttribute('can_approve', $canDecide
+                && $adjustment->status === 'PENDING'
+                && ($user->isSuperAdmin() || (int) $adjustment->requested_by !== (int) $user->id));
+            $adjustment->setAttribute('can_cancel', $adjustment->status === 'PENDING'
+                && (int) $adjustment->requested_by === (int) $user->id);
+        }));
+    }
+
+    /**
+     * Mutasi material dari ledger material_stock_movements (pengganti tabel
+     * legacy stock, M-9). Bentuk baris mengikuti data lama (move_date, kind,
+     * description, ...) supaya Overview dan export CSV cukup ganti sumber.
+     */
+    public function indexMovements(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(collect(['stock.view', 'stock.write', 'material_inspection.view', 'material_inspection.write'])
+            ->contains(fn (string $code): bool => $user->hasPermission($code)), 403);
+        $filters = $request->validate(['project_id' => ['nullable', 'integer', 'exists:projects,id']]);
+        $department = $request->header('X-Department-Id');
+
+        $movements = MaterialStockMovement::query()
+            ->with(['storing:id,item_code,item_name,specification,size,heat_no,location_detail,receiving_id', 'storing.receiving:id,po_no', 'creator:id,name'])
+            ->when($filters['project_id'] ?? null, fn ($query, $projectId) => $query->where('project_id', $projectId))
+            ->when(($user->isSuperAdmin() || $user->role === 'project_manager') && is_numeric($department) && (int) $department > 0,
+                fn ($query) => $query->where('department_id', (int) $department))
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return response()->json($movements->map(fn (MaterialStockMovement $movement): array => [
+            'id' => $movement->id,
+            'project_id' => $movement->project_id,
+            'material_storing_id' => $movement->material_storing_id,
+            'move_date' => $movement->occurred_at?->toDateString(),
+            'kind' => $movement->type,
+            'item_code' => $movement->storing?->item_code,
+            'description' => $movement->storing?->item_name,
+            'spec' => $movement->storing?->specification,
+            'size' => $movement->storing?->size,
+            'qty' => (float) $movement->qty,
+            'balance_after' => (float) $movement->balance_after,
+            'unit' => $movement->unit,
+            'heat_no' => $movement->storing?->heat_no,
+            'po_no' => $movement->storing?->receiving?->po_no,
+            'location' => $movement->to_location ?: $movement->storing?->location_detail,
+            'requestor' => $movement->creator?->name,
+            'reference_type' => $movement->reference_type,
+            'reference_id' => $movement->reference_id,
+            'department_id' => $movement->department_id,
+        ])->values());
     }
 
     public function approveAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('stock.write'), 403);
+        abort_unless($this->canDecideAdjustments($request->user()), 403, 'Akses ditolak: butuh izin menyetujui adjustment stok.');
         $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->approveAdjustment($adjustment, $request->user()));
     }
 
-    public function rejectAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
+    public function cancelAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
         abort_unless($request->user()->hasPermission('stock.write'), 403);
         $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
+        return response()->json($this->flow->cancelAdjustment($adjustment, $request->user()));
+    }
+
+    public function rejectAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
+    {
+        abort_unless($this->canDecideAdjustments($request->user()), 403, 'Akses ditolak: butuh izin menyetujui adjustment stok.');
+        $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
+
         return response()->json($this->flow->rejectAdjustment($adjustment, $request->user()));
+    }
+
+    /**
+     * Approve/reject adjustment memakai izin terpisah stock.adjust.approve
+     * (M-8). Selama kode itu belum terdaftar di katalog (menunggu track P),
+     * keputusan tetap memakai stock.write supaya alur tidak terputus.
+     */
+    private function canDecideAdjustments(User $user): bool
+    {
+        $permission = Permission::query()->where('code', 'stock.adjust.approve')->exists()
+            ? 'stock.adjust.approve'
+            : 'stock.write';
+
+        return $user->hasPermission($permission);
     }
 
     /**

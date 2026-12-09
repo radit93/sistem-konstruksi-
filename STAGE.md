@@ -262,16 +262,16 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5).
 
 **Track M (Material & BOM/BOQ)**
-- [ ] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
-- [ ] M-2 `drawing_no` dan `target_spool_no` issuing diambil dari BOM di server, bukan dari client.
-- [ ] M-3 Nomor issuing dibuat di server (sekarang dibuat di browser dan bisa dobel, lalu error 500). `issue_no` tidak bisa diedit.
-- [ ] M-4 Kebutuhan material: identitas = standard + size + schedule + unit, dan stok dialokasikan per baris, sehingga status SHORTAGE/STOCK_READY tidak saling bertentangan (S-07).
-- [ ] M-5 BOQ sync juga mengambil welding map yang belum punya `project_id` (lewat project drawing-nya). Department baris BOQ ikut ENG atau drawing, bukan null.
-- [ ] M-6 Kartu stok: qty bertanda (masuk +, keluar -) untuk semua tipe movement, diurutkan `occurred_at, id`.
-- [ ] M-7 Total harga BOM/BOQ dihitung di server. Baris APPROVED dikunci.
-- [ ] M-8 Approve adjustment memakai izin terpisah `stock.adjust.approve` (ajukan ke track P).
-- [ ] M-9 Frontend berhenti membaca tabel legacy `stock` (Overview "Mutasi Material", export CSV), ganti ke `material_stock_movements` (S-04).
-- [ ] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
+- [x] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
+- [x] M-2 `drawing_no` dan `target_spool_no` issuing diambil dari BOM di server, bukan dari client.
+- [x] M-3 Nomor issuing dibuat di server (sekarang dibuat di browser dan bisa dobel, lalu error 500). `issue_no` tidak bisa diedit.
+- [x] M-4 Kebutuhan material: identitas = standard + size + schedule + unit, dan stok dialokasikan per baris, sehingga status SHORTAGE/STOCK_READY tidak saling bertentangan (S-07).
+- [x] M-5 BOQ sync juga mengambil welding map yang belum punya `project_id` (lewat project drawing-nya). Department baris BOQ ikut ENG atau drawing, bukan null.
+- [x] M-6 Kartu stok: qty bertanda (masuk +, keluar -) untuk semua tipe movement, diurutkan `occurred_at, id`.
+- [x] M-7 Total harga BOM/BOQ dihitung di server. Baris APPROVED dikunci.
+- [x] M-8 Approve adjustment memakai izin terpisah `stock.adjust.approve` (ajukan ke track P).
+- [x] M-9 Frontend berhenti membaca tabel legacy `stock` (Overview "Mutasi Material", export CSV), ganti ke `material_stock_movements` (S-04).
+- [x] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
 
 **Track P (PM, Laporan, Overview, Akses)**
 - [ ] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
@@ -345,3 +345,8 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 
 - 2026-12-09 | - | Dokumen dibuat dari audit 9 Des | -
 - 2026-12-09 | - | Acuan UI, desain, dan palet ditetapkan: modul Engineering, token di `main.css` | Semua track frontend
+- 2026-12-09 | M | Usulan ke P (M-8): daftarkan `['stock.adjust.approve', 'material', 'Approve Adjustment Stok', 35]` di `AccessCatalog::permissions()` dan beri ke role yang berwenang menyetujui opname (usulan: kepala gudang/`material` lead, bukan semua staf material). Server sudah siap: selama kode belum terdaftar, approve/reject tetap memakai `stock.write`; begitu terdaftar, hanya pemegang `stock.adjust.approve` yang bisa. Baris `/material-adjustments` membawa `can_approve`. | P: tambah kode + matriks role; jalankan `RolePermissionSeeder`
+- 2026-12-09 | M | M-9: `app.jsx` (file panas) satu baris: loader `stockMoves` kini `/material-stock-movements` (endpoint baru, bentuk baris sama dengan data lama + `balance_after`, qty bertanda). Tabel legacy `stock` tidak lagi dibaca frontend; route `/stock` dibiarkan. M-6: migrasi `2026_12_09_034344` membalik tanda qty movement keluar lama. M-7: BOM wajib `component_type`, `size`, `material_spec` saat dibuat. | Integrator: jalankan migrasi; Overview/Laporan (PM) menampilkan tipe ledger (IN/OUT/ADJUSTMENT/...)
+- 2026-12-09 | M | M-UI: layar Material tanpa hex/rgba; KPI pakai `pcm-tile`, status pakai `pcm-chip`, tabel register `pcm-table` (kolom Aksi sticky dari CSS yang ada), header konteks project pakai `pcm-page-head`, modal bisa ditutup tombol/Esc/backdrop (hook `material/useModalDismiss.js`). Tidak ada perubahan `main.css`. Catatan untuk P: `.pcm-card .card-body` tidak punya padding karena variabel Bootstrap hanya ada di `.card`; Material memakai utilitas `p-3`, modul lain mungkin perlu aturan global. | P (opsional: aturan padding `.pcm-card > .card-body`)
+- 2026-12-09 | M | Adjustment: status baru `CANCELLED` (kolom `cancelled_at`, migrasi `2026_12_09_041438`). Pengaju membatalkan lewat `POST /material-adjustments/{id}/cancel` selama PENDING; pengaju tidak lagi bisa reject pengajuannya sendiri (sebelumnya lolos lewat API dan tercatat sebagai approver). Baris adjustment membawa `can_cancel`. | Integrator: jalankan migrasi; laporan yang menghitung status adjustment perlu mengenal CANCELLED
+- 2026-12-09 | M | Temuan untuk P (layout shell, bukan Material): di lebar HP 390px kotak WORKSPACE (JOB/Klien/Switch Project) di header menimpa judul halaman. Semua layar Material sendiri lolos audit 390px dan 1440px (tidak meluber, modal muat, Esc menutup). | P

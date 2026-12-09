@@ -177,7 +177,8 @@ function App() {
                 loadResource('/joints', setJoints),
             ]);
             const second = await Promise.all([
-                loadResource('/stock', setStockMoves),
+                // Ledger material (bukan tabel legacy stock), M-9.
+                loadResource('/material-stock-movements', setStockMoves),
                 loadResource('/inspections', setInspections),
                 loadResource('/test-packages', setTestPackages),
             ]);

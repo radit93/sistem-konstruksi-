@@ -38,7 +38,9 @@ class EngineeringBoq extends Model
     protected static function booted(): void
     {
         static::saving(function (EngineeringBoq $boq) {
-            if ($boq->rate_per_di > 0 && empty($boq->total_amount)) {
+            // Baris bertarif per DI selalu dihitung server; baris lump sum
+            // tanpa tarif memakai nilai yang diisi Engineering.
+            if ($boq->rate_per_di > 0) {
                 $boq->total_amount = round(
                     ((float) $boq->dia_inch_total * (float) $boq->rate_per_di) + (float) $boq->welding_cost_total,
                     2

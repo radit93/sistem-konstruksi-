@@ -69,7 +69,10 @@ class MaterialStoring extends Model
 
     public function movements(): HasMany
     {
-        return $this->hasMany(MaterialStockMovement::class, 'material_storing_id');
+        // Kartu stok dibaca kronologis; id memutus urutan bila waktunya sama.
+        return $this->hasMany(MaterialStockMovement::class, 'material_storing_id')
+            ->orderBy('occurred_at')
+            ->orderBy('id');
     }
 
     public function documents(): MorphMany

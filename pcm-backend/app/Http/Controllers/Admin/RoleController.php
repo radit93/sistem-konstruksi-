@@ -38,6 +38,12 @@ class RoleController extends Controller
 
         $actor = $request->user();
         if (! $actor->isSuperAdmin()) {
+            abort_if(
+                (int) ($data['level'] ?? 50) >= $actor->roleLevel(),
+                403,
+                'Akses ditolak: level role baru harus di bawah level role Anda.'
+            );
+
             $extra = array_diff($data['permissions'] ?? [], $actor->permissionCodes());
             abort_if($extra !== [], 403, 'Akses ditolak: Anda tidak memiliki izin '.implode(', ', $extra).'.');
         }
@@ -71,6 +77,23 @@ class RoleController extends Controller
         // recreate it under that exact code.
         if ($role->is_system) {
             unset($data['code']);
+        }
+
+        // Tanpa batas ini admin bisa menaikkan level role-nya sendiri, lalu
+        // memberikan role yang tadinya di atasnya.
+        $actor = $request->user();
+        if (! $actor->isSuperAdmin()) {
+            $actorLevel = $actor->roleLevel();
+            abort_if(
+                $role->code === $actor->role || (int) $role->level >= $actorLevel,
+                403,
+                'Akses ditolak: hanya role di bawah role Anda yang bisa diubah.'
+            );
+            abort_if(
+                array_key_exists('level', $data) && (int) $data['level'] >= $actorLevel,
+                403,
+                'Akses ditolak: level role harus di bawah level role Anda.'
+            );
         }
 
         $role->update($data);

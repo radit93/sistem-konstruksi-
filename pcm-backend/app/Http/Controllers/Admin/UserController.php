@@ -154,13 +154,24 @@ class UserController extends Controller
         return response()->json($this->present($user->load('department', 'roleModel')));
     }
 
-    /** Akun Super Admin hanya boleh disentuh oleh Super Admin. */
+    /**
+     * Akun Super Admin hanya boleh disentuh oleh Super Admin, dan admin lain
+     * hanya boleh mengelola akun yang role-nya di bawah role-nya sendiri.
+     */
     private function assertCanManage(Request $request, User $target): void
     {
+        $actor = $request->user();
+
         abort_if(
-            $target->isSuperAdmin() && ! $request->user()->isSuperAdmin(),
+            $target->isSuperAdmin() && ! $actor->isSuperAdmin(),
             403,
             'Akses ditolak: hanya Super Admin yang dapat mengubah akun Super Admin.'
+        );
+
+        abort_if(
+            ! $actor->isSuperAdmin() && $target->id !== $actor->id && $target->roleLevel() >= $actor->roleLevel(),
+            403,
+            'Akses ditolak: akun tersebut setara atau lebih tinggi dari role Anda.'
         );
     }
 

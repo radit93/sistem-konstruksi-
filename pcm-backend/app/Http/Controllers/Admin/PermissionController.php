@@ -39,6 +39,7 @@ class PermissionController extends Controller
         $actor = $request->user();
         if (! $actor->isSuperAdmin()) {
             abort_if($role->code === $actor->role, 403, 'Akses ditolak: tidak bisa mengubah hak akses role sendiri.');
+            abort_if((int) $role->level >= $actor->roleLevel(), 403, 'Akses ditolak: role tersebut setara atau lebih tinggi dari role Anda.');
 
             $added = array_diff($data['permissions'], $role->permissions()->pluck('code')->all(), $actor->permissionCodes());
             abort_if($added !== [], 403, 'Akses ditolak: Anda tidak memiliki izin '.implode(', ', $added).'.');

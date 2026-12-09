@@ -831,6 +831,11 @@ class CrudController extends Controller
             $this->assertTestPackageUnique((int) $data['project_id'], trim((string) $data['pkg_no']));
         }
 
+        if ($res === 'drawings') {
+            // Lokasi berkas hanya ditentukan server, tidak pernah dari input klien.
+            unset($data['scan_path']);
+        }
+
         if ($res === 'drawings' && $request->hasFile('file')) {
             $data['scan_path'] = $this->storeDrawingUpload($request);
         }
@@ -1467,6 +1472,9 @@ class CrudController extends Controller
         }
 
         if ($res === 'hse' || $res === 'hse-tbm') {
+            // Pembuat catatan tidak boleh diganti lewat edit.
+            unset($data['created_by']);
+
             if ($res === 'hse-tbm' && is_string($data['attendee_list'] ?? null)) {
                 $decoded = json_decode($data['attendee_list'], true);
                 $data['attendee_list'] = is_array($decoded) ? $decoded : null;
@@ -1525,6 +1533,10 @@ class CrudController extends Controller
             $this->appendJointMeta($joint, $request->user());
 
             return response()->json($joint);
+        }
+        if ($res === 'drawings') {
+            // Lokasi berkas hanya ditentukan server, tidak pernah dari input klien.
+            unset($data['scan_path']);
         }
         if ($res === 'drawings' && $request->hasFile('file')) {
             $oldPath = (string) ($obj->scan_path ?? '');
@@ -2145,7 +2157,7 @@ class CrudController extends Controller
         $drawing = $this->scope($request, Drawing::query(), 'drawings')->findOrFail($id);
 
         $scanPath = (string) ($drawing->scan_path ?? '');
-        abort_if($scanPath === '', 404, 'Berkas drawing tidak ditemukan.');
+        abort_if($scanPath === '' || str_contains($scanPath, '..'), 404, 'Berkas drawing tidak ditemukan.');
 
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($drawing->drawing_no ?: 'drawing-'.$drawing->id));
         $ext = pathinfo($scanPath, PATHINFO_EXTENSION) ?: 'pdf';

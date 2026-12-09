@@ -3414,6 +3414,41 @@ class PcmContractTest extends TestCase
             }
             $this->actAs('hse');
             $this->getJson('/api/system-parameters')->assertOk();
+
+            // Lokasi berkas tidak bisa diarahkan klien ke berkas lain di disk privat.
+            Storage::disk('local')->put('material-documents/rahasia.pdf', '%PDF-1.4');
+            $this->actAs('engineer');
+            $this->putJson("/api/drawings/{$drawing->id}", [
+                'scan_path' => 'drawings/../material-documents/rahasia.pdf',
+            ])->assertOk();
+            $this->assertSame('drawings/audit.pdf', $drawing->fresh()->scan_path);
+
+            $drawing->update(['scan_path' => 'drawings/../material-documents/rahasia.pdf']);
+            $this->get("/api/drawings/{$drawing->id}/file")->assertNotFound();
+        });
+    }
+
+    public function test_delegated_admin_cannot_touch_equal_or_higher_roles(): void
+    {
+        $this->rolledBack(function () {
+            $admin = User::query()->where('email', 'engineer@pcm.local')->firstOrFail();
+            $ownRole = Role::query()->where('code', $admin->role)->firstOrFail();
+            $ownRole->permissions()->syncWithoutDetaching(Permission::query()
+                ->whereIn('code', ['role.update', 'user.update', 'user.reset-password', 'access.update'])->pluck('id'));
+            $pmRole = Role::query()->where('code', 'project_manager')->firstOrFail();
+            $materialRole = Role::query()->where('code', 'material')->firstOrFail();
+            $pm = User::query()->where('email', 'manager@pcm.local')->firstOrFail();
+            $this->actAs('engineer');
+
+            $this->putJson("/api/admin/roles/{$ownRole->id}", ['level' => 999])->assertForbidden();
+            $this->putJson("/api/admin/roles/{$pmRole->id}", ['level' => 10])->assertForbidden();
+            $this->putJson("/api/admin/roles/{$materialRole->id}", ['level' => 90])->assertForbidden();
+            $this->putJson("/api/admin/roles/{$materialRole->id}", ['name' => 'Material Control'])->assertOk();
+            $this->postJson("/api/admin/users/{$pm->id}/password", ['password' => 'diambilalih'])->assertForbidden();
+            $this->putJson("/api/admin/roles/{$pmRole->id}/permissions", ['permissions' => []])->assertForbidden();
+
+            $this->assertSame(80, (int) $pmRole->fresh()->level);
+            $this->assertSame(60, (int) $ownRole->fresh()->level);
         });
     }
 

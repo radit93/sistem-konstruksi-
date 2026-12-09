@@ -61,6 +61,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Tingkat role untuk membatasi siapa boleh mengelola siapa.
+     */
+    public function roleLevel(): int
+    {
+        return (int) Role::query()->where('code', $this->role)->value('level');
+    }
+
+    /**
      * @return array<int, string>
      */
     public function permissionCodes(): array

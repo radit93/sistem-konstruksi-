@@ -3469,6 +3469,27 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_material_movement_feed_reads_ledger_not_legacy_stock(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject('AUD-DWG-FEED');
+            $lot = $this->auditLot($project, ['heat_no' => 'HT-FEED']);
+            $this->actAs('material');
+            $this->postJson('/api/material-issuings', [
+                'project_id' => $project->id, 'issue_date' => '2026-12-09', 'requestor' => 'Audit',
+                'material_storing_id' => $lot->id, 'qty' => 2,
+            ])->assertCreated();
+
+            // [M-9] Feed Overview/CSV dari material_stock_movements, terbaru di atas, qty bertanda.
+            $row = $this->getJson("/api/material-stock-movements?project_id={$project->id}")->assertOk()->json('0');
+            $this->assertSame(['OUT', -2.0, 'HT-FEED', $lot->item_name], [$row['kind'], (float) $row['qty'], $row['heat_no'], $row['description']]);
+            $this->assertNotNull($row['move_date']);
+
+            $this->actAs('hse');
+            $this->getJson('/api/material-stock-movements')->assertForbidden();
+        });
+    }
+
     public function test_size_normalisation_keeps_fractions(): void
     {
         $expected = [

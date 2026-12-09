@@ -81,6 +81,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/material-adjustments', [MaterialInventoryController::class, 'storeAdjustment']);
     Route::get('/material-returns', [MaterialInventoryController::class, 'indexReturns']);
     Route::get('/material-adjustments', [MaterialInventoryController::class, 'indexAdjustments']);
+    Route::get('/material-stock-movements', [MaterialInventoryController::class, 'indexMovements']);
     Route::post('/material-adjustments/{adjustment}/approve', [MaterialInventoryController::class, 'approveAdjustment']);
     Route::post('/material-adjustments/{adjustment}/reject', [MaterialInventoryController::class, 'rejectAdjustment']);
     Route::get('/material-masters/{type}', [MaterialMasterController::class, 'index']);

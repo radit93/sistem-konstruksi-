@@ -3,6 +3,7 @@ import { api } from '../api';
 import { can } from '../auth';
 import { localDate } from '../dates';
 import { PcmSelect } from './SearchSelect';
+import { QcProjectHeader, QcSearch } from './qaqc/QcLayout';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
 } from './hse/HseShared';
@@ -257,6 +258,24 @@ export function QaqcTab({
         });
     }, [inspections, joints, selectedProjectId, selectedDrawingNo, search, jointInProject]);
 
+    // Angka ringkas di kartu project: hanya joint dan laporan project terpilih
+    // (sebelumnya menghitung semua project).
+    const qcStats = useMemo(() => {
+        const scopedJoints = (joints || []).filter(j => !selectedProjectId || jointInProject(j));
+        const scopedIds = new Set(scopedJoints.map(j => j.id));
+        const reports = (inspections || []).filter(r => !selectedProjectId || scopedIds.has(r.joint_id)).length;
+        const count = (statuses) => scopedJoints.filter(j => statuses.includes((j.status || '').toUpperCase())).length;
+        const repair = count(['REPAIR']);
+
+        return {
+            reports,
+            visualOk: count(['VISUAL_OK', 'NDT_OK', 'TESTED']),
+            ndtOk: count(['NDT_OK', 'TESTED']),
+            repair,
+            repairRate: scopedJoints.length ? `${((repair / scopedJoints.length) * 100).toFixed(1)}%` : '-',
+        };
+    }, [joints, inspections, selectedProjectId, jointInProject]);
+
     // Handlers
     // Nomor laporan bersifat pratinjau; nomor final dibuat server saat simpan.
     const reportPreview = (joint, kind) => {
@@ -435,162 +454,77 @@ export function QaqcTab({
     };
 
     return (
-        <div className="py-4 px-3 px-lg-4">
-            {/* Header: Title & Access Notice */}
-            <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                <div>
-                    <h1 className="h3 fw-bolder text-dark mb-1">QA-QC Inspection &amp; NDT Clearance</h1>
-                    <p className="text-muted small mb-0">
-                        Kontrol Kualitas Las, Visual QC, Radiography (RT), Penetrant (PT) &amp; Defect Tracking
-                        {activeProject?.job_no ? ` (Job ${activeProject.job_no} \u2022 ASME B31.3)` : ' (ASME B31.3)'}
-                    </p>
-                </div>
-                <div>
-                    {!canEdit ? (
-                        <span className="pcm-chip pcm-chip--neutral">
-                            Mode Baca (Akses Verifikasi: QA-QC / Inspector)
-                        </span>
-                    ) : (
-                        <span className="pcm-chip pcm-chip--primary">
-                            Akses QC Aktif &bull; {user?.name || 'Inspector'}
-                        </span>
-                    )}
-                </div>
+        <div className="container-fluid px-4 py-4">
+            {/* Kartu konteks project + angka ringkas (pola Engineering / Welding Map) */}
+            <QcProjectHeader
+                project={activeProject}
+                title="QA-QC Inspection"
+                subtitle="Inspeksi visual (VT), NDT (RT, UT, PT), PMI, dan riwayat repair sambungan las"
+                readOnly={!canEdit}
+                stats={[
+                    { label: 'Laporan QC', value: qcStats.reports },
+                    { label: 'Visual OK', value: qcStats.visualOk },
+                    { label: 'NDT OK', value: qcStats.ndtOk },
+                    { label: 'Repair', value: `${qcStats.repair} / ${qcStats.repairRate}`, mono: true },
+                ]}
+            />
+
+            {/* Toolbar: cari, project, isometric */}
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <QcSearch
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Cari spool, no joint, welder, no laporan, inspector..."
+                />
+                <PcmSelect
+                    value={selectedProjectId}
+                    ariaLabel="Filter project"
+                    menuAlign="right"
+                    onChange={(e) => {
+                        const val = e.target.value;
+                        setSelectedProjectId(val);
+                        setSelectedDrawingNo('');
+                        if (onSetActiveProject) {
+                            onSetActiveProject(val);
+                        }
+                    }}
+                >
+                    <option value="">Semua project</option>
+                    {(projects || []).map(p => (
+                        <option key={p.id} value={String(p.id)}>
+                            Job {p.job_no || p.code || p.id} - {p.name}
+                        </option>
+                    ))}
+                </PcmSelect>
+                <PcmSelect
+                    value={selectedDrawingNo}
+                    ariaLabel="Filter isometric drawing"
+                    menuAlign="right"
+                    onChange={(e) => setSelectedDrawingNo(e.target.value)}
+                >
+                    <option value="">Semua isometric</option>
+                    {drawingOptions.map(d => (
+                        <option key={d.value} value={d.value}>{d.label}</option>
+                    ))}
+                </PcmSelect>
             </div>
 
-            {/* Metric KPI Cards (Acorn/Engineering Standard) */}
-            <div className="row g-3 mb-4">
-                <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card p-3">
-                        <div className="d-flex align-items-center justify-content-between mb-1">
-                            <span className="text-muted small fw-bold text-uppercase">Total Laporan QC</span>
-                            <span className="pcm-chip pcm-chip--neutral pcm-code">{inspections?.length || 0} Doc</span>
-                        </div>
-                        <div className="h3 fw-bolder text-dark mb-0">{inspections?.length || 0}</div>
-                        <div className="pcm-cell-sub small text-muted mt-1">Laporan inspeksi resmi tersimpan</div>
+            {/* Konteks isometric yang sedang difilter */}
+            {currentDrawing && (
+                <div className="bg-white border rounded px-3 py-2 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 small text-muted">
+                    <div>
+                        <span className="fw-bold me-2" style={{ color: 'var(--pcm-ink)' }}>Isometric:</span>
+                        <span className="pcm-code fw-bold me-2" style={{ color: 'var(--pcm-primary)' }}>{currentDrawing.drawing_no}</span>
+                        <span className="me-2">&bull; {currentDrawing.sheet || 'Sheet 1 of 1'}</span>
+                        <span className="me-2">&bull; Rev {currentDrawing.rev ?? '0'}</span>
+                        <span>&bull; Line: <strong>{currentDrawing.line_no || '-'}</strong> ({currentDrawing.line_service || 'Standard'})</span>
+                    </div>
+                    <div className="d-flex gap-2">
+                        <span className="pcm-chip pcm-chip--neutral pcm-code">{currentDrawing.total_joints || 0} joint</span>
+                        <span className="pcm-chip pcm-chip--neutral pcm-code">{currentDrawing.total_dia_inch || 0} dia-inch</span>
                     </div>
                 </div>
-                <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card p-3">
-                        <div className="d-flex align-items-center justify-content-between mb-1">
-                            <span className="text-muted small fw-bold text-uppercase">Visual QC Passed</span>
-                            <span className="pcm-chip pcm-chip--primary pcm-code">VT Clean</span>
-                        </div>
-                        <div className="h3 fw-bolder text-primary mb-0">
-                            {(joints || []).filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length}
-                        </div>
-                        <div className="pcm-cell-sub small text-muted mt-1">Joint berstatus Visual OK</div>
-                    </div>
-                </div>
-                <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card p-3">
-                        <div className="d-flex align-items-center justify-content-between mb-1">
-                            <span className="text-muted small fw-bold text-uppercase">NDT Cleared</span>
-                            <span className="pcm-chip pcm-chip--success pcm-code">RT / PT 100%</span>
-                        </div>
-                        <div className="h3 fw-bolder text-success mb-0">
-                            {(joints || []).filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length}
-                        </div>
-                        <div className="pcm-cell-sub small text-muted mt-1">Lolos pengujian NDT final</div>
-                    </div>
-                </div>
-                <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card p-3">
-                        <div className="d-flex align-items-center justify-content-between mb-1">
-                            <span className="text-muted small fw-bold text-uppercase">Rework / Repair Rate</span>
-                            <span className="pcm-chip pcm-chip--warning pcm-code">Target &lt; 2.0%</span>
-                        </div>
-                        <div className="h3 fw-bolder text-dark mb-0">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length > 0
-                                ? `${(((joints || []).filter(j => j.status === 'REPAIR').length / Math.max(joints?.length || 1, 1)) * 100).toFixed(1)}%`
-                                : '0.0%'}
-                        </div>
-                        <div className="pcm-cell-sub small text-muted mt-1">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length} joint butuh perbaikan
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Filter Bar: Project & Isometric Selector (Read-Only Master Integration) */}
-            <div className="pcm-card p-3 mb-4">
-                <div className="row g-2 align-items-center">
-                    <div className="col-12 col-md-3">
-                        <label className="form-label small fw-semibold text-muted mb-1">Filter Project (Master)</label>
-                        <PcmSelect
-                            value={selectedProjectId}
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setSelectedProjectId(val);
-                                setSelectedDrawingNo('');
-                                if (onSetActiveProject) {
-                                    onSetActiveProject(val);
-                                }
-                            }}
-                        >
-                            <option value="">Semua Project (Global)</option>
-                            {(projects || []).map(p => (
-                                <option key={p.id} value={String(p.id)}>
-                                    Job {p.job_no || p.code || p.id} — {p.name}
-                                </option>
-                            ))}
-                        </PcmSelect>
-                    </div>
-                    <div className="col-12 col-md-4">
-                        <label className="form-label small fw-semibold text-muted mb-1">Filter Isometric Drawing</label>
-                        <PcmSelect
-                            value={selectedDrawingNo}
-                            onChange={(e) => setSelectedDrawingNo(e.target.value)}
-                        >
-                            <option value="">Semua Isometric Drawing</option>
-                            {drawingOptions.map(d => (
-                                <option key={d.value} value={d.value}>{d.label}</option>
-                            ))}
-                        </PcmSelect>
-                    </div>
-                    <div className="col-12 col-md-5">
-                        <label className="form-label small fw-semibold text-muted mb-1">Cari Spesifik</label>
-                        <div className="input-group">
-                            <span className="input-group-text bg-light border-end-0 text-muted">
-                                <i className="cs-search" />
-                            </span>
-                            <input
-                                type="text"
-                                className="form-control border-start-0"
-                                placeholder="Cari spool, no joint, welder, no laporan, inspector..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                            {search && (
-                                <button
-                                    className="btn btn-outline-secondary"
-                                    type="button"
-                                    onClick={() => setSearch('')}
-                                >
-                                    &times;
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Read-Only Isometric Context Banner */}
-                {currentDrawing && (
-                    <div className="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 text-muted small">
-                        <div>
-                            <span className="fw-bold text-dark me-2">Isometric Aktif:</span>
-                            <span className="pcm-code fw-bold text-primary me-2">{currentDrawing.drawing_no}</span>
-                            <span className="me-2">&bull; {currentDrawing.sheet || 'Sheet 1 of 1'}</span>
-                            <span className="me-2">&bull; Rev {currentDrawing.rev ?? '0'}</span>
-                            <span>&bull; Line: <strong>{currentDrawing.line_no || '—'}</strong> ({currentDrawing.line_service || 'Standard'})</span>
-                        </div>
-                        <div className="d-flex gap-2">
-                            <span className="pcm-chip pcm-chip--neutral pcm-code">Total {currentDrawing.total_joints || 0} Joint</span>
-                            <span className="pcm-chip pcm-chip--neutral pcm-code">{currentDrawing.total_dia_inch || 0} Dia-Inch</span>
-                        </div>
-                    </div>
-                )}
-            </div>
+            )}
 
             {/* Sub-tab Navigation: Joints vs Log Laporan (LPG) */}
             <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { can } from '../auth';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
+import { QcPrimaryButton, QcProjectHeader, QcSearch } from './qaqc/QcLayout';
 import { HseModal, Field, EmptyState, fmtDate, today } from './hse/HseShared';
 
 /* --------------------------------------------------------------------------
@@ -70,20 +71,6 @@ function readinessOf(pkg) {
     if (!blinds) blockers.push('Blind belum terpasang');
 
     return { members, total, cleared, punch, blinds, blockers, ready: blockers.length === 0 };
-}
-
-function MetricCard({ label, value, hint, tone = 'primary' }) {
-    return (
-        <div className="col-6 col-lg-3">
-            <div className="pcm-card h-100 p-3">
-                <div className="text-uppercase text-muted fw-semibold" style={{ fontSize: '0.68rem', letterSpacing: '0.06em' }}>
-                    {label}
-                </div>
-                <div className={`fw-bolder text-${tone}`} style={{ fontSize: '1.6rem', lineHeight: 1.2 }}>{value}</div>
-                {hint && <div className="text-muted small">{hint}</div>}
-            </div>
-        </div>
-    );
 }
 
 export function TestPackageTab({
@@ -353,33 +340,22 @@ export function TestPackageTab({
 
     return (
         <div className="container-fluid px-4 py-4">
-            <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-                <div>
-                    <h3 className="fw-bold text-dark mb-1">Test Package &amp; Hydrotest Control</h3>
-                    <p className="text-muted mb-0 small">
-                        Paket uji tekan per sistem/line{activeProject ? ` · ${activeProject.job_no ? `[${activeProject.job_no}] ` : ''}${activeProject.name}` : ''}
-                    </p>
-                </div>
-                <div className="d-flex gap-2">
-                    {canEdit ? (
-                        <button type="button" className="btn btn-dark btn-sm px-3" onClick={openCreate}>
-                            <i className="cs-plus me-1" /> Buat Test Package
-                        </button>
-                    ) : (
-                        <span className="pcm-chip pcm-chip--neutral">Mode baca</span>
-                    )}
-                </div>
-            </div>
+            <QcProjectHeader
+                project={activeProject}
+                title="Test Package"
+                subtitle="Paket uji tekan (hydrotest / pneumatic) per sistem dan line"
+                readOnly={!canEdit}
+                stats={[
+                    { label: 'Total paket', value: summary.total },
+                    { label: 'Siap uji', value: summary.ready },
+                    { label: 'Sedang diuji', value: summary.testing },
+                    { label: 'Selesai', value: summary.done },
+                    { label: 'Punch list', value: summary.punch },
+                ]}
+            />
 
             {notice && <div className="alert alert-success py-2 small">{notice}</div>}
             {error && !editor && !detail && <div className="alert alert-danger py-2 small">{error}</div>}
-
-            <div className="row g-3 mb-4">
-                <MetricCard label="Total paket" value={summary.total} hint="pada project ini" />
-                <MetricCard label="Siap uji" value={summary.ready} hint="prasyarat terpenuhi" tone="warning" />
-                <MetricCard label="Sedang diuji" value={summary.testing} hint={`${summary.done} sudah selesai`} tone="primary" />
-                <MetricCard label="Punch list" value={summary.punch} hint="terbuka, harus nol sebelum uji" tone={summary.punch > 0 ? 'danger' : 'success'} />
-            </div>
 
             {orphanPackages.length > 0 && (
                 <div className="alert alert-warning py-2 small d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -390,40 +366,29 @@ export function TestPackageTab({
                 </div>
             )}
 
-            <div className="pcm-card">
-                <div className="d-flex flex-wrap align-items-center gap-2 p-3 border-bottom">
-                    <input
-                        type="search"
-                        className="form-control form-control-sm"
-                        style={{ maxWidth: '280px' }}
-                        placeholder="Cari nomor paket / sistem / line..."
-                        value={filters.search}
-                        onChange={(event) => setFilters({ ...filters, search: event.target.value })}
-                    />
-                    <div style={{ width: '180px' }}>
-                        <PcmSelect
-                            className="form-select form-select-sm"
-                            value={filters.status}
-                            onChange={(event) => setFilters({ ...filters, status: event.target.value })}
-                        >
-                            <option value="">Semua status</option>
-                            {STATUS_FILTER.map((status) => (
-                                <option key={status} value={status}>{STATUS_META[status].label}</option>
-                            ))}
-                        </PcmSelect>
-                    </div>
-                    {(filters.search || filters.status) && (
-                        <button
-                            type="button"
-                            className="btn btn-outline-secondary btn-sm"
-                            onClick={() => setFilters({ search: '', status: '' })}
-                        >
-                            Reset
-                        </button>
-                    )}
-                    <span className="ms-auto text-muted small">{rows.length} dari {scopedPackages.length} paket</span>
-                </div>
+            {/* Toolbar: cari, buat paket, filter status (pola Engineering) */}
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <QcSearch
+                    value={filters.search}
+                    onChange={(value) => setFilters({ ...filters, search: value })}
+                    placeholder="Cari nomor paket, sistem, atau line..."
+                />
+                {canEdit && <QcPrimaryButton onClick={openCreate}>+ Buat Test Package</QcPrimaryButton>}
+                <PcmSelect
+                    value={filters.status}
+                    ariaLabel="Filter status paket"
+                    menuAlign="right"
+                    onChange={(event) => setFilters({ ...filters, status: event.target.value })}
+                >
+                    <option value="">Semua status</option>
+                    {STATUS_FILTER.map((status) => (
+                        <option key={status} value={status}>{STATUS_META[status].label}</option>
+                    ))}
+                </PcmSelect>
+                <span className="text-muted small text-nowrap">{rows.length} dari {scopedPackages.length} paket</span>
+            </div>
 
+            <div className="pcm-card">
                 <div className="table-responsive">
                     <table className="table table-hover align-middle pcm-table mb-0">
                         <thead>
@@ -541,7 +506,10 @@ export function TestPackageTab({
                                 <button
                                     key={next}
                                     type="button"
-                                    className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-dark'}`}
+                                    className={`btn btn-sm ${next === 'PASSED' || next === 'FAILED' ? 'text-white' : 'btn-primary'}`}
+                                    style={next === 'PASSED' || next === 'FAILED'
+                                        ? { backgroundColor: `var(--pcm-${next === 'PASSED' ? 'success' : 'danger'})`, borderColor: `var(--pcm-${next === 'PASSED' ? 'success' : 'danger'})` }
+                                        : undefined}
                                     onClick={() => changeStatus(detail, next)}
                                     disabled={busy}
                                     title={statusMeta(next).hint}
@@ -559,7 +527,12 @@ export function TestPackageTab({
 
                     <div className="row g-3 mb-3">
                         <div className="col-12 col-md-8">
-                            <div className={`border rounded p-3 h-100 ${detailReadiness.ready ? 'border-success bg-success-subtle' : 'border-warning bg-warning-subtle'}`}>
+                            <div
+                                className="border rounded p-3 h-100"
+                                style={detailReadiness.ready
+                                    ? { background: 'var(--pcm-success-soft)', borderColor: 'var(--pcm-success-line)' }
+                                    : { background: 'var(--pcm-warning-soft)', borderColor: 'var(--pcm-warning-line)' }}
+                            >
                                 <div className="d-flex justify-content-between align-items-start gap-2">
                                     <div>
                                         <div className="fw-bold">
@@ -627,6 +600,49 @@ export function TestPackageTab({
                             </tbody>
                         </table>
                     </div>
+
+                    {Array.isArray(detail.test_attempts) && detail.test_attempts.length > 0 && (
+                        <div className="mt-3">
+                            <div className="pcm-form-section__title mb-2">Riwayat uji tekan</div>
+                            <div className="table-responsive border rounded">
+                                <table className="table table-sm align-middle mb-0">
+                                    <thead className="table-light">
+                                        <tr>
+                                            <th>Uji ke</th>
+                                            <th>Hasil</th>
+                                            <th>Jenis</th>
+                                            <th>Tekanan</th>
+                                            <th>Holding</th>
+                                            <th>Jadwal</th>
+                                            <th>Joint</th>
+                                            <th>Dicatat</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {detail.test_attempts.map((attempt) => (
+                                            <tr key={attempt.attempt}>
+                                                <td className="pcm-code">{attempt.attempt}</td>
+                                                <td>
+                                                    <span className={`pcm-chip ${attempt.result === 'PASSED' ? 'pcm-chip--success' : 'pcm-chip--danger'}`}>
+                                                        {attempt.result === 'PASSED' ? 'Lulus' : 'Gagal'}
+                                                    </span>
+                                                </td>
+                                                <td>{attempt.test_kind || '-'}</td>
+                                                <td className="pcm-code">{attempt.test_pressure_bar != null ? `${attempt.test_pressure_bar} bar` : '-'}</td>
+                                                <td className="pcm-code">{attempt.holding_time_min != null ? `${attempt.holding_time_min} menit` : '-'}</td>
+                                                <td>{attempt.schedule_date ? fmtDate(attempt.schedule_date) : '-'}</td>
+                                                <td className="pcm-code">{(attempt.joint_ids || []).length}</td>
+                                                <td className="small text-muted">
+                                                    {attempt.recorded_by || '-'}
+                                                    {attempt.recorded_at ? `, ${fmtDate(attempt.recorded_at)}` : ''}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
                 </HseModal>
             )}
 
@@ -642,7 +658,7 @@ export function TestPackageTab({
                     footer={(
                         <>
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={closeEditor}>Batal</button>
-                            <button type="submit" form="test-package-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="test-package-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan Paket'}
                             </button>
                         </>

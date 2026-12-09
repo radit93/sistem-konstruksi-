@@ -3602,6 +3602,16 @@ main {
     background-color: #f1f5f9 !important;
 }
 
+/* Di HP kolom Aksi yang menempel menutupi hampir seluruh lebar tabel, jadi
+   di sana Aksi ikut bergulir seperti kolom lain. */
+@media (max-width: 767.98px) {
+    .pcm-card .table-responsive > table.pcm-table:has(tbody tr td:last-child .btn) thead th:last-child,
+    .pcm-card .table-responsive > table.pcm-table:has(tbody tr td:last-child .btn) tbody td:last-child {
+        position: static;
+        box-shadow: none;
+    }
+}
+
 /* Material modal typography standard */
 .pcm-modal,
 .pcm-report-modal {
@@ -3786,4 +3796,29 @@ main {
 .section-material-warehousing .form-select {
     font-size: 0.8125rem;
     line-height: 1.45;
+}
+
+/* Logo PCM Piping di sidebar (menggantikan logo bawaan tema) */
+html[data-placement=vertical] .nav-container .nav-content .logo a {
+    width: auto !important;
+    text-decoration: none;
+}
+
+.pcm-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    line-height: 1;
+}
+
+.pcm-brand svg {
+    flex: 0 0 auto;
+}
+
+.pcm-brand__text {
+    font-family: var(--font-heading, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #ffffff;
 }

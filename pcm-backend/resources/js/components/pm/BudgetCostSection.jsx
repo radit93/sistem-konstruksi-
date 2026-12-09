@@ -119,12 +119,12 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                 category: 'Direct Cost',
                 scope_description: '',
                 unit: 'DI',
-                contract_qty: 1000,
-                unit_price: 20,
-                labor_cost: 10000000,
-                equipment_cost: 5000000,
-                consumable_cost: 5000000,
-                total_budget: 20000000,
+                contract_qty: '',
+                unit_price: '',
+                labor_cost: '',
+                equipment_cost: '',
+                consumable_cost: '',
+                total_budget: '',
                 actual_cost: 0,
                 currency: 'IDR'
             });

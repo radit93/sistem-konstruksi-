@@ -166,7 +166,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
         e.preventDefault();
         setFormError('');
         if (!form.line_no.trim() || !form.service_name.trim()) {
-            setFormError('Line Number and Service Name are required.');
+            setFormError('Nomor line dan nama service wajib diisi.');
             return;
         }
 
@@ -189,28 +189,28 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
         try {
             if (editingItem) {
                 await api.put(`/line-services/${editingItem.id}`, payload);
-                if (onToast) onToast('Line Service successfully updated.');
+                if (onToast) onToast('Line Service berhasil diperbarui.');
             } else {
                 await api.post('/line-services', payload);
-                if (onToast) onToast('New Line Service successfully added.');
+                if (onToast) onToast('Line Service berhasil ditambahkan.');
             }
             setShowModal(false);
             loadData();
         } catch (err) {
-            setFormError(err.message || 'Failed to save Line Service.');
+            setFormError(err.message || 'Gagal menyimpan Line Service.');
         } finally {
             setFormLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this Line Service?'))) return;
+        if (!(await confirmDelete('Hapus Line Service ini?'))) return;
         try {
             await api.delete(`/line-services/${id}`);
-            if (onToast) onToast('Line Service successfully deleted.');
+            if (onToast) onToast('Line Service berhasil dihapus.');
             loadData();
         } catch (err) {
-            alert(err.message || 'Failed to delete Line Service.');
+            alert(err.message || 'Gagal menghapus Line Service.');
         }
     };
 
@@ -233,7 +233,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                         <input
                             type="text"
                             className="form-control form-control-sm pcm-filter-input w-100"
-                            placeholder="Search Line No, Service, Fluid, Piping Class..."
+                            placeholder="Cari line no, service, fluida, piping class..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -246,7 +246,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                         style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
                         onClick={() => handleOpenModal()}
                     >
-                        <span>+ Add Line Service</span>
+                        <span>+ Tambah Line Service</span>
                     </button>
                 )}
             </div>
@@ -283,7 +283,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                 </th>
                                 {canEdit && (
                                     <th className="text-center" style={{ width: '160px' }}>
-                                        <span className="pcm-th-title">Action</span>
+                                        <span className="pcm-th-title">Aksi</span>
                                     </th>
                                 )}
                             </tr>
@@ -292,13 +292,13 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                             {loading ? (
                                 <tr>
                                     <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
-                                        Loading Line Service data...
+                                        Memuat data Line Service...
                                     </td>
                                 </tr>
                             ) : filteredLines.length === 0 ? (
                                 <tr>
                                     <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
-                                        No Line Service data matches the current filter.
+                                        Tidak ada Line Service yang cocok dengan filter.
                                     </td>
                                 </tr>
                             ) : (
@@ -313,21 +313,21 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                                 <span className="pcm-cell-strong d-block">{l.service_name}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-chip pcm-chip--primary pcm-code">{l.fluid_code || '—'}</span>
+                                                <span className="pcm-chip pcm-chip--primary pcm-code">{l.fluid_code || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-code small d-block font-monospace">{l.piping_class || '—'}</span>
+                                                <span className="pcm-code small d-block font-monospace">{l.piping_class || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="d-block pcm-cell-strong">{l.design_press || '—'}</span>
-                                                <span className="d-block pcm-cell-sub">{l.design_temp || '—'}</span>
+                                                <span className="d-block pcm-cell-strong">{l.design_press || '-'}</span>
+                                                <span className="d-block pcm-cell-sub">{l.design_temp || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="d-block pcm-cell-strong">{l.operating_press || '—'}</span>
-                                                <span className="d-block pcm-cell-sub">{l.operating_temp || '—'}</span>
+                                                <span className="d-block pcm-cell-strong">{l.operating_press || '-'}</span>
+                                                <span className="d-block pcm-cell-sub">{l.operating_temp || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="pcm-chip pcm-chip--primary pcm-code mb-1">{l.test_press || '—'}</span>
+                                                <span className="pcm-chip pcm-chip--primary pcm-code mb-1">{l.test_press || '-'}</span>
                                                 <span className="pcm-cell-sub d-block">({l.test_medium || 'Hydro'})</span>
                                             </td>
                                             <td className="text-center">
@@ -341,14 +341,14 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                                             className="btn btn-primary btn-sm px-3 py-1.5 fw-bold"
                                                             onClick={() => handleOpenModal(l)}
                                                         >
-                                                            Edit
+                                                            Ubah
                                                         </button>
                                                         <button
                                                             type="button"
                                                             className="btn btn-danger btn-sm px-3 py-1.5 fw-bold"
                                                             onClick={() => handleDelete(l.id)}
                                                         >
-                                                            Delete
+                                                            Hapus
                                                         </button>
                                                     </div>
                                                 </td>
@@ -365,12 +365,12 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
             {/* Modal Add / Edit */}
             {showModal && (
                 <div className="modal fade show d-block pcm-modal" style={{ zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Line Service' : 'Add New Line Service'}
+                                        {editingItem ? 'Ubah Line Service' : 'Tambah Line Service'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -526,10 +526,10 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : 'Save Line Service'}
+                                        {formLoading ? 'Menyimpan...' : 'Simpan Line Service'}
                                     </button>
                                 </div>
                             </form>

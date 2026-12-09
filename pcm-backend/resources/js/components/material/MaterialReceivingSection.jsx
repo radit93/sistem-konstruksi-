@@ -21,6 +21,14 @@ export function MaterialReceivingSection({
     const [standards, setStandards] = useState([]);
     const masters = useMaterialMasters();
     const { categories, units } = masters;
+    // Vendor yang baru ditambah dari form ini, digabung ke master tanpa memuat ulang.
+    const [addedVendors, setAddedVendors] = useState([]);
+    const [vendorDraft, setVendorDraft] = useState(null);
+    const [savingVendor, setSavingVendor] = useState(false);
+    const vendorNames = useMemo(() => Array.from(new Set([
+        ...masters.vendors.map((vendor) => vendor.name),
+        ...addedVendors,
+    ])), [masters.vendors, addedVendors]);
     const [lineNumbers, setLineNumbers] = useState([]);
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
@@ -60,6 +68,23 @@ export function MaterialReceivingSection({
     });
 
     const canEdit = can(user, 'stock.write');
+
+    const handleAddVendor = async () => {
+        const name = (vendorDraft || '').trim();
+        if (!name) return;
+        setSavingVendor(true);
+        try {
+            const vendor = await api.post('/material-masters/vendors', { name });
+            setAddedVendors((prev) => (prev.includes(vendor.name) ? prev : [...prev, vendor.name]));
+            setForm((prev) => ({ ...prev, vendor: vendor.name }));
+            setVendorDraft(null);
+            notify(`Vendor ${vendor.name} ditambahkan.`);
+        } catch (err) {
+            notify(err.message || 'Gagal menambah vendor.');
+        } finally {
+            setSavingVendor(false);
+        }
+    };
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -548,7 +573,7 @@ export function MaterialReceivingSection({
             {/* Modal Input/Edit Form */}
             {showModal && (
                 <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
-                    <div className="modal-dialog modal-lg modal-dialog-centered">
+                    <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                         <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
@@ -626,13 +651,42 @@ export function MaterialReceivingSection({
                                                 onChange={(e) => setForm({ ...form, vendor: e.target.value })}
                                             >
                                                 <option value="">Pilih Vendor</option>
-                                                {withCurrent(masters.vendors.map((vendor) => vendor.name), form.vendor).map((name) => (
+                                                {withCurrent(vendorNames, form.vendor).map((name) => (
                                                     <option key={name} value={name}>{name}</option>
                                                 ))}
                                             </PcmSelect>
                                             {/* Nama vendor disimpan sebagai snapshot pada transaksi. */}
-                                            {masters.vendors.length === 0 && (
-                                                <div className="form-text text-danger">Belum ada vendor di master. Tambahkan lewat Admin &gt; Master Parameter.</div>
+                                            {vendorNames.length === 0 && vendorDraft === null && (
+                                                <div className="form-text text-danger">Belum ada vendor di master.</div>
+                                            )}
+                                            {canEdit && vendorDraft === null && (
+                                                <button type="button" className="btn btn-link btn-sm px-0" onClick={() => setVendorDraft('')}>
+                                                    + Tambah vendor
+                                                </button>
+                                            )}
+                                            {canEdit && vendorDraft !== null && (
+                                                <div className="input-group input-group-sm mt-2">
+                                                    <input
+                                                        type="text"
+                                                        className="form-control"
+                                                        placeholder="Nama vendor baru"
+                                                        maxLength={128}
+                                                        value={vendorDraft}
+                                                        onChange={(e) => setVendorDraft(e.target.value)}
+                                                        aria-label="Nama vendor baru"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-primary"
+                                                        disabled={savingVendor || vendorDraft.trim() === ''}
+                                                        onClick={handleAddVendor}
+                                                    >
+                                                        {savingVendor ? 'Menyimpan...' : 'Simpan'}
+                                                    </button>
+                                                    <button type="button" className="btn btn-outline-secondary" onClick={() => setVendorDraft(null)}>
+                                                        Batal
+                                                    </button>
+                                                </div>
                                             )}
                                         </div>
                                         <div className="col-12 col-md-4">

@@ -44,8 +44,8 @@ export function Header({
                         {currentMenu.label}
                     </h1>
                     <nav className="breadcrumb-container d-inline-block" aria-label="breadcrumb">
-                        <ul className="breadcrumb pt-0 mb-0">
-                            <li className="breadcrumb-item">
+                        <ul className="breadcrumb pt-0 mb-0 flex-nowrap">
+                            <li className="breadcrumb-item flex-shrink-0">
                                 <a
                                     href="#overview"
                                     onClick={(e) => {
@@ -57,11 +57,11 @@ export function Header({
                                 </a>
                             </li>
                             {parentMenu && (
-                                <li className="breadcrumb-item">
+                                <li className="breadcrumb-item flex-shrink-0">
                                     {parentMenu.label}
                                 </li>
                             )}
-                            <li className="breadcrumb-item active" aria-current="page">
+                            <li className="breadcrumb-item active" aria-current="page" style={{ minWidth: 0 }}>
                                 {currentMenu.desc}
                             </li>
                         </ul>

@@ -11,6 +11,7 @@
  * Outside local the list is absent and the section does not render.
  */
 
+import { PipingMark } from './PipingLogo';
 import React, { useState } from 'react';
 import { api } from '../api';
 
@@ -54,7 +55,7 @@ export function LoginModal({ onLoginSuccess }) {
                 sidebar width, which this page does not have. */}
             <div className="pcm-login__panel" role="main">
                 <header className="pcm-login__brand">
-                    <span className="pcm-login__mark" aria-hidden="true">P</span>
+                    <span className="pcm-login__mark" aria-hidden="true"><PipingMark size={30} hollow="#1e3a8a" /></span>
                     <span className="pcm-login__brand-text">
                         <strong>PCM Piping Suite</strong>
                         <span>Piping Construction Management</span>

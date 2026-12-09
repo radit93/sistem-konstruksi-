@@ -240,7 +240,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
 
     const exportCsvMto = () => {
         if (scopedBom.length === 0) {
-            alert('No BOM data available to export.');
+            alert('Belum ada data BOM untuk diekspor.');
             return;
         }
 
@@ -357,7 +357,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
         e.preventDefault();
         setFormError('');
         if (!form.description.trim() || !form.component_type.trim()) {
-            setFormError('Component description and Component type are required.');
+            setFormError('Deskripsi dan jenis komponen wajib diisi.');
             return;
         }
 
@@ -373,36 +373,36 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
         try {
             if (editingItem) {
                 await api.put(`/bill-of-materials/${editingItem.id}`, payload);
-                if (onToast) onToast('BOM / MTO item successfully updated.');
+                if (onToast) onToast('Item BOM / MTO berhasil diperbarui.');
             } else {
                 await api.post('/bill-of-materials', payload);
-                if (onToast) onToast('New BOM / MTO item successfully added.');
+                if (onToast) onToast('Item BOM / MTO berhasil ditambahkan.');
             }
             setShowModal(false);
             loadData();
         } catch (err) {
-            setFormError(err.message || 'Failed to save BOM data.');
+            setFormError(err.message || 'Gagal menyimpan data BOM.');
         } finally {
             setFormLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this material item from the BOM?'))) return;
+        if (!(await confirmDelete('Hapus item material ini dari BOM?'))) return;
         setDeleteError('');
         try {
             await api.del(`/bill-of-materials/${id}`);
-            if (onToast) onToast('BOM item successfully deleted.');
+            if (onToast) onToast('Item BOM berhasil dihapus.');
             loadData();
         } catch (err) {
-            setDeleteError(err.message || 'Failed to delete data.');
+            setDeleteError(err.message || 'Gagal menghapus data.');
         }
     };
 
     const handleGenerateBom = async (e) => {
         e.preventDefault();
         if (!selectedGenDrawingId) {
-            alert('Please select an isometric drawing first.');
+            alert('Pilih drawing isometrik terlebih dahulu.');
             return;
         }
         setGenerating(true);
@@ -416,11 +416,11 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
             if (!proceed) return;
 
             const res = await api.post(`/drawings/${selectedGenDrawingId}/generate-bom`, {});
-            if (onToast) onToast(res.message || 'BOM successfully generated automatically.');
+            if (onToast) onToast(res.message || 'BOM berhasil dibuat otomatis.');
             setShowGenModal(false);
             loadData();
         } catch (err) {
-            alert(err.message || 'Failed to auto-generate BOM.');
+            alert(err.message || 'Gagal membuat BOM otomatis.');
         } finally {
             setGenerating(false);
         }
@@ -443,7 +443,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
         setTemplateError('');
 
         if (!templateForm.piping_class.trim() || !templateForm.component_type.trim() || !templateForm.description.trim()) {
-            setTemplateError('Piping class, component type, and description are required.');
+            setTemplateError('Piping class, jenis komponen, dan deskripsi wajib diisi.');
             return;
         }
 
@@ -453,22 +453,22 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                 material_standard_id: templateForm.material_standard_id || null,
                 ratio_formula: parseFloat(templateForm.ratio_formula) || 0,
             });
-            if (onToast) onToast('Piping class component template successfully added.');
+            if (onToast) onToast('Template komponen piping class berhasil ditambahkan.');
             setTemplateForm((prev) => ({ ...prev, description: '', material_spec: '', default_rating_sch: '' }));
             loadTemplates();
         } catch (err) {
-            setTemplateError(err.message || 'Failed to save component template.');
+            setTemplateError(err.message || 'Gagal menyimpan template komponen.');
         }
     };
 
     const handleDeleteTemplate = async (id) => {
-        if (!window.confirm('Delete this component template from piping class?')) return;
+        if (!window.confirm('Hapus template komponen ini dari piping class?')) return;
         try {
             await api.del(`/piping-class-templates/${id}`);
-            if (onToast) onToast('Component template successfully deleted.');
+            if (onToast) onToast('Template komponen berhasil dihapus.');
             loadTemplates();
         } catch (err) {
-            alert(err.message || 'Failed to delete component template.');
+            alert(err.message || 'Gagal menghapus template komponen.');
         }
     };
 
@@ -489,7 +489,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                     </p>
                 </div>
                 {canEdit && (
-                    <div className="d-flex gap-2">
+                    <div className="d-flex flex-wrap gap-2">
                         <button
                             type="button"
                             className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2"
@@ -503,14 +503,14 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                             className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"
                             style={{ borderRadius: '6px' }}
                             onClick={exportCsvMto}
-                            title="Export material requirements list to CSV file for Purchasing"
+                            title="Ekspor daftar kebutuhan material ke CSV untuk Purchasing"
                         >
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                                 <polyline points="7 10 12 15 17 10" />
                                 <line x1="12" y1="15" x2="12" y2="3" />
                             </svg>
-                            Export MTO (CSV)
+                            Ekspor MTO (CSV)
                         </button>
                         <button
                             type="button"
@@ -518,7 +518,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                             style={{ borderRadius: '6px' }}
                             onClick={() => handleOpenModal()}
                         >
-                            + Add BOM Item
+                            + Tambah Item BOM
                         </button>
                     </div>
                 )}
@@ -573,7 +573,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Search Component, Description, Specification, Tag Number..."
+                        placeholder="Cari komponen, deskripsi, spesifikasi, tag number..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -651,20 +651,20 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '15%' }}>Material Spec</th>
                                 <th className="py-3" style={{ width: '14%' }}>Quantity &amp; Weight</th>
                                 <th className="py-3" style={{ width: '18%' }}>Estimated Cost</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '10%' }}>Action</th>}
+                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '10%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
                                     <td colSpan={canEdit ? 7 : 6} className="text-center py-4 text-muted">
-                                        Loading Bill of Materials data...
+                                        Memuat data Bill of Materials...
                                     </td>
                                 </tr>
                             ) : filteredBom.length === 0 ? (
                                 <tr>
                                     <td colSpan={canEdit ? 7 : 6} className="text-center py-4 text-muted">
-                                        No matching BOM items found.
+                                        Tidak ada item BOM yang cocok.
                                     </td>
                                 </tr>
                             ) : (
@@ -730,7 +730,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 {b.size}
                                             </div>
                                             <div className="pcm-cell-sub small">
-                                                {b.rating_sch || '—'}
+                                                {b.rating_sch || '-'}
                                             </div>
                                         </td>
                                         <td>
@@ -756,7 +756,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                         </td>
                                         <td>
                                             <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
-                                                {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '—')}
+                                                {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
                                             </div>
                                             {b.unit_price > 0 && (
                                                 <div className="pcm-cell-sub small">
@@ -773,7 +773,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                         style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
                                                         onClick={() => handleOpenModal(b)}
                                                     >
-                                                        Edit
+                                                        Ubah
                                                     </button>
                                                     <button
                                                         type="button"
@@ -781,7 +781,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                         style={{ fontSize: '0.72rem' }}
                                                         onClick={() => handleDelete(b.id)}
                                                     >
-                                                        Delete
+                                                        Hapus
                                                     </button>
                                                 </div>
                                             </td>
@@ -873,7 +873,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                             value={templateForm.material_standard_id}
                                             onChange={(e) => setTemplateForm({ ...templateForm, material_standard_id: e.target.value })}
                                         >
-                                            <option value="">No standard code</option>
+                                            <option value="">Tanpa kode standar</option>
                                             {standards.map((standard) => (
                                                 <option key={standard.id} value={standard.id}>
                                                     {standard.code}
@@ -917,7 +917,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                     </div>
                                     <div className="col-6 col-md-2">
                                         <button type="submit" className="btn btn-primary btn-sm fw-bold w-100">
-                                            + Add
+                                            + Tambah
                                         </button>
                                     </div>
                                 </form>
@@ -934,13 +934,13 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <th>Unit</th>
                                                 <th>Basis</th>
                                                 <th>Ratio</th>
-                                                <th className="text-end">Action</th>
+                                                <th className="text-end">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {templateLoading ? (
                                                 <tr>
-                                                    <td colSpan={9} className="text-center py-3 text-muted">Loading templates...</td>
+                                                    <td colSpan={9} className="text-center py-3 text-muted">Memuat template...</td>
                                                 </tr>
                                             ) : templates.length === 0 ? (
                                                 <tr>
@@ -954,8 +954,8 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                         <td className="font-monospace fw-semibold">{template.piping_class}</td>
                                                         <td>{template.component_type}</td>
                                                         <td className="small">{template.description}</td>
-                                                        <td className="small">{template.default_rating_sch || '—'}</td>
-                                                        <td className="small">{template.material_spec || '—'}</td>
+                                                        <td className="small">{template.default_rating_sch || '-'}</td>
+                                                        <td className="small">{template.material_spec || '-'}</td>
                                                         <td>{template.unit}</td>
                                                         <td className="small">{template.basis}</td>
                                                         <td>{parseFloat(template.ratio_formula).toFixed(2)}</td>
@@ -1032,13 +1032,13 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Item BOM' : 'Tambah Item BOM Baru'}
+                                        {editingItem ? 'Ubah Item BOM' : 'Tambah Item BOM Baru'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -1074,7 +1074,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <option value="">Tanpa drawing</option>
                                                 {bomDrawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} — {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -1189,10 +1189,10 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 value={form.material_standard_id}
                                                 onChange={(e) => handleStandardChange(e.target.value)}
                                             >
-                                                <option value="">No standard code (match by text)</option>
+                                                <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification}
+                                                        {standard.code} - {standard.specification}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -1287,10 +1287,10 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : 'Save BOM Item'}
+                                        {formLoading ? 'Menyimpan...' : 'Simpan Item BOM'}
                                     </button>
                                 </div>
                             </form>

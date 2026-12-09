@@ -235,7 +235,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                                             </span>
                                         </td>
                                         <td className="text-muted small">
-                                            {l.created_at ? new Date(l.created_at).toLocaleString('id-ID') : '—'}
+                                            {l.created_at ? new Date(l.created_at).toLocaleString('id-ID') : '-'}
                                         </td>
                                     </tr>
                                 ))

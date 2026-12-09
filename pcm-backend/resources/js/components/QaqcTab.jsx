@@ -12,9 +12,9 @@ import {
  * ----------------------------------------------------------------------- */
 const today = () => localDate();
 
-const specLabel = (j) => [j.spec_a || j.spec_b, j.size_in ? `${j.size_in}\"` : ''].filter(Boolean).join(' ') || '—';
+const specLabel = (j) => [j.spec_a || j.spec_b, j.size_in ? `${j.size_in}\"` : ''].filter(Boolean).join(' ') || '-';
 
-const jointLabel = (j) => j.spool_no ? `${j.spool_no} · Joint #${j.seq || '—'}` : `Joint #${j.seq || j.id || '—'}`;
+const jointLabel = (j) => j.spool_no ? `${j.spool_no} · Joint #${j.seq || '-'}` : `Joint #${j.seq || j.id || '-'}`;
 
 const statusChip = (status) => ({
     PLANNED: 'pcm-chip--neutral',
@@ -206,7 +206,7 @@ export function QaqcTab({
         }
         return list.map(d => ({
             value: d.drawing_no,
-            label: `${d.drawing_no}${d.sheet ? ` (${d.sheet})` : ''} — ${d.line_no || 'No Line'}`
+            label: `${d.drawing_no}${d.sheet ? ` (${d.sheet})` : ''} - ${d.line_no || 'No Line'}`
         }));
     }, [drawings, selectedProjectId]);
 
@@ -261,8 +261,10 @@ export function QaqcTab({
     // Nomor laporan bersifat pratinjau; nomor final dibuat server saat simpan.
     const reportPreview = (joint, kind) => {
         if (!joint) return '';
-        const project = (projects || []).find(p => String(p.id) === String(selectedProjectId));
-        const jobCode = (project?.job_no || 'JOB').toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'JOB';
+        // Sama dengan server: project milik joint, job_no lalu code (E-12).
+        const projectId = joint.project_id || selectedProjectId;
+        const project = (projects || []).find(p => String(p.id) === String(projectId));
+        const jobCode = String(project?.job_no || project?.code || 'PROJECT').replace(/[^A-Za-z0-9-]/g, '').toUpperCase() || 'PROJECT';
         const isoClean = (joint.drawing_no || 'ISO').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         const seqPad = String(joint.seq || 1).padStart(2, '0');
         const kindCode = kind === 'VISUAL' ? 'VT' : kind;
@@ -287,7 +289,7 @@ export function QaqcTab({
             kind: canInspectNdt(j) && !isBoltedJoint(j) ? 'RT' : 'VISUAL',
             result: 'PASS',
             defect_type: 'NONE',
-            inspector: user?.name || 'QC Inspector',
+            inspector: user?.name || '',
             insp_date: today(),
             remarks: '',
             repair_cycle: { cycle: '', date: '', result: '' }
@@ -377,7 +379,7 @@ export function QaqcTab({
        verifikasi/penutupan tetap di tangan HSE. */
     const handleOpenHseReport = (r) => {
         const joint = (joints || []).find((j) => j.id === r.joint_id) || null;
-        const place = [joint?.line_no, joint?.drawing_no].filter(Boolean).join(' — ');
+        const place = [joint?.line_no, joint?.drawing_no].filter(Boolean).join(' - ');
         const defect = r.defect_type && r.defect_type !== 'NONE'
             ? `defect ${r.defect_type}`
             : `hasil inspeksi ${r.kind || 'QC'} ${r.result || ''}`.trim();
@@ -388,7 +390,7 @@ export function QaqcTab({
             location: place || joint?.spool_no || 'Area QA/QC',
             category: 'UNSAFE_CONDITION',
             severity: r.result === 'FAIL' ? 'HIGH' : 'MEDIUM',
-            description: `Temuan QC ${r.report_no || ''}: ${defect}${r.remarks ? ` — ${r.remarks}` : ''}`,
+            description: `Temuan QC ${r.report_no || ''}: ${defect}${r.remarks ? ` - ${r.remarks}` : ''}`,
             due_date: '',
         });
         setHsePhoto(null);
@@ -434,6 +436,16 @@ export function QaqcTab({
         if (onSelectTab) onSelectTab('hse_hazard');
     };
 
+    // KPI dihitung per project yang sedang dipilih, bukan seluruh data (E-09).
+    const kpiProjectId = selectedProjectId || activeProjectId;
+    const kpiJoints = kpiProjectId
+        ? (joints || []).filter((j) => String(j.project_id) === String(kpiProjectId))
+        : (joints || []);
+    const kpiJointIds = new Set(kpiJoints.map((j) => String(j.id)));
+    const kpiInspections = kpiProjectId
+        ? (inspections || []).filter((r) => kpiJointIds.has(String(r.joint_id)))
+        : (inspections || []);
+
     return (
         <div className="py-4 px-3 px-lg-4">
             {/* Header: Title & Access Notice */}
@@ -464,9 +476,9 @@ export function QaqcTab({
                     <div className="pcm-card p-3">
                         <div className="d-flex align-items-center justify-content-between mb-1">
                             <span className="text-muted small fw-bold text-uppercase">Total Laporan QC</span>
-                            <span className="pcm-chip pcm-chip--neutral pcm-code">{inspections?.length || 0} Doc</span>
+                            <span className="pcm-chip pcm-chip--neutral pcm-code">{kpiInspections.length} Doc</span>
                         </div>
-                        <div className="h3 fw-bolder text-dark mb-0">{inspections?.length || 0}</div>
+                        <div className="h3 fw-bolder text-dark mb-0">{kpiInspections.length}</div>
                         <div className="pcm-cell-sub small text-muted mt-1">Laporan inspeksi resmi tersimpan</div>
                     </div>
                 </div>
@@ -477,7 +489,7 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--primary pcm-code">VT Clean</span>
                         </div>
                         <div className="h3 fw-bolder text-primary mb-0">
-                            {(joints || []).filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length}
+                            {kpiJoints.filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">Joint berstatus Visual OK</div>
                     </div>
@@ -489,7 +501,7 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--success pcm-code">RT / PT 100%</span>
                         </div>
                         <div className="h3 fw-bolder text-success mb-0">
-                            {(joints || []).filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length}
+                            {kpiJoints.filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">Lolos pengujian NDT final</div>
                     </div>
@@ -501,12 +513,12 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--warning pcm-code">Target &lt; 2.0%</span>
                         </div>
                         <div className="h3 fw-bolder text-dark mb-0">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length > 0
-                                ? `${(((joints || []).filter(j => j.status === 'REPAIR').length / Math.max(joints?.length || 1, 1)) * 100).toFixed(1)}%`
+                            {kpiJoints.filter(j => j.status === 'REPAIR').length > 0
+                                ? `${((kpiJoints.filter(j => j.status === 'REPAIR').length / Math.max(kpiJoints.length || 1, 1)) * 100).toFixed(1)}%`
                                 : '0.0%'}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length} joint butuh perbaikan
+                            {kpiJoints.filter(j => j.status === 'REPAIR').length} joint butuh perbaikan
                         </div>
                     </div>
                 </div>
@@ -531,7 +543,7 @@ export function QaqcTab({
                             <option value="">Semua Project (Global)</option>
                             {(projects || []).map(p => (
                                 <option key={p.id} value={String(p.id)}>
-                                    Job {p.job_no || p.code || p.id} — {p.name}
+                                    Job {p.job_no || p.code || p.id} - {p.name}
                                 </option>
                             ))}
                         </PcmSelect>
@@ -582,7 +594,7 @@ export function QaqcTab({
                             <span className="pcm-code fw-bold text-primary me-2">{currentDrawing.drawing_no}</span>
                             <span className="me-2">&bull; {currentDrawing.sheet || 'Sheet 1 of 1'}</span>
                             <span className="me-2">&bull; Rev {currentDrawing.rev ?? '0'}</span>
-                            <span>&bull; Line: <strong>{currentDrawing.line_no || '—'}</strong> ({currentDrawing.line_service || 'Standard'})</span>
+                            <span>&bull; Line: <strong>{currentDrawing.line_no || '-'}</strong> ({currentDrawing.line_service || 'Standard'})</span>
                         </div>
                         <div className="d-flex gap-2">
                             <span className="pcm-chip pcm-chip--neutral pcm-code">Total {currentDrawing.total_joints || 0} Joint</span>
@@ -677,7 +689,7 @@ export function QaqcTab({
                                             </td>
                                             <td>
                                                 <div className="pcm-code fw-bold text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                    {j.spool_no || '—'}
+                                                    {j.spool_no || '-'}
                                                 </div>
                                                 <div className="pcm-cell-sub small text-muted">
                                                     {j.joint_type || 'Butt Weld'}
@@ -685,7 +697,7 @@ export function QaqcTab({
                                             </td>
                                             <td>
                                                 <div className="pcm-code fw-bold text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                    {j.drawing_no || '—'}
+                                                    {j.drawing_no || '-'}
                                                 </div>
                                                 <div className="pcm-cell-sub small text-muted">
                                                     {j.line_no || 'Line unassigned'}
@@ -703,7 +715,7 @@ export function QaqcTab({
                                             </td>
                                             <td className="text-center">
                                                 <div className="pcm-code fw-bold text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                    {j.welder || '—'}
+                                                    {j.welder || '-'}
                                                 </div>
                                                 <span className={`pcm-chip ${(j.shop_field || '').toLowerCase() === 'shop' ? 'pcm-chip--neutral' : 'pcm-chip--warning'}`}>
                                                     {(j.shop_field || 'SHOP').toUpperCase()}
@@ -811,7 +823,7 @@ export function QaqcTab({
                                                 </td>
                                                 <td>
                                                     <div className="pcm-code text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                        {joint?.drawing_no || '—'}
+                                                        {joint?.drawing_no || '-'}
                                                     </div>
                                                     <div className="pcm-cell-sub small text-muted">
                                                         {joint ? jointLabel(joint) : `Joint ID #${r.joint_id}`}
@@ -834,11 +846,11 @@ export function QaqcTab({
                                                 </td>
                                                 <td>
                                                     <div className="fw-semibold text-dark small">
-                                                        {r.inspector || '—'}
+                                                        {r.inspector || '-'}
                                                     </div>
                                                 </td>
                                                 <td className="text-center font-monospace small text-muted">
-                                                    {r.insp_date || '—'}
+                                                    {r.insp_date || '-'}
                                                 </td>
                                                 <td className="text-end text-nowrap">
                                                     <div className="d-inline-flex gap-1.5">
@@ -889,7 +901,7 @@ export function QaqcTab({
             {hseFinding && (
                 <HseModal
                     title="Laporkan temuan ke HSE"
-                    subtitle={`Sumber: laporan QC ${hseFinding.report.report_no || ''} — data QC tidak diduplikasi, hanya dibuat satu hazard HSE.`}
+                    subtitle={`Sumber: laporan QC ${hseFinding.report.report_no || ''} - data QC tidak diduplikasi, hanya dibuat satu hazard HSE.`}
                     size="modal-lg"
                     onClose={closeHseModal}
                     footer={hseCreated ? (
@@ -934,8 +946,8 @@ export function QaqcTab({
                                 <div className="bg-light border rounded p-3 small">
                                     <div>
                                         <span className="text-muted">Laporan QC:</span>{' '}
-                                        <strong>{hseFinding.report.report_no || '—'}</strong>
-                                        {' · '}{hseFinding.report.kind || '—'}{' · '}{hseFinding.report.result || '—'}
+                                        <strong>{hseFinding.report.report_no || '-'}</strong>
+                                        {' · '}{hseFinding.report.kind || '-'}{' · '}{hseFinding.report.result || '-'}
                                     </div>
                                     <div>
                                         <span className="text-muted">Joint:</span>{' '}
@@ -1064,11 +1076,11 @@ export function QaqcTab({
                                         <div className="row g-2 small">
                                             <div className="col-12 col-sm-6">
                                                 <span className="text-muted">Isometric Drawing:</span>{' '}
-                                                <span className="pcm-code fw-bold text-dark">{activeJoint.drawing_no || '—'}</span>
+                                                <span className="pcm-code fw-bold text-dark">{activeJoint.drawing_no || '-'}</span>
                                             </div>
                                             <div className="col-12 col-sm-6">
                                                 <span className="text-muted">Line No:</span>{' '}
-                                                <span className="pcm-code fw-bold text-dark">{activeJoint.line_no || '—'}</span>
+                                                <span className="pcm-code fw-bold text-dark">{activeJoint.line_no || '-'}</span>
                                             </div>
                                             <div className="col-12 col-sm-6">
                                                 <span className="text-muted">Spool &amp; Seq:</span>{' '}
@@ -1076,7 +1088,7 @@ export function QaqcTab({
                                             </div>
                                             <div className="col-12 col-sm-6">
                                                 <span className="text-muted">Welder / Loc:</span>{' '}
-                                                <strong className="text-dark">{activeJoint.welder || '—'}</strong> ({activeJoint.shop_field || 'SHOP'})
+                                                <strong className="text-dark">{activeJoint.welder || '-'}</strong> ({activeJoint.shop_field || 'SHOP'})
                                             </div>
                                             <div className="col-12">
                                                 <span className="text-muted">Spec &amp; Size:</span>{' '}
@@ -1403,19 +1415,19 @@ export function QaqcTab({
                                     <div className="col-12 col-sm-6 col-md-4">
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Isometric Drawing</div>
-                                            <div className="pcm-code fw-bold text-dark">{activeJoint.drawing_no || '—'}</div>
+                                            <div className="pcm-code fw-bold text-dark">{activeJoint.drawing_no || '-'}</div>
                                         </div>
                                     </div>
                                     <div className="col-12 col-sm-6 col-md-4">
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Line Number</div>
-                                            <div className="pcm-code fw-bold text-dark">{activeJoint.line_no || '—'}</div>
+                                            <div className="pcm-code fw-bold text-dark">{activeJoint.line_no || '-'}</div>
                                         </div>
                                     </div>
                                     <div className="col-12 col-sm-6 col-md-4">
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Spool Number</div>
-                                            <div className="fw-bold text-dark">{activeJoint.spool_no || '—'}</div>
+                                            <div className="fw-bold text-dark">{activeJoint.spool_no || '-'}</div>
                                         </div>
                                     </div>
                                     <div className="col-12 col-sm-6 col-md-4">
@@ -1428,7 +1440,7 @@ export function QaqcTab({
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Welder ID / Lokasi</div>
                                             <div className="fw-bold text-dark">
-                                                {activeJoint.welder || '—'} ({activeJoint.shop_field || 'SHOP'})
+                                                {activeJoint.welder || '-'} ({activeJoint.shop_field || 'SHOP'})
                                             </div>
                                         </div>
                                     </div>
@@ -1499,7 +1511,7 @@ export function QaqcTab({
                                                             </td>
                                                             <td className="small">{rep.inspector}</td>
                                                             <td className="small text-muted">{rep.insp_date}</td>
-                                                            <td className="small text-muted">{rep.remarks || '—'}</td>
+                                                            <td className="small text-muted">{rep.remarks || '-'}</td>
                                                         </tr>
                                                     ))
                                                 )}
@@ -1566,13 +1578,13 @@ export function QaqcTab({
                                     <div className="col-12 col-sm-6 col-md-4">
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Inspector</div>
-                                            <div className="fw-bold text-dark">{activeReport.inspector || '—'}</div>
+                                            <div className="fw-bold text-dark">{activeReport.inspector || '-'}</div>
                                         </div>
                                     </div>
                                     <div className="col-12 col-sm-6 col-md-4">
                                         <div className="p-2.5 bg-light rounded">
                                             <div className="text-muted small">Tanggal Uji</div>
-                                            <div className="fw-bold text-dark">{activeReport.insp_date || '—'}</div>
+                                            <div className="fw-bold text-dark">{activeReport.insp_date || '-'}</div>
                                         </div>
                                     </div>
                                     <div className="col-12 col-sm-6 col-md-6">

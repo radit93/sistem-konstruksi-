@@ -143,14 +143,14 @@ export function MaterialRequirementSection({
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Belum Terpenuhi</span>
                         <strong className="pcm-tile__value text-danger">{summary.shortage_lines}</strong>
-                        <span className="pcm-tile__unit">issued &lt; required</span>
+                        <span className="pcm-tile__unit">keluar &lt; kebutuhan</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Terpenuhi</span>
                         <strong className="pcm-tile__value text-success">{summary.fulfilled_lines}</strong>
-                        <span className="pcm-tile__unit">issued &ge; required</span>
+                        <span className="pcm-tile__unit">keluar &ge; kebutuhan</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">

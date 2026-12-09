@@ -68,24 +68,29 @@ export const SHIFTS = [
 ];
 
 const STATUS_TONE = {
-    OPEN: 'bg-danger',
-    IN_PROGRESS: 'bg-warning text-dark',
-    RESOLVED: 'bg-primary',
-    CLOSED: 'bg-success',
-    REOPENED: 'bg-danger',
-    PENDING: 'bg-warning text-dark',
-    APPROVED: 'bg-success',
-    REJECTED: 'bg-danger',
-    open: 'bg-danger',
-    closed: 'bg-success',
+    OPEN: 'pcm-chip--danger',
+    IN_PROGRESS: 'pcm-chip--warning',
+    RESOLVED: 'pcm-chip--primary',
+    CLOSED: 'pcm-chip--success',
+    REOPENED: 'pcm-chip--danger',
+    PENDING: 'pcm-chip--warning',
+    APPROVED: 'pcm-chip--success',
+    REJECTED: 'pcm-chip--danger',
+    open: 'pcm-chip--danger',
+    closed: 'pcm-chip--success',
 };
 
 export const labelOf = (list, value) => {
-    const found = list.find(([key]) => key === value);
-    return found ? found[1] : (value || '-');
+    if (!value) return '-';
+    const key = String(value).toLowerCase();
+    const found = list.find(([k]) => String(k).toLowerCase() === key);
+    if (found) return found[1];
+    // Nilai di luar daftar (mis. NEAR_MISS) ditampilkan sebagai teks biasa.
+    const text = key.replace(/_/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const toneOf = (value) => STATUS_TONE[value] || 'bg-secondary';
+export const toneOf = (value) => STATUS_TONE[value] || 'pcm-chip--neutral';
 
 export const fmtDate = (value) => {
     if (!value) return '-';
@@ -257,7 +262,7 @@ export function Field({ label, required = false, hint, children, className = 'co
 
 export function StatusBadge({ value, list }) {
     return (
-        <span className={`badge ${toneOf(value)}`}>
+        <span className={`pcm-chip ${toneOf(value)}`}>
             {list ? labelOf(list, value) : (value || '-')}
         </span>
     );

@@ -132,7 +132,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
         e.preventDefault();
         setFormError('');
         if (!form.document_no.trim() || !form.title.trim() || !form.drawing_no.trim()) {
-            setFormError('Document Number, Drawing Number, and Document Title are required.');
+            setFormError('Nomor dokumen, nomor drawing, dan judul dokumen wajib diisi.');
             return;
         }
 
@@ -140,29 +140,29 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
         try {
             if (editingItem) {
                 await api.put(`/document-controls/${editingItem.id}`, form);
-                if (onToast) onToast('Document control record successfully updated.');
+                if (onToast) onToast('Catatan document control berhasil diperbarui.');
             } else {
                 await api.post('/document-controls', form);
-                if (onToast) onToast('New document control record successfully added.');
+                if (onToast) onToast('Catatan document control berhasil ditambahkan.');
             }
             setShowModal(false);
             loadData();
         } catch (err) {
-            setFormError(err.message || 'Failed to save document control data.');
+            setFormError(err.message || 'Gagal menyimpan data document control.');
         } finally {
             setFormLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this document control record?'))) return;
+        if (!(await confirmDelete('Hapus catatan document control ini?'))) return;
         setDeleteError('');
         try {
             await api.delete(`/document-controls/${id}`);
-            if (onToast) onToast('Document record successfully deleted.');
+            if (onToast) onToast('Catatan dokumen berhasil dihapus.');
             loadData();
         } catch (err) {
-            setDeleteError(err.message || 'Failed to delete data.');
+            setDeleteError(err.message || 'Gagal menghapus data.');
         }
     };
 
@@ -182,7 +182,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                         className="btn btn-primary btn-sm fw-bold px-3 py-2"
                         onClick={() => handleOpenModal()}
                     >
-                        + Add Transmittal Document
+                        + Tambah Dokumen Transmittal
                     </button>
                 )}
             </div>
@@ -229,7 +229,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Search Document No, Drawing No, Title, Transmittal No, Receiver..."
+                        placeholder="Cari no dokumen, no drawing, judul, no transmittal, penerima..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -276,20 +276,20 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                 <th>Distributed To</th>
                                 <th>Receiver</th>
                                 <th>Transmittal No</th>
-                                {canEdit && <th className="text-end pe-3">Action</th>}
+                                {canEdit && <th className="text-end pe-3">Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
                                     <td colSpan={canEdit ? 10 : 9} className="text-center py-4 pcm-cell-sub">
-                                        Loading Document Control data...
+                                        Memuat data Document Control...
                                     </td>
                                 </tr>
                             ) : filteredDocs.length === 0 ? (
                                 <tr>
                                     <td colSpan={canEdit ? 10 : 9} className="text-center py-4 pcm-cell-sub">
-                                        No matching document records found.
+                                        Tidak ada catatan dokumen yang cocok.
                                     </td>
                                 </tr>
                             ) : (
@@ -305,9 +305,9 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                             </span>
                                         </td>
                                         <td className="pcm-cell-sub">{formatDateId(d.issued_date)}</td>
-                                        <td className="small pcm-cell-sub">{d.distributed_to || '—'}</td>
-                                        <td className="small pcm-cell-sub">{d.receiver_name || '—'}</td>
-                                        <td className="pcm-code small">{d.transmittal_no || '—'}</td>
+                                        <td className="small pcm-cell-sub">{d.distributed_to || '-'}</td>
+                                        <td className="small pcm-cell-sub">{d.receiver_name || '-'}</td>
+                                        <td className="pcm-code small">{d.transmittal_no || '-'}</td>
                                         {canEdit && (
                                             <td className="text-end pe-3">
                                                 <button
@@ -316,14 +316,14 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                                     style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
                                                     onClick={() => handleOpenModal(d)}
                                                 >
-                                                    Edit
+                                                    Ubah
                                                 </button>
                                                 <button
                                                     type="button"
                                                     className="btn btn-danger btn-sm px-2.5 py-1 fw-bold"
                                                     onClick={() => handleDelete(d.id)}
                                                 >
-                                                    Delete
+                                                    Hapus
                                                 </button>
                                             </td>
                                         )}
@@ -337,13 +337,13 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Transmittal Document' : 'Add New Transmittal Document'}
+                                        {editingItem ? 'Ubah Dokumen Transmittal' : 'Tambah Dokumen Transmittal'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -465,10 +465,10 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : 'Save Document'}
+                                        {formLoading ? 'Menyimpan...' : 'Simpan Dokumen'}
                                     </button>
                                 </div>
                             </form>

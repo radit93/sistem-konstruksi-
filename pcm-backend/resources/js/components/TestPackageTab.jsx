@@ -49,10 +49,10 @@ const normaliseStatus = (value) => {
 const statusMeta = (value) => STATUS_META[normaliseStatus(value)] || { label: value || '-', chip: 'pcm-chip--neutral', hint: '' };
 
 const jointLabel = (joint) => (joint.spool_no
-    ? `${joint.spool_no} · Joint #${joint.seq || '—'}`
+    ? `${joint.spool_no} · Joint #${joint.seq || '-'}`
     : `Joint #${joint.seq || joint.id}`);
 
-const jointPlace = (joint) => joint.line_no || joint.drawing_no || '—';
+const jointPlace = (joint) => joint.line_no || joint.drawing_no || '-';
 
 const dateValue = (value) => (value ? String(value).slice(0, 10) : '');
 
@@ -68,6 +68,7 @@ function readinessOf(pkg) {
     if (total > 0 && cleared < total) blockers.push(`${total - cleared} joint belum lolos NDT`);
     if (punch > 0) blockers.push(`${punch} punch list terbuka`);
     if (!blinds) blockers.push('Blind belum terpasang');
+    if (!(Number(pkg?.test_pressure_bar) > 0)) blockers.push('Tekanan uji belum diisi');
 
     return { members, total, cleared, punch, blinds, blockers, ready: blockers.length === 0 };
 }
@@ -362,7 +363,7 @@ export function TestPackageTab({
                 </div>
                 <div className="d-flex gap-2">
                     {canEdit ? (
-                        <button type="button" className="btn btn-dark btn-sm px-3" onClick={openCreate}>
+                        <button type="button" className="btn btn-primary btn-sm px-3" onClick={openCreate}>
                             <i className="cs-plus me-1" /> Buat Test Package
                         </button>
                     ) : (
@@ -454,11 +455,11 @@ export function TestPackageTab({
                                         <td className="text-muted">{index + 1}</td>
                                         <td>
                                             <div className="fw-bold text-dark">{pkg.pkg_no}</div>
-                                            <div className="text-muted small">{pkg.system_name || '—'}</div>
+                                            <div className="text-muted small">{pkg.system_name || '-'}</div>
                                         </td>
                                         <td>
                                             <div className="fw-semibold">{readiness.total} joint</div>
-                                            <div className="text-muted small">{pkg.line_no || '—'}</div>
+                                            <div className="text-muted small">{pkg.line_no || '-'}</div>
                                         </td>
                                         <td>
                                             <div className="d-flex align-items-center gap-2">
@@ -478,11 +479,11 @@ export function TestPackageTab({
                                         <td>
                                             <div className="fw-semibold">{pkg.test_kind || 'Hydro'}</div>
                                             <div className="text-muted small">
-                                                {pkg.test_pressure_bar != null ? `${pkg.test_pressure_bar} bar` : '—'}
+                                                {pkg.test_pressure_bar != null ? `${pkg.test_pressure_bar} bar` : '-'}
                                                 {pkg.holding_time_min ? ` · ${pkg.holding_time_min} mnt` : ''}
                                             </div>
                                         </td>
-                                        <td>{pkg.schedule_date ? fmtDate(pkg.schedule_date) : '—'}</td>
+                                        <td>{pkg.schedule_date ? fmtDate(pkg.schedule_date) : '-'}</td>
                                         <td>
                                             <span className={`pcm-chip ${meta.chip}`}>{meta.label}</span>
                                             {pkg.reinstated && <div className="text-muted small mt-1">reinstated</div>}
@@ -500,10 +501,10 @@ export function TestPackageTab({
                                                 {canEdit && (
                                                     <button
                                                         type="button"
-                                                        className="btn btn-outline-dark btn-sm px-2"
+                                                        className="btn btn-outline-primary btn-sm px-2"
                                                         onClick={() => openEdit(pkg)}
                                                     >
-                                                        Edit
+                                                        Ubah
                                                     </button>
                                                 )}
                                                 {canEdit && ['DRAFT', 'READY_FOR_TEST'].includes(normaliseStatus(pkg.status)) && (
@@ -541,10 +542,12 @@ export function TestPackageTab({
                                 <button
                                     key={next}
                                     type="button"
-                                    className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-dark'}`}
+                                    className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-primary'}`}
                                     onClick={() => changeStatus(detail, next)}
-                                    disabled={busy}
-                                    title={statusMeta(next).hint}
+                                    disabled={busy || ((next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready)}
+                                    title={(next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready
+                                        ? `Belum bisa: ${detailReadiness.blockers.join(', ')}`
+                                        : statusMeta(next).hint}
                                 >
                                     {busy ? 'Memproses…' : `→ ${statusMeta(next).label}`}
                                 </button>
@@ -580,9 +583,9 @@ export function TestPackageTab({
                         </div>
                         <div className="col-12 col-md-4">
                             <div className="border rounded p-3 h-100 small">
-                                <div><span className="text-muted">Project:</span> {detail.project?.name || activeProject?.name || '—'}</div>
-                                <div><span className="text-muted">Line:</span> {detail.line_no || '—'}</div>
-                                <div><span className="text-muted">Jadwal:</span> {detail.schedule_date ? fmtDate(detail.schedule_date) : '—'}</div>
+                                <div><span className="text-muted">Project:</span> {detail.project?.name || activeProject?.name || '-'}</div>
+                                <div><span className="text-muted">Line:</span> {detail.line_no || '-'}</div>
+                                <div><span className="text-muted">Jadwal:</span> {detail.schedule_date ? fmtDate(detail.schedule_date) : '-'}</div>
                                 <div><span className="text-muted">Punch list:</span> {detailReadiness.punch}</div>
                                 <div><span className="text-muted">Blind:</span> {detailReadiness.blinds ? 'terpasang' : 'belum'}{detail.reinstated ? ' · reinstated' : ''}</div>
                             </div>
@@ -616,10 +619,10 @@ export function TestPackageTab({
                                     <tr key={joint.id}>
                                         <td className="fw-semibold">{jointLabel(joint)}</td>
                                         <td className="text-muted small">{jointPlace(joint)}</td>
-                                        <td>{joint.size_in ? `${joint.size_in}"` : '—'}</td>
+                                        <td>{joint.size_in ? `${joint.size_in}"` : '-'}</td>
                                         <td>
                                             <span className={`pcm-chip ${JOINT_READY.includes(joint.status) ? 'pcm-chip--success' : 'pcm-chip--warning'}`}>
-                                                {joint.status || '—'}
+                                                {joint.status || '-'}
                                             </span>
                                         </td>
                                     </tr>
@@ -642,7 +645,7 @@ export function TestPackageTab({
                     footer={(
                         <>
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={closeEditor}>Batal</button>
-                            <button type="submit" form="test-package-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="test-package-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan Paket'}
                             </button>
                         </>
@@ -829,7 +832,7 @@ export function TestPackageTab({
                                             <span className="text-muted"> · {jointPlace(joint)}</span>
                                         </span>
                                         <span className={`pcm-chip ${JOINT_READY.includes(joint.status) ? 'pcm-chip--success' : 'pcm-chip--warning'}`}>
-                                            {joint.status || '—'}
+                                            {joint.status || '-'}
                                         </span>
                                     </label>
                                 ))}

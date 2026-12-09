@@ -171,7 +171,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canEdit && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Ajukan permit
                     </button>
                 )}
@@ -245,7 +245,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                         </td>
                                         <td>
                                             <StatusBadge value={row.status} list={PERMIT_STATUS} />
-                                            {expired && <div className="badge bg-danger mt-1">Kedaluwarsa</div>}
+                                            {expired && <div className="pcm-chip pcm-chip--danger mt-1">Kedaluwarsa</div>}
                                             {row.rejection_reason && (
                                                 <div className="text-danger small mt-1">{row.rejection_reason}</div>
                                             )}
@@ -270,8 +270,8 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                                 {canEdit && (
                                                     <>
                                                         {row.status !== 'CLOSED' && (
-                                                            <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                                Edit
+                                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                                Ubah
                                                             </button>
                                                         )}
                                                         {row.status === 'APPROVED' && (
@@ -307,7 +307,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-permit-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-permit-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan permit'}
                             </button>
                         </>

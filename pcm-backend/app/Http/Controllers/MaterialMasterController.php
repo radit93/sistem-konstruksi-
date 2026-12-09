@@ -9,6 +9,7 @@ use App\Models\SystemParameter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Daftar pilihan (dropdown) untuk form Material Control. Semua tipe di sini
@@ -46,6 +47,53 @@ class MaterialMasterController extends Controller
             'schedules' => $this->schedules(),
             default => $this->parameters(self::PARAMETER_TYPES[$type]),
         });
+    }
+
+    /**
+     * Tambah vendor dari form Receiving. Tanpa ini role material buntu bila
+     * master vendor kosong, karena Master Parameter hanya untuk admin.
+     * Nama yang sudah ada (abaikan besar kecil huruf) dipakai ulang dan
+     * diaktifkan kembali, jadi tidak ada vendor ganda.
+     */
+    public function storeVendor(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('stock.write'), 403);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:128'],
+        ], [
+            'name.required' => 'Nama vendor wajib diisi.',
+            'name.max' => 'Nama vendor maksimal 128 karakter.',
+        ]);
+        $name = preg_replace('/\s+/', ' ', trim($data['name']));
+
+        $existing = SystemParameter::query()
+            ->where('category', 'material_vendor')
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->first();
+        if ($existing) {
+            if (! $existing->is_active) {
+                $existing->update(['is_active' => true]);
+            }
+
+            return response()->json($existing->only(['id', 'code', 'name']));
+        }
+
+        $baseCode = Str::limit(strtoupper(Str::slug($name, '_')) ?: 'VENDOR', 56, '');
+        $code = $baseCode;
+        for ($suffix = 2; SystemParameter::query()->where('category', 'material_vendor')->where('code', $code)->exists(); $suffix++) {
+            $code = "{$baseCode}_{$suffix}";
+        }
+
+        $vendor = SystemParameter::query()->create([
+            'category' => 'material_vendor',
+            'code' => $code,
+            'name' => $name,
+            'sort_order' => (int) SystemParameter::query()->where('category', 'material_vendor')->max('sort_order') + 1,
+            'is_active' => true,
+        ]);
+
+        return response()->json($vendor->only(['id', 'code', 'name']), 201);
     }
 
     /**
@@ -112,7 +160,7 @@ class MaterialMasterController extends Controller
             ->unique('line_no')
             ->map(fn (LineService $line): array => [
                 'code' => $line->line_no,
-                'name' => $line->service_name ? "{$line->line_no} — {$line->service_name}" : $line->line_no,
+                'name' => $line->service_name ? "{$line->line_no} - {$line->service_name}" : $line->line_no,
             ])
             ->values();
     }

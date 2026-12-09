@@ -226,7 +226,7 @@ export function HseTab({
 
     const projectLabel = activeProject
         ? `${activeProject.name || 'Project'}${activeProject.job_no ? ` • JOB ${activeProject.job_no}` : ''}`
-        : `Project #${activeProjectId}`;
+        : 'Memuat data project...';
 
     return (
         <div className="container-fluid px-4 py-4">

@@ -3163,8 +3163,9 @@ class PcmContractTest extends TestCase
             ])->assertCreated()->json();
 
             foreach (['READY_FOR_TEST', 'TEST_IN_PROGRESS', 'PASSED'] as $status) {
+                // Status paket di response harus status paket, bukan status joint (E-10).
                 $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => $status])
-                    ->assertOk()->assertJsonPath('pkg_no', $pkg['pkg_no']);
+                    ->assertOk()->assertJsonPath('pkg_no', $pkg['pkg_no'])->assertJsonPath('status', $status);
             }
 
             $this->assertSame(['TESTED', 'TESTED'], [$welded->fresh()->status, $bolted->fresh()->status]);
@@ -3594,6 +3595,69 @@ class PcmContractTest extends TestCase
 
             $this->actAs('hse');
             $this->getJson('/api/material-stock-movements')->assertForbidden();
+        });
+    }
+
+    public function test_package_without_test_pressure_cannot_be_ready_for_test(): void
+    {
+        $this->rolledBack(function (): void {
+            [$project, $drawing] = $this->auditProject();
+            $this->actAs('testpackage');
+            $joint = $this->auditJoint($drawing, ['status' => 'NDT_OK']);
+
+            $pkg = $this->postJson('/api/test-packages', [
+                'project_id' => $project->id, 'system_name' => 'Tanpa Tekanan',
+                'blinds_installed' => true, 'joint_ids' => [$joint->id],
+            ])->assertCreated()->json();
+
+            $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => 'READY_FOR_TEST'])
+                ->assertStatus(422)->assertJsonValidationErrors(['test_pressure_bar']);
+
+            $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => 'READY_FOR_TEST', 'test_pressure_bar' => 12])
+                ->assertOk()->assertJsonPath('status', 'READY_FOR_TEST');
+        });
+    }
+
+    public function test_access_denied_message_uses_permission_labels_without_internals(): void
+    {
+        $this->actAs('engineer');
+
+        $response = $this->getJson('/api/stock')->assertForbidden();
+        $message = (string) $response->json('message');
+
+        $this->assertStringStartsWith('Akses ditolak', $message);
+        $this->assertStringNotContainsString('stock.view', $message);
+        $this->assertStringContainsString('Lihat Material Control', $message);
+        $this->assertArrayNotHasKey('exception', $response->json());
+        $this->assertArrayNotHasKey('trace', $response->json());
+    }
+
+    public function test_material_user_adds_vendor_from_receiving_without_duplicates(): void
+    {
+        $this->rolledBack(function (): void {
+            $name = 'PT Vendor Uji '.substr(uniqid(), -6);
+
+            $this->actAs('hse');
+            $this->postJson('/api/material-masters/vendors', ['name' => $name])->assertForbidden();
+
+            $this->actAs('material');
+            $this->postJson('/api/material-masters/vendors', ['name' => '  '])
+                ->assertStatus(422)->assertJsonValidationErrors(['name']);
+
+            $created = $this->postJson('/api/material-masters/vendors', ['name' => "  {$name}  "])
+                ->assertCreated()->json();
+            $this->assertSame($name, $created['name']);
+
+            // Nama sama beda huruf besar kecil memakai vendor yang sudah ada dan mengaktifkannya lagi.
+            SystemParameter::query()->whereKey($created['id'])->update(['is_active' => false]);
+            $again = $this->postJson('/api/material-masters/vendors', ['name' => strtoupper($name)])
+                ->assertOk()->json();
+            $this->assertSame($created['id'], $again['id']);
+            $this->assertSame(1, SystemParameter::query()
+                ->where('category', 'material_vendor')->whereRaw('LOWER(name) = ?', [strtolower($name)])->count());
+
+            $names = array_column($this->getJson('/api/material-masters/vendors')->assertOk()->json(), 'name');
+            $this->assertContains($name, $names);
         });
     }
 

@@ -278,9 +278,9 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] P-2 Hapus semua fallback `!row.project_id && project.id === 1` (sekitar 10 tempat). Backfill `project_id` lewat migrasi kalau perlu.
 - [x] P-3 Overview mengirim `project_id` ke `/overview` dan `/joints`. Joint REPAIR tetap terhitung di tahap sebelumnya.
 - [x] P-4 Polling 30 detik: lewati siklus kalau siklus sebelumnya belum selesai, berhenti saat tab tersembunyi, dan muat data per project.
-- [ ] P-5 Form budget dikosongkan. Total budget dihitung di server.
-- [ ] P-6 Kurva S: rencana dari tanggal dan bobot milestone, periode menyesuaikan durasi proyek (tidak dipotong 24 minggu).
-- [ ] P-7 Edit milestone tidak menghapus checklist aktivitas (upsert, bukan hapus-buat ulang).
+- [x] P-5 Form budget dikosongkan. Total budget dihitung di server.
+- [x] P-6 Kurva S: rencana dari tanggal dan bobot milestone, periode menyesuaikan durasi proyek (tidak dipotong 24 minggu).
+- [x] P-7 Edit milestone tidak menghapus checklist aktivitas (upsert, bukan hapus-buat ulang).
 - [ ] P-8 Izin tulis tidak boleh ikut melebar karena izin baca lintas departemen (`scope()` untuk update/delete).
 - [ ] P-9 Keamanan: throttle login per IP, `throttle:api`, token Sanctum dibuat lebih pendek, CORS dibatasi, `.env.example` diset `APP_ENV=production`. Auto login demo dari branch `neil` hanya aktif dengan flag eksplisit.
 - [ ] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.

@@ -754,6 +754,7 @@ export function MilestoneSection({
                 activities: activitiesDraft
                     .filter(a => (a.activity || '').trim() !== '')
                     .map(a => ({
+                        ...(a.id ? { id: a.id } : {}),
                         day_number: Number(a.day_number) || 1,
                         time_start: a.time_start || '08:00',
                         time_end: a.time_end || '17:00',

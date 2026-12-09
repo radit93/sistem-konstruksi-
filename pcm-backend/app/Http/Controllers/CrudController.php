@@ -1404,6 +1404,11 @@ class CrudController extends Controller
             return response()->json($obj, 201);
         }
 
+        if ($res === 'budget-items') {
+            unset($data['total_budget']);
+            $data['total_budget'] = $this->computeBudgetTotal($data);
+        }
+
         try {
             $obj = DB::transaction(function () use ($model, $data, $res) {
                 $created = $model::create($data);
@@ -1816,6 +1821,11 @@ class CrudController extends Controller
             return response()->json(
                 $obj->fresh()->load(['user:id,name,email,role', 'project:id,job_no,name,client', 'assignedBy:id,name'])
             );
+        }
+
+        if ($res === 'budget-items') {
+            unset($data['total_budget']);
+            $data['total_budget'] = $this->computeBudgetTotal($data, $obj);
         }
 
         try {
@@ -4531,33 +4541,82 @@ class CrudController extends Controller
         );
     }
 
+    private function computeBudgetTotal(array $data, ?BudgetItem $existing = null): float
+    {
+        $qty = (float) ($data['contract_qty'] ?? $existing?->contract_qty ?? 0);
+        $unitPrice = (float) ($data['unit_price'] ?? $existing?->unit_price ?? 0);
+        $labor = (float) ($data['labor_cost'] ?? $existing?->labor_cost ?? 0);
+        $equipment = (float) ($data['equipment_cost'] ?? $existing?->equipment_cost ?? 0);
+        $consumable = (float) ($data['consumable_cost'] ?? $existing?->consumable_cost ?? 0);
+
+        return round(($qty * $unitPrice) + $labor + $equipment + $consumable, 2);
+    }
+
     private function syncMilestoneActivities(ProjectMilestone $milestone, array $activities): void
     {
-        $milestone->activities()->delete();
-
+        $existing = $milestone->activities()->orderBy('id')->get()->keyBy('id');
+        $usedIds = [];
+        $keptIds = [];
         $startDate = $milestone->start_date ? Carbon::parse($milestone->start_date) : null;
+
         foreach ($activities as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
             $activityText = trim((string) ($row['activity'] ?? ''));
-            $timeStart = trim((string) ($row['time_start'] ?? '08:00'));
-            $timeEnd = trim((string) ($row['time_end'] ?? '17:00'));
             if ($activityText === '') {
                 continue;
             }
+            $timeStart = substr(trim((string) ($row['time_start'] ?? '08:00')), 0, 8);
+            $timeEnd = substr(trim((string) ($row['time_end'] ?? '17:00')), 0, 8);
             $dayNo = max(1, (int) ($row['day_number'] ?? 1));
             $workDate = ! empty($row['work_date'])
                 ? $row['work_date']
                 : ($startDate ? $startDate->copy()->addDays($dayNo - 1)->toDateString() : null);
 
-            $milestone->activities()->create([
+            $target = null;
+            $rowId = isset($row['id']) && is_numeric($row['id']) ? (int) $row['id'] : null;
+            if ($rowId && $existing->has($rowId) && ! in_array($rowId, $usedIds, true)) {
+                $target = $existing->get($rowId);
+            } else {
+                $shortText = substr($activityText, 0, 255);
+                $target = $existing->first(function (MilestoneActivity $item) use ($usedIds, $dayNo, $timeStart, $shortText): bool {
+                    return ! in_array($item->id, $usedIds, true)
+                        && (int) $item->day_number === $dayNo
+                        && (string) $item->time_start === $timeStart
+                        && (string) $item->activity === $shortText;
+                });
+            }
+
+            $attrs = [
                 'day_number' => $dayNo,
                 'work_date' => $workDate,
-                'time_start' => substr($timeStart, 0, 8),
-                'time_end' => substr($timeEnd, 0, 8),
+                'time_start' => $timeStart,
+                'time_end' => $timeEnd,
                 'activity' => substr($activityText, 0, 255),
                 'target_output' => isset($row['target_output']) ? substr((string) $row['target_output'], 0, 120) : null,
-                'is_done' => (bool) ($row['is_done'] ?? false),
-                'notes' => $row['notes'] ?? null,
-            ]);
+                'is_done' => array_key_exists('is_done', $row)
+                    ? (bool) $row['is_done']
+                    : ($target ? (bool) $target->is_done : false),
+                'notes' => array_key_exists('notes', $row)
+                    ? $row['notes']
+                    : $target?->notes,
+            ];
+
+            if ($target) {
+                $target->update($attrs);
+                $usedIds[] = $target->id;
+                $keptIds[] = $target->id;
+            } else {
+                $created = $milestone->activities()->create($attrs);
+                $keptIds[] = $created->id;
+            }
+        }
+
+        if ($keptIds === []) {
+            $milestone->activities()->delete();
+        } else {
+            $milestone->activities()->whereNotIn('id', $keptIds)->delete();
         }
     }
 }

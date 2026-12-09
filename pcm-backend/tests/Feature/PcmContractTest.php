@@ -4321,4 +4321,76 @@ class PcmContractTest extends TestCase
             $this->assertNotContains($msB->id, array_column($this->getJson("/api/project-milestones?project_id={$projectA->id}")->assertOk()->json(), 'id'));
         });
     }
+
+    public function test_budget_item_total_is_computed_on_server(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $this->actAs('project_manager');
+
+            $created = $this->postJson('/api/budget-items', [
+                'project_id' => $project->id,
+                'item_code' => 'BUD-CALC-'.uniqid(),
+                'scope_description' => 'Fabrikasi Pipa',
+                'contract_qty' => 2,
+                'unit_price' => 150000,
+                'labor_cost' => 500000,
+                'equipment_cost' => 250000,
+                'consumable_cost' => 100000,
+                'total_budget' => 999999999,
+            ])->assertCreated()->json();
+
+            $this->assertEquals(1150000, (float) $created['total_budget']);
+
+            $updated = $this->putJson("/api/budget-items/{$created['id']}", [
+                'labor_cost' => 600000,
+                'total_budget' => 1,
+            ])->assertOk()->json();
+
+            $this->assertEquals(1250000, (float) $updated['total_budget']);
+        });
+    }
+
+    public function test_milestone_update_upserts_activities_without_deleting_ids_or_progress(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $pm = $this->actAs('project_manager');
+
+            $created = $this->postJson('/api/project-milestones', [
+                'project_id' => $project->id,
+                'user_id' => $pm->id,
+                'code' => 'MS-UPSERT-'.uniqid(),
+                'name' => 'Upsert Test',
+                'start_date' => '2026-12-01',
+                'target_date' => '2026-12-05',
+                'activities' => [
+                    ['day_number' => 1, 'time_start' => '08:00', 'time_end' => '10:00', 'activity' => 'Aktivitas 1'],
+                    ['day_number' => 1, 'time_start' => '10:00', 'time_end' => '12:00', 'activity' => 'Aktivitas 2'],
+                ],
+            ])->assertCreated()->json();
+
+            $act1 = $created['activities'][0];
+            $act2 = $created['activities'][1];
+
+            $this->patchJson("/api/milestone-activities/{$act1['id']}/toggle", ['is_done' => true])->assertOk();
+            $this->patchJson("/api/milestone-activities/{$act1['id']}/note", ['notes' => 'Catatan awal'])->assertOk();
+
+            $updated = $this->putJson("/api/project-milestones/{$created['id']}", [
+                'name' => 'Upsert Test Edited',
+                'activities' => [
+                    ['id' => $act1['id'], 'day_number' => 1, 'time_start' => '08:00', 'time_end' => '10:00', 'activity' => 'Aktivitas 1 Revisi'],
+                    ['day_number' => 2, 'time_start' => '08:00', 'time_end' => '11:00', 'activity' => 'Aktivitas 3 Baru'],
+                ],
+            ])->assertOk()->json();
+
+            $this->assertCount(2, $updated['activities']);
+            $kept = collect($updated['activities'])->firstWhere('id', $act1['id']);
+            $this->assertNotNull($kept);
+            $this->assertSame('Aktivitas 1 Revisi', $kept['activity']);
+            $this->assertTrue((bool) $kept['is_done']);
+            $this->assertSame('Catatan awal', $kept['notes']);
+            $this->assertNull(collect($updated['activities'])->firstWhere('id', $act2['id']));
+        });
+    }
 }

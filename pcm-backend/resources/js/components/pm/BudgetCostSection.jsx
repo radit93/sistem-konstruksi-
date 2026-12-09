@@ -19,13 +19,12 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
         category: 'Direct Cost',
         scope_description: '',
         unit: 'DI',
-        contract_qty: 0,
-        unit_price: 0,
-        labor_cost: 0,
-        equipment_cost: 0,
-        consumable_cost: 0,
-        total_budget: 0,
-        actual_cost: 0,
+        contract_qty: '',
+        unit_price: '',
+        labor_cost: '',
+        equipment_cost: '',
+        consumable_cost: '',
+        actual_cost: '',
         currency: 'IDR'
     });
 
@@ -103,19 +102,18 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                 category: item.category || 'Direct Cost',
                 scope_description: item.scope_description || '',
                 unit: item.unit || 'DI',
-                contract_qty: item.contract_qty || 0,
-                unit_price: item.unit_price || 0,
-                labor_cost: item.labor_cost || 0,
-                equipment_cost: item.equipment_cost || 0,
-                consumable_cost: item.consumable_cost || 0,
-                total_budget: item.total_budget || 0,
-                actual_cost: item.actual_cost || 0,
+                contract_qty: item.contract_qty ?? '',
+                unit_price: item.unit_price ?? '',
+                labor_cost: item.labor_cost ?? '',
+                equipment_cost: item.equipment_cost ?? '',
+                consumable_cost: item.consumable_cost ?? '',
+                actual_cost: item.actual_cost ?? '',
                 currency: 'IDR'
             });
         } else {
             setEditingItem(null);
             setForm({
-                item_code: `BUD-${String(budgetList.length + 1).padStart(2, '0')}`,
+                item_code: '',
                 category: 'Direct Cost',
                 scope_description: '',
                 unit: 'DI',
@@ -124,13 +122,21 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                 labor_cost: '',
                 equipment_cost: '',
                 consumable_cost: '',
-                total_budget: '',
-                actual_cost: 0,
+                actual_cost: '',
                 currency: 'IDR'
             });
         }
         setShowModal(true);
     };
+
+    const computedTotalBudget = useMemo(() => {
+        const qty = parseFloat(form.contract_qty) || 0;
+        const unitPrice = parseFloat(form.unit_price) || 0;
+        const labor = parseFloat(form.labor_cost) || 0;
+        const equip = parseFloat(form.equipment_cost) || 0;
+        const cons = parseFloat(form.consumable_cost) || 0;
+        return Math.round(((qty * unitPrice) + labor + equip + cons) * 100) / 100;
+    }, [form.contract_qty, form.unit_price, form.labor_cost, form.equipment_cost, form.consumable_cost]);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -143,12 +149,15 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
         setFormLoading(true);
         try {
             const payload = {
-                ...form,
+                item_code: form.item_code.trim(),
+                category: form.category,
+                scope_description: form.scope_description.trim(),
+                unit: form.unit.trim() || 'DI',
+                currency: form.currency || 'IDR',
                 project_id: project?.id,
                 labor_cost: parseFloat(form.labor_cost) || 0,
                 equipment_cost: parseFloat(form.equipment_cost) || 0,
                 consumable_cost: parseFloat(form.consumable_cost) || 0,
-                total_budget: parseFloat(form.total_budget) || 0,
                 actual_cost: parseFloat(form.actual_cost) || 0,
                 contract_qty: parseFloat(form.contract_qty) || 0,
                 unit_price: parseFloat(form.unit_price) || 0,
@@ -423,15 +432,10 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.labor_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const lc = parseFloat(val) || 0;
-                                                    const eq = parseFloat(form.equipment_cost) || 0;
-                                                    const cs = parseFloat(form.consumable_cost) || 0;
-                                                    setForm(prev => ({ ...prev, labor_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, labor_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
@@ -439,15 +443,10 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.equipment_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const eq = parseFloat(val) || 0;
-                                                    const lc = parseFloat(form.labor_cost) || 0;
-                                                    const cs = parseFloat(form.consumable_cost) || 0;
-                                                    setForm(prev => ({ ...prev, equipment_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, equipment_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
@@ -455,25 +454,20 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.consumable_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const cs = parseFloat(val) || 0;
-                                                    const lc = parseFloat(form.labor_cost) || 0;
-                                                    const eq = parseFloat(form.equipment_cost) || 0;
-                                                    setForm(prev => ({ ...prev, consumable_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, consumable_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
-                                            <label className="form-label small fw-bold">Total Budget (Rp)</label>
+                                            <label className="form-label small fw-bold">Total Budget (Otomatis)</label>
                                             <input
-                                                type="number"
-                                                step="1"
-                                                className="form-control fw-bold font-monospace"
-                                                value={form.total_budget}
-                                                onChange={(e) => setForm({ ...form, total_budget: e.target.value })}
+                                                type="text"
+                                                className="form-control fw-bold font-monospace bg-light"
+                                                value={formatRupiah(computedTotalBudget)}
+                                                readOnly
+                                                tabIndex={-1}
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">

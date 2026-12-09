@@ -120,6 +120,54 @@ Semua perubahan saldo lewat `app/Services/MaterialFlowService.php` di dalam `DB:
 - Pesan error untuk user: Bahasa Indonesia, tanpa kode permission, nama model, atau SQLSTATE.
 - Setiap perbaikan bug **wajib** disertai test di `tests/Feature/`. Test membuat datanya sendiri (project, drawing, joint) dan tidak bergantung pada data seed.
 
+### Acuan visual utama: modul Engineering (role `engineer`)
+
+**Semua UI, desain, dan palet warna mengacu pada modul Engineering.** Kalau modul lain berbeda dengan Engineering, yang benar adalah Engineering.
+
+- Layar acuan: login sebagai engineer, lalu buka Isometric Drawing, Welding Map, BOM, dan BOQ. Kodenya ada di `resources/js/components/EngineeringTab.jsx` dan `resources/js/components/engineering/*`.
+- Sebelum membuat atau mengubah layar, **buka layar Engineering yang paling mirip dan tiru strukturnya**:
+  - header band navy berisi judul dan konteks project;
+  - deretan tile KPI (`pcm-tile`) yang angkanya dari API;
+  - card (`pcm-card`);
+  - tabel register dengan kolom yang dipadatkan (dua data yang selalu dibaca bersama ditaruh dalam satu sel, ditambah sub-line `pcm-cell-sub`);
+  - kolom AKSI selalu terlihat;
+  - modal yang bisa ditutup lewat tombol, Esc, dan klik backdrop;
+  - chip status (`pcm-chip`).
+- Penjelasan alasan tiap keputusan ada di `pcm-backend/DESIGN.md` (bagian 2 sampai 10 dan "Engineering" di bagian 11).
+
+**Palet: pakai token CSS, jangan menulis hex.** Token didefinisikan di `pcm-backend/public/acorn/css/main.css` (`:root`, sekitar baris 537). Tulis `var(--pcm-primary)`, bukan `#1e40af`.
+
+| Token | Nilai | Dipakai untuk |
+|---|---|---|
+| `--pcm-primary` / `--pcm-primary-dark` | `#1e40af` / `#1e3a8a` | Satu-satunya warna aksen: tombol utama, link, menu aktif |
+| `--pcm-primary-soft` / `--pcm-primary-line` | `#f1f5f9` / `#94a3b8` | Latar dan garis aksen lembut |
+| `--pcm-navy` sampai `--pcm-navy-deep` | `#0d3b66` sampai `#001e3d` | **Hanya** untuk header band halaman (satu-satunya tempat gradien) |
+| `--pcm-ink`, `--pcm-body`, `--pcm-muted` | `#0f172a`, `#1e293b`, `#475569` | Teks: judul, isi, keterangan |
+| `--pcm-line`, `--pcm-line-soft` | `#cbd5e1`, `#e2e8f0` | Border dan pemisah |
+| `--pcm-surface`, `--pcm-canvas` | `#ffffff`, `#f8fafc` | Card dan latar halaman |
+| `--pcm-success` (+ `-soft`, `-line`) | `#15803d` | Status nyata: PASS, ACCEPTED, APPROVED, PASSED, CLOSED |
+| `--pcm-warning` (+ `-soft`, `-line`, `-ink`) | `#b45309` | Status nyata: PENDING, HOLD, IN_PROGRESS, REPAIR, READY_FOR_TEST |
+| `--pcm-danger` (+ `-soft`, `-line`) | `#b91c1c` | Status nyata: FAIL, REJECTED, FAILED, dan error form |
+| (netral, chip abu-abu) | | DRAFT, PLANNED, CANCELLED |
+
+Aturan visual (sama dengan Engineering):
+- Warna status hanya untuk status sungguhan, tidak untuk dekorasi.
+- **Dilarang:**
+  - warna di luar token, misalnya Tailwind `sky`, `rose`, `emerald`, `purple`, `indigo`, `teal`, atau warna Google `#1a73e8` / `#d93025`;
+  - gradien selain di header band;
+  - glow, neon, atau emoji.
+- Radius cuma 3: `--pcm-radius-chip` 6px, `--pcm-radius-control` 8px, `--pcm-radius-card` 12px. Tanpa bentuk pil.
+- Bayangan cuma 2: `--pcm-elev-1` (card, tile, toolbar) dan `--pcm-elev-2` (khusus modal). Hover mengubah warna border, bukan bayangan.
+- Font:
+  - Nunito Sans (`--font`) untuk isi;
+  - Montserrat (`--font-heading`) untuk judul dan angka KPI;
+  - `--pcm-mono` untuk nomor drawing, line, joint, dan job.
+- Ikon: Heroicons outline inline. Jangan mencampur set ikon lain.
+- Gerakan: hanya hover/focus dan fade singkat. Dari sisi suasana: tenang, rapat, dan seragam antar modul.
+- Kalau butuh komponen atau warna yang belum ada di Engineering atau di token: **jangan mengarang**. Tanyakan ke track P (pemilik `main.css`), lalu tambahkan sebagai token baru.
+
+Catatan: `DESIGN.md` masih menulis `--pcm-primary` = `#1d4ed8`, sedangkan `main.css` memakai `#1e40af`. Yang berlaku adalah nilai di `main.css`. Karena itu selalu pakai `var(...)`, jangan hex.
+
 ### Frontend
 - Ikuti `pcm-backend/DESIGN.md`. Pakai kelas yang sudah ada: `pcm-card`, `pcm-tile`, `pcm-chip`, `pcm-btn`, `pcm-state`, `pcm-form-section`, `pcm-modal`.
 - Pakai helper yang ada, jangan buat ulang:
@@ -150,7 +198,7 @@ Hal-hal di bawah ini dipakai banyak track. **Sebelum mengubahnya, umumkan di gru
 4. Bentuk respons API yang dipakai layar lain (misalnya `/overview`, `/joints`, `allowed_transitions`).
 5. `app.jsx` (loader data global dan polling) serta `Sidebar.jsx`. Ubah seminimal mungkin dan beri tahu integrator.
 
-**File panas:** `CrudController.php`, `AccessCatalog.php`, `app.jsx`, `Sidebar.jsx`, `api.js`, `PcmContractTest.php`. Edit hanya fungsi milik track-mu, jangan memindahkan atau mengurutkan ulang fungsi, lalu merge `origin/main` sesering mungkin.
+**File panas:** `CrudController.php`, `AccessCatalog.php`, `app.jsx`, `Sidebar.jsx`, `api.js`, `PcmContractTest.php`, `public/acorn/css/main.css`. Edit hanya fungsi milik track-mu, jangan memindahkan atau mengurutkan ulang fungsi, lalu merge `origin/main` sesering mungkin.
 
 ---
 
@@ -177,7 +225,7 @@ Hal-hal di bawah ini dipakai banyak track. **Sebelum mengubahnya, umumkan di gru
 | **J**: Joint & Fabrikasi | `neil` | Status joint, welding map ke joint, Fabrication/Erection UI | `FabricationTab.jsx`, `FieldErectionTab.jsx`, `components/construction/*`; fungsi joint/welding-map di `CrudController` |
 | **Q**: QA/QC & Test Package | `bangil` | Inspeksi, repair, test package, readiness | `QaqcTab.jsx`, `TestPackageTab.jsx`, `components/qaqc/*`; fungsi inspection/test-package di `CrudController` |
 | **M**: Material & BOM/BOQ | `radit` | Stok, issuing, retur, adjustment, kebutuhan material, BOM/BOQ | `components/material/*`, `Material*Controller`, `MaterialFlowService`, `MaterialRequirementService`, `AutoBomService`, `BoqSyncService` |
-| **P**: PM, Laporan, Overview, Akses | `stya` | Overview, S-curve, budget, daily log, milestone, laporan/PDF, `AccessCatalog`, admin | `OverviewTab.jsx`, `ProjectManagerTab.jsx`, `components/pm/*`, `AccessCatalog.php`, `Admin/*` |
+| **P**: PM, Laporan, Overview, Akses | `stya` | Overview, S-curve, budget, daily log, milestone, laporan/PDF, `AccessCatalog`, admin | `OverviewTab.jsx`, `ProjectManagerTab.jsx`, `components/pm/*`, `AccessCatalog.php`, `Admin/*`, token desain di `public/acorn/css/main.css` |
 | **H**: HSE | `gabby` | Permit, hazard, TBM, man-hours, log | `HseTab.jsx`, `components/hse/*`; fungsi hse di `CrudController` |
 | **Integrator** | _isi (usulan: `radit`)_ | Merge semua branch ke `main`, build `app.js`, jalankan test penuh | - |
 
@@ -201,6 +249,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] J-4 Default kolom `joints.status` di DB jadi `PLANNED` (S-11).
 - [ ] J-5 (D-2) Sambungkan Issuing material ke status joint RECEIVED/ISSUED. Koordinasi dengan track M.
 - [ ] J-6 Fabrication bisa melihat alasan REPAIR (hasil inspeksi FAIL) di layar joint. Butuh izin baca inspeksi, ajukan ke track P.
+- [ ] J-UI Samakan Construction Shop, Construction Fill, dan Field Erection dengan acuan Engineering (bagian 5).
 
 **Track Q (QA/QC & Test Package)**
 - [ ] Q-1 Hapus atau koreksi laporan FAIL tidak boleh menaikkan joint yang sudah di-reweld ke VISUAL_OK/NDT_OK (`recomputeJointStatus`). Blokir perubahan FAIL setelah joint keluar dari REPAIR.
@@ -210,6 +259,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] Q-5 Nomor laporan inspeksi dan nomor paket dibuat di server dengan lock, tanpa duplikat.
 - [ ] Q-6 REINSTATED: paket menjadi REINSTATED, maka joint-nya juga REINSTATED (tambahkan ke daftar status dan stepper). Koordinasi dengan track P (progress 97%).
 - [ ] Q-7 Rapikan kode mati di `store()` (S-17).
+- [ ] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5).
 
 **Track M (Material & BOM/BOQ)**
 - [ ] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
@@ -221,6 +271,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] M-7 Total harga BOM/BOQ dihitung di server. Baris APPROVED dikunci.
 - [ ] M-8 Approve adjustment memakai izin terpisah `stock.adjust.approve` (ajukan ke track P).
 - [ ] M-9 Frontend berhenti membaca tabel legacy `stock` (Overview "Mutasi Material", export CSV), ganti ke `material_stock_movements` (S-04).
+- [ ] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
 
 **Track P (PM, Laporan, Overview, Akses)**
 - [ ] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
@@ -235,6 +286,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.
 - [ ] P-11 (D-1, D-5, D-6, D-7) Terapkan keputusan role di `AccessCatalog.php` dan migrasi permission.
 - [ ] P-12 Pesan error ramah: locale `id` untuk validasi, sembunyikan kode permission dan nama model (S-10).
+- [ ] P-UI Samakan PM, Overview, dan Laporan dengan acuan Engineering. Ganti warna Google `#1a73e8`/`#d93025` dan hex lain di `components/pm/*` dengan token. Perbarui `DESIGN.md` bagian 3 supaya nilai `--pcm-primary` sama dengan `main.css`.
 
 **Track H (HSE)**
 - [ ] H-1 **Bug blocker:** tombol "Tanggapi" hazard tidak bisa disimpan, karena validasi PIC eksternal tetap jalan di mode respond (`HseHazardSection.jsx` `openRespond`/`submit`). Jalankan validasi PIC hanya kalau `mode !== 'respond'`.
@@ -245,6 +297,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] H-6 Identitas pelapor hazard diambil dari user login (kecuali anonim).
 - [ ] H-7 Batas hari pakai WIB: set `APP_TIMEZONE=Asia/Jakarta` atau hitung overdue di server dengan zona yang sama (koordinasi dengan integrator, karena ini setting global).
 - [ ] H-8 (D-4) Alur pengajuan PTW oleh pelaksana.
+- [ ] H-UI Samakan semua layar HSE dengan acuan Engineering (bagian 5).
 
 ### Stage 2: Integrasi dan uji alur (semua orang)
 - [ ] Integrator merge semua branch ke `main`, menjalankan `php artisan test` (wajib hijau) dan `npm run build`, lalu commit `app.js`.
@@ -271,7 +324,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 1. Kode hanya menyentuh wilayah track-mu (atau sudah dikoordinasikan).
 2. Ada test Feature yang gagal sebelum diperbaiki dan lulus sesudahnya. `php artisan test` hijau di DB test.
 3. `vendor/bin/pint --dirty` bersih. `npm run build` berhasil (tapi `app.js` **tidak** di-commit).
-4. UI sudah dicoba di browser dengan login role yang relevan: loading, kosong, dan error tampil benar.
+4. UI sudah dicoba di browser dengan login role yang relevan: loading, kosong, dan error tampil benar. Tampilannya konsisten dengan layar Engineering, dan tidak ada hex atau warna baru di luar token.
 5. Commit memakai ID tugas, push ke branch sendiri, centang checkbox di file ini (**hanya baris milikmu**).
 6. Kalau mengubah kontrak (bagian 6), sudah ada catatan di Log Kontrak.
 
@@ -279,7 +332,8 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 
 - Jangan mengubah file di luar track tanpa izin user. Kalau perlu, tulis usulan dan tanya.
 - Jangan mengimplementasi tugas bertanda (D-x) yang keputusannya masih `_belum_`.
-- Jangan mengubah migrasi lama, `AccessCatalog.php` (kecuali track P), `public/build/app.js`, atau `.env` orang lain.
+- Untuk UI: tiru layar Engineering dan pakai token `var(--pcm-*)`. Jangan mengarang warna, komponen, atau gaya baru.
+- Jangan mengubah migrasi lama, `AccessCatalog.php` dan `main.css` (kecuali track P), `public/build/app.js`, atau `.env` orang lain.
 - Jangan menjalankan `vite build`, `migrate:fresh`, atau test ke DB `pcm_dashboard`.
 - Jangan merge ke `main` atau push ke branch orang lain.
 - Kalau menemukan bug di track lain: **jangan diperbaiki**. Catat di bagian 11 dengan nama track pemiliknya.
@@ -290,3 +344,4 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 
 - 2026-12-09 | - | Dokumen dibuat dari audit 9 Des | -
+- 2026-12-09 | - | Acuan UI, desain, dan palet ditetapkan: modul Engineering, token di `main.css` | Semua track frontend

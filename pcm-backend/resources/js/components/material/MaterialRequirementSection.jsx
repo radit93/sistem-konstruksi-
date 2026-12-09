@@ -301,10 +301,16 @@ export function MaterialRequirementSection({
                                                 )}
                                             </td>
                                             <td className="text-end text-nowrap">
+                                                {/* Stok jatah baris ini; total stok identitas yang sama di sub-line. */}
                                                 <div className="fw-semibold text-dark">{formatQty(row.stock_balance)} {row.unit}</div>
-                                                <div className={`small ${row.procurement === 'STOCK_READY' ? 'text-success' : 'text-warning'}`}>
-                                                    {row.procurement === 'STOCK_READY' ? 'Stok siap' : 'Perlu pengadaan'}
-                                                </div>
+                                                {row.procurement === 'NONE' ? (
+                                                    <div className="small text-muted">Tidak perlu stok</div>
+                                                ) : row.procurement === 'STOCK_READY' ? (
+                                                    <div className="small text-success">Stok siap dikeluarkan</div>
+                                                ) : (
+                                                    <div className="small text-warning">Pengadaan {formatQty(row.to_procure_qty)} {row.unit}</div>
+                                                )}
+                                                <div className="small text-muted">Total stok {formatQty(row.stock_total)} {row.unit}</div>
                                             </td>
                                             <td className="text-end text-nowrap text-muted">
                                                 {formatQty(row.received_qty)} {row.unit}

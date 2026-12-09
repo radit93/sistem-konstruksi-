@@ -3281,6 +3281,33 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_material_requirement_allocates_stock_per_row_by_full_identity(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject('AUD-DWG-REQ');
+            $this->auditLot($project, ['stock_in' => 6, 'balance' => 6, 'schedule_rating' => 'Sch 40']);
+            $this->auditLot($project, ['size' => '2', 'stock_in' => 50, 'balance' => 50, 'schedule_rating' => 'Sch 40']);
+            $bom = fn (string $spool, string $size) => BillOfMaterial::create([
+                'project_id' => $project->id, 'drawing_id' => $drawing->id, 'spool_no' => $spool,
+                'component_type' => 'Elbow 90 LR', 'description' => 'Elbow', 'size' => $size, 'rating_sch' => 'SCH40',
+                'material_spec' => 'ASTM A234 WPB', 'qty' => 5, 'unit' => 'buah',
+            ]);
+            $bom('SP-01', '4"');
+            $bom('SP-02', '4"');
+            $bom('SP-03', '3"');
+            $this->actAs('material');
+
+            $rows = collect($this->getJson("/api/material-requirements?project_id={$project->id}")->assertOk()->json('rows'))
+                ->keyBy('spool_no');
+
+            // [M-4] Stok 6 pcs ukuran 4" dibagi: SP-01 dapat 5 (siap), SP-02 sisa 1 (pengadaan 4).
+            $this->assertSame([5, 'STOCK_READY', 6], [$rows['SP-01']['stock_balance'], $rows['SP-01']['procurement'], $rows['SP-01']['stock_total']]);
+            $this->assertSame([1, 'TO_PROCURE', 4], [$rows['SP-02']['stock_balance'], $rows['SP-02']['procurement'], $rows['SP-02']['to_procure_qty']]);
+            // Lot 2" tidak dihitung untuk kebutuhan 3" walau spesifikasinya sama.
+            $this->assertSame([0, 'TO_PROCURE'], [$rows['SP-03']['stock_balance'], $rows['SP-03']['procurement']]);
+        });
+    }
+
     public function test_old_material_inspection_cannot_wipe_stock_or_move_lot(): void
     {
         $this->rolledBack(function () {

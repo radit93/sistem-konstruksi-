@@ -804,7 +804,7 @@ export function OverviewTab({
                                 <button
                                     type="button"
                                     className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                    style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                     onClick={() => onSelectTab('pm_scurve')}
                                 >
                                     Buka Kurva S &rarr;
@@ -873,7 +873,7 @@ export function OverviewTab({
                                 <button
                                     type="button"
                                     className="btn btn-sm btn-link text-decoration-none fw-bold p-0"
-                                    style={{ color: '#1e40af' }}
+                                    style={{ color: 'var(--pcm-primary)' }}
                                     onClick={() => setShowAllScopes(prev => !prev)}
                                 >
                                     {showAllScopes ? 'Tampilkan 5 Teratas ▲' : `Tampilkan Seluruh ${scopeList.length} Scope ▼`}
@@ -916,7 +916,7 @@ export function OverviewTab({
                                 <button
                                     type="button"
                                     className="btn btn-primary btn-sm fw-bold px-3 py-1.5 text-nowrap"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                    style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                     onClick={() => onSelectTab('engineering')}
                                 >
                                     Buka Engineering &rarr;
@@ -988,7 +988,7 @@ export function OverviewTab({
                                                         <button
                                                             type="button"
                                                             className="btn btn-primary btn-sm px-2.5 py-1 fw-bold"
-                                                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                            style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                             onClick={() => setSelectedDrawing(d)}
                                                         >
                                                             Detail
@@ -1009,7 +1009,7 @@ export function OverviewTab({
                                 <button
                                     type="button"
                                     className="btn btn-sm btn-link text-decoration-none fw-bold p-0"
-                                    style={{ color: '#1e40af' }}
+                                    style={{ color: 'var(--pcm-primary)' }}
                                     onClick={() => setShowAllDrawings(prev => !prev)}
                                 >
                                     {showAllDrawings ? 'Tampilkan 5 Teratas ▲' : `Tampilkan Seluruh ${filteredDrawings.length} Isometrik ▼`}

@@ -434,7 +434,7 @@ export function SCurveSection({
                     {/* Tabel List Proyek */}
                     <div className="card border-0 shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
                         <div className="table-responsive">
-                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: '#cbd5e1' }}>
+                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: 'var(--pcm-line)' }}>
                                 <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                                     <tr>
                                         <th className="ps-3 py-3" style={{ width: '50px' }}>No</th>
@@ -474,7 +474,7 @@ export function SCurveSection({
                                                         <span>{p.progress_pct || 0}%</span>
                                                         <span className="text-muted">{p.total_actual_di || 0} / {p.total_contract_di || 0} DI</span>
                                                     </div>
-                                                    <div className="progress" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
+                                                    <div className="progress" style={{ height: '6px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                         <div
                                                             className={`progress-bar ${(p.progress_pct || 0) >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                             style={{ width: `${p.progress_pct || 0}%` }}
@@ -485,7 +485,7 @@ export function SCurveSection({
                                                     <button
                                                         type="button"
                                                         className="btn btn-primary btn-sm px-3 py-1 fw-bold"
-                                                        style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                        style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             handlePickProject(p.id);
@@ -556,7 +556,7 @@ export function SCurveSection({
                                     <button
                                         type="button"
                                         className={`btn fw-bold px-3 ${selectedUserFilter === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                                        style={{ backgroundColor: selectedUserFilter === 'ALL' ? '#1e40af' : undefined }}
+                                        style={{ backgroundColor: selectedUserFilter === 'ALL' ? 'var(--pcm-primary)' : undefined }}
                                         onClick={() => setSelectedUserFilter('ALL')}
                                     >
                                         Progres Global Proyek
@@ -656,12 +656,12 @@ export function SCurveSection({
                                     </div>
                                 </div>
                                 <div className="d-flex flex-wrap align-items-center gap-3 small">
-                                    <span className="d-flex align-items-center gap-1.5" style={{ color: '#1a73e8' }}>
-                                        <span style={{ display: 'inline-block', width: '20px', height: '3px', backgroundColor: '#1a73e8' }}></span>
+                                    <span className="d-flex align-items-center gap-1.5" style={{ color: 'var(--pcm-primary)' }}>
+                                        <span style={{ display: 'inline-block', width: '20px', height: '3px', backgroundColor: 'var(--pcm-primary)' }}></span>
                                         <strong>Rencana (Plan - Biru)</strong>
                                     </span>
-                                    <span className="d-flex align-items-center gap-1.5" style={{ color: '#d93025' }}>
-                                        <span style={{ display: 'inline-block', width: '20px', height: '3px', backgroundColor: '#d93025' }}></span>
+                                    <span className="d-flex align-items-center gap-1.5" style={{ color: 'var(--pcm-danger)' }}>
+                                        <span style={{ display: 'inline-block', width: '20px', height: '3px', backgroundColor: 'var(--pcm-danger)' }}></span>
                                         <strong>Realisasi (Actual - Merah)</strong>
                                     </span>
                                 </div>
@@ -715,25 +715,25 @@ export function SCurveSection({
                                     const actualSpline = buildSplinePath(actualPoints);
 
                                     return (
-                                        <div className="w-100 overflow-auto border rounded" style={{ borderColor: '#cbd5e1' }}>
-                                            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: '100%', minWidth: `${Math.max(850, svgWidth)}px`, height: 'auto', display: 'block', backgroundColor: '#ffffff' }}>
+                                        <div className="w-100 overflow-auto border rounded" style={{ borderColor: 'var(--pcm-line)' }}>
+                                            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: '100%', minWidth: `${Math.max(850, svgWidth)}px`, height: 'auto', display: 'block', backgroundColor: 'var(--pcm-surface)' }}>
                                                 {/* Left Column Headers */}
-                                                <rect x="0" y="0" width={leftLabelWidth} height={chartTop} fill="#f1f5f9" stroke="#cbd5e1" strokeWidth="1" />
+                                                <rect x="0" y="0" width={leftLabelWidth} height={chartTop} fill="var(--pcm-primary-soft)" stroke="var(--pcm-line)" strokeWidth="1" />
 
-                                                <text x="14" y="24" fill="#0f172a" fontSize="10.5" fontWeight="bold">BULAN &amp; TAHUN</text>
-                                                <line x1="0" y1="35" x2={svgWidth} y2="35" stroke="#cbd5e1" strokeWidth="1" />
+                                                <text x="14" y="24" fill="var(--pcm-ink)" fontSize="10.5" fontWeight="bold">BULAN &amp; TAHUN</text>
+                                                <line x1="0" y1="35" x2={svgWidth} y2="35" stroke="var(--pcm-line)" strokeWidth="1" />
 
-                                                <text x="14" y="56" fill="#475569" fontSize="10.5" fontWeight="600">PERIODE MINGGU</text>
-                                                <line x1="0" y1="67" x2={svgWidth} y2="67" stroke="#cbd5e1" strokeWidth="1" />
+                                                <text x="14" y="56" fill="var(--pcm-muted)" fontSize="10.5" fontWeight="600">PERIODE MINGGU</text>
+                                                <line x1="0" y1="67" x2={svgWidth} y2="67" stroke="var(--pcm-line)" strokeWidth="1" />
 
-                                                <text x="14" y="88" fill="#475569" fontSize="10.5" fontWeight="600">HARI MULAI</text>
-                                                <line x1="0" y1="99" x2={svgWidth} y2="99" stroke="#cbd5e1" strokeWidth="1" />
+                                                <text x="14" y="88" fill="var(--pcm-muted)" fontSize="10.5" fontWeight="600">HARI MULAI</text>
+                                                <line x1="0" y1="99" x2={svgWidth} y2="99" stroke="var(--pcm-line)" strokeWidth="1" />
 
-                                                <text x="14" y="120" fill="#475569" fontSize="10.5" fontWeight="600">TANGGAL AWAL</text>
-                                                <line x1="0" y1="131" x2={svgWidth} y2="131" stroke="#cbd5e1" strokeWidth="1" />
+                                                <text x="14" y="120" fill="var(--pcm-muted)" fontSize="10.5" fontWeight="600">TANGGAL AWAL</text>
+                                                <line x1="0" y1="131" x2={svgWidth} y2="131" stroke="var(--pcm-line)" strokeWidth="1" />
 
-                                                <text x="14" y="149" fill="#1e40af" fontSize="10.5" fontWeight="bold">ALOKASI JAM PLAN</text>
-                                                <line x1="0" y1={chartTop} x2={svgWidth} y2={chartTop} stroke="#94a3b8" strokeWidth="1.5" />
+                                                <text x="14" y="149" fill="var(--pcm-primary)" fontSize="10.5" fontWeight="bold">ALOKASI JAM PLAN</text>
+                                                <line x1="0" y1={chartTop} x2={svgWidth} y2={chartTop} stroke="var(--pcm-primary-line)" strokeWidth="1.5" />
 
                                                 {/* Month Spans Header */}
                                                 {monthSpans.map((m, mIdx) => {
@@ -741,8 +741,8 @@ export function SCurveSection({
                                                     const mW = m.span * colW;
                                                     return (
                                                         <g key={mIdx}>
-                                                            <rect x={mX} y="0" width={mW} height="35" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1" />
-                                                            <text x={mX + mW / 2} y="22" fill="#0f172a" fontSize="11" fontWeight="bold" textAnchor="middle" letterSpacing="0.04em">
+                                                            <rect x={mX} y="0" width={mW} height="35" fill="var(--pcm-canvas)" stroke="var(--pcm-line)" strokeWidth="1" />
+                                                            <text x={mX + mW / 2} y="22" fill="var(--pcm-ink)" fontSize="11" fontWeight="bold" textAnchor="middle" letterSpacing="0.04em">
                                                                 {m.month.toUpperCase()}
                                                             </text>
                                                         </g>
@@ -760,44 +760,44 @@ export function SCurveSection({
                                                     return (
                                                         <g key={p.period}>
                                                             {/* Garis Grid Vertikal Menembus Sampai Bawah Chart */}
-                                                            <line x1={xStart} y1="35" x2={xStart} y2={chartBottom} stroke="#e2e8f0" strokeWidth="1" />
+                                                            <line x1={xStart} y1="35" x2={xStart} y2={chartBottom} stroke="var(--pcm-line-soft)" strokeWidth="1" />
 
                                                             {/* Periode */}
-                                                            <rect x={xStart} y="35" width={colW} height="32" fill="#ffffff" />
-                                                            <text x={xMid} y="55" fill="#1e293b" fontSize="10.5" fontWeight="bold" textAnchor="middle">
+                                                            <rect x={xStart} y="35" width={colW} height="32" fill="var(--pcm-surface)" />
+                                                            <text x={xMid} y="55" fill="var(--pcm-body)" fontSize="10.5" fontWeight="bold" textAnchor="middle">
                                                                 {p.period}
                                                             </text>
 
                                                             {/* Hari Mulai */}
-                                                            <rect x={xStart} y="67" width={colW} height="32" fill={isSunday ? '#fee2e2' : '#ffffff'} />
-                                                            <text x={xMid} y="87" fill={isSunday ? '#dc2626' : '#475569'} fontSize="10" fontWeight="bold" textAnchor="middle">
+                                                            <rect x={xStart} y="67" width={colW} height="32" fill={isSunday ? 'var(--pcm-danger-soft)' : 'var(--pcm-surface)'} />
+                                                            <text x={xMid} y="87" fill={isSunday ? 'var(--pcm-danger)' : 'var(--pcm-muted)'} fontSize="10" fontWeight="bold" textAnchor="middle">
                                                                 {dayNames[dayOfWeek] || '-'}
                                                             </text>
 
                                                             {/* Tanggal Kalender */}
-                                                            <rect x={xStart} y="99" width={colW} height="32" fill="#ffffff" />
-                                                            <text x={xMid} y="119" fill="#0f172a" fontSize="10.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                                                            <rect x={xStart} y="99" width={colW} height="32" fill="var(--pcm-surface)" />
+                                                            <text x={xMid} y="119" fill="var(--pcm-ink)" fontSize="10.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
                                                                 {dObj.getDate()}
                                                             </text>
 
                                                             {/* Jam Rencana per Periode */}
-                                                            <rect x={xStart} y="131" width={colW} height="29" fill="#eff6ff" />
-                                                            <text x={xMid} y="150" fill="#1e40af" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                                                            <rect x={xStart} y="131" width={colW} height="29" fill="var(--pcm-primary-soft)" />
+                                                            <text x={xMid} y="150" fill="var(--pcm-primary)" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
                                                                 {p.periodPlannedHours}h
                                                             </text>
                                                         </g>
                                                     );
                                                 })}
-                                                <line x1={leftLabelWidth + plotW} y1="0" x2={leftLabelWidth + plotW} y2={chartBottom} stroke="#cbd5e1" strokeWidth="1" />
+                                                <line x1={leftLabelWidth + plotW} y1="0" x2={leftLabelWidth + plotW} y2={chartBottom} stroke="var(--pcm-line)" strokeWidth="1" />
 
                                                 {/* Chart Area Canvas & Gridlines */}
-                                                <rect x={leftLabelWidth} y={chartTop} width={plotW} height={chartHeight} fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
+                                                <rect x={leftLabelWidth} y={chartTop} width={plotW} height={chartHeight} fill="var(--pcm-surface)" stroke="var(--pcm-primary-line)" strokeWidth="1" />
                                                 {[0, 25, 50, 75, 100].map(val => {
                                                     const y = yForPct(val);
                                                     return (
                                                         <g key={val}>
-                                                            <line x1={leftLabelWidth} y1={y} x2={leftLabelWidth + plotW} y2={y} stroke="#f1f5f9" strokeWidth="1" strokeDasharray={val === 0 || val === 100 ? undefined : '3,3'} />
-                                                            <text x={leftLabelWidth - 8} y={y + 4} fill="#64748b" fontSize="10" fontWeight="bold" textAnchor="end" fontFamily="monospace">
+                                                            <line x1={leftLabelWidth} y1={y} x2={leftLabelWidth + plotW} y2={y} stroke="var(--pcm-primary-soft)" strokeWidth="1" strokeDasharray={val === 0 || val === 100 ? undefined : '3,3'} />
+                                                            <text x={leftLabelWidth - 8} y={y + 4} fill="var(--pcm-muted)" fontSize="10" fontWeight="bold" textAnchor="end" fontFamily="monospace">
                                                                 {val}%
                                                             </text>
                                                         </g>
@@ -808,7 +808,7 @@ export function SCurveSection({
                                                 <path
                                                     d={plannedSpline}
                                                     fill="none"
-                                                    stroke="#1a73e8"
+                                                    stroke="var(--pcm-primary)"
                                                     strokeWidth="3.2"
                                                     strokeLinecap="round"
                                                     strokeLinejoin="round"
@@ -819,7 +819,7 @@ export function SCurveSection({
                                                     <path
                                                         d={actualSpline}
                                                         fill="none"
-                                                        stroke="#d93025"
+                                                        stroke="var(--pcm-danger)"
                                                         strokeWidth="3.8"
                                                         strokeLinecap="round"
                                                         strokeLinejoin="round"
@@ -835,8 +835,8 @@ export function SCurveSection({
                                                                 cx={pt.x}
                                                                 cy={pt.y}
                                                                 r={isLast ? 6 : 4}
-                                                                fill="#d93025"
-                                                                stroke="#ffffff"
+                                                                fill="var(--pcm-danger)"
+                                                                stroke="var(--pcm-surface)"
                                                                 strokeWidth="2"
                                                             />
                                                             {isLast && (
@@ -847,12 +847,12 @@ export function SCurveSection({
                                                                         width="92"
                                                                         height="22"
                                                                         rx="4"
-                                                                        fill="#0f172a"
+                                                                        fill="var(--pcm-ink)"
                                                                     />
                                                                     <text
                                                                         x={pt.x}
                                                                         y={Math.max(chartTop + 22, pt.y - 18)}
-                                                                        fill="#ffffff"
+                                                                        fill="var(--pcm-surface)"
                                                                         fontSize="10"
                                                                         fontWeight="bold"
                                                                         textAnchor="middle"
@@ -867,7 +867,7 @@ export function SCurveSection({
                                                 })}
 
                                                 {/* Label Sumbu Bawah */}
-                                                <text x={leftLabelWidth + plotW / 2} y={chartBottom + 24} fill="#64748b" fontSize="10.5" fontWeight="600" textAnchor="middle">
+                                                <text x={leftLabelWidth + plotW / 2} y={chartBottom + 24} fill="var(--pcm-muted)" fontSize="10.5" fontWeight="600" textAnchor="middle">
                                                     Distribusi Periode Mingguan (Kurva-S Akumulasi Jam Kerja Rencana vs Realisasi Lapangan)
                                                 </text>
                                             </svg>
@@ -888,7 +888,7 @@ export function SCurveSection({
                                 </span>
                             </div>
                             <div className="table-responsive">
-                                <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: '#cbd5e1' }}>
+                                <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: 'var(--pcm-line)' }}>
                                     <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                                         <tr>
                                             <th className="ps-3 py-3" style={{ width: '100px' }}>Periode</th>

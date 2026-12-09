@@ -286,7 +286,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.
 - [x] P-11 (D-1, D-5, D-6, D-7) Terapkan keputusan role di `AccessCatalog.php` dan migrasi permission.
 - [x] P-12 Pesan error ramah: locale `id` untuk validasi, sembunyikan kode permission dan nama model (S-10).
-- [ ] P-UI Samakan PM, Overview, dan Laporan dengan acuan Engineering. Ganti warna Google `#1a73e8`/`#d93025` dan hex lain di `components/pm/*` dengan token. Perbarui `DESIGN.md` bagian 3 supaya nilai `--pcm-primary` sama dengan `main.css`.
+- [x] P-UI Samakan PM, Overview, dan Laporan dengan acuan Engineering. Ganti warna Google `#1a73e8`/`#d93025` dan hex lain di `components/pm/*` dengan token. Perbarui `DESIGN.md` bagian 3 supaya nilai `--pcm-primary` sama dengan `main.css`.
 
 **Track H (HSE)**
 - [x] H-1 **Bug blocker:** tombol "Tanggapi" hazard tidak bisa disimpan, karena validasi PIC eksternal tetap jalan di mode respond (`HseHazardSection.jsx` `openRespond`/`submit`). Jalankan validasi PIC hanya kalau `mode !== 'respond'`.
@@ -360,6 +360,7 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 - 2026-12-09 | H | H-1 sampai H-7 selesai di `gabby` (`6cff71a`, `efc03fb`, `8e230cb`, `69a7703`, `86fb68d`). H-7 memakai konstanta `HSE_TIMEZONE = 'Asia/Jakarta'` di `CrudController`, timezone global tetap UTC | Integrator: putuskan apakah `config/app.php` ikut diganti ke WIB
 - 2026-12-09 | H | H-6: hanya user `hse.write` boleh mengisi `reporter_name` (lapor atas nama pekerja tanpa akun); role lain otomatis memakai akun login | Semua role yang melapor hazard
 - 2026-12-09 | P | P-11 (`AccessCatalog` & migrasi `2026_12_09_160000`): D-1(b) deskripsi role PM diperbarui sebagai admin proyek; D-5(b) `progress.write` tetap di PM; D-6(a) `joint.write` dicabut dari `qaqc` (diganti `joint.view`, tetap pakai `inspection.write`); D-7(a) `report.view` diberikan ke `engineer`, `material`, `fabrication`, `qaqc`, `testpackage`, `hse` dengan bagian Laporan sesuai izin baca masing-masing. | Integrator: jalankan migrasi & `RolePermissionSeeder`. Track Q/J: `qaqc` tidak bisa `POST/PUT /api/joints` langsung, perbaikan `REPAIR → WELDED` lewat `fabrication`.
+- 2026-12-09 | P | Track P (`P-2` s/d `P-12`, `P-UI`) selesai di branch `stya`. Semua hex inline di `OverviewTab`, `ProjectManagerTab`, dan `pm/*` diganti token `var(--pcm-*)`, `DESIGN.md` diselaraskan ke `#1e40af`/`#1e3a8a`, modal PM memakai `useModalDismiss` (Esc + backdrop), dan `.pcm-card > .card-body` diberi padding standar di `main.css`. | Integrator: jalankan migrasi `2026_12_09_152000` & `2026_12_09_160000`, `RolePermissionSeeder`, serta `npm run build` saat merge. Catatan terbuka untuk keputusan lintas track: `M-8` (`stock.adjust.approve`) dan `J-6` (visibilitas alasan REPAIR di `fabrication`).
 
 ### Temuan uji alur ujung ke ujung (9 Des 2026, branch `gabby` setelah merge `main`)
 

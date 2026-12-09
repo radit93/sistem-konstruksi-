@@ -7,6 +7,7 @@ import { DailyLogSection } from './pm/DailyLogSection';
 import { MilestoneSection } from './pm/MilestoneSection';
 import { ProjectReportSection } from './pm/ProjectReportSection';
 import { PcmSelect } from './SearchSelect';
+import { useModalDismiss, backdropProps } from './material/useModalDismiss';
 
 /* -------------------------------------------------------------------------
  * Inline SVG Icons (Consistent with EngineeringTab, no emoji, standard grid)
@@ -137,6 +138,8 @@ export function ProjectManagerTab({
     const [folderForm, setFolderForm] = useState(emptyFolderForm);
     const [folderLoading, setFolderLoading] = useState(false);
     const [folderError, setFormError] = useState('');
+
+    useModalDismiss(showFolderModal, () => setShowFolderModal(false));
 
     const canCreateProject = can(user, 'project.create');
     const isPmOversight = Boolean(user?.is_superadmin) || can(user, 'scope.view');
@@ -380,7 +383,7 @@ export function ProjectManagerTab({
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1"
-                                style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                 onClick={() => setShowFolderModal(true)}
                             >
                                 <IconPlus size="sm" />
@@ -468,7 +471,7 @@ export function ProjectManagerTab({
                                                         <span className="text-muted"> / {p.total_contract_di.toLocaleString('id-ID')} DI</span>
                                                     </td>
                                                     <td className="text-center">
-                                                        <span className="badge px-2.5 py-1 fw-bold text-dark border font-monospace" style={{ backgroundColor: '#f1f5f9', borderRadius: 'var(--pcm-radius-chip)' }}>
+                                                        <span className="badge px-2.5 py-1 fw-bold text-dark border font-monospace" style={{ backgroundColor: 'var(--pcm-primary-soft)', borderRadius: 'var(--pcm-radius-chip)' }}>
                                                             {p.progress_pct}%
                                                         </span>
                                                     </td>
@@ -476,7 +479,7 @@ export function ProjectManagerTab({
                                                         <button
                                                             type="button"
                                                             className="btn btn-primary btn-sm px-3 py-1 fw-bold"
-                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                             onClick={() => {
                                                                 handleSelectProject(p.id);
                                                                 if (onSelectTab) onSelectTab('pm_scurve');
@@ -518,7 +521,7 @@ export function ProjectManagerTab({
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                            style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                             onClick={() => onSelectTab?.('pm_projects')}
                         >
                             Buka Project List
@@ -692,7 +695,7 @@ export function ProjectManagerTab({
 
             {/* MODAL INPUT PROYEK BARU */}
             {showFolderModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }} {...backdropProps(() => setShowFolderModal(false))}>
                     <div className="modal-dialog modal-dialog-centered">
                         <div className="modal-content border-0 shadow">
                             <div className="modal-header border-bottom">
@@ -753,7 +756,7 @@ export function ProjectManagerTab({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={folderLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
+                                        style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                     >
                                         {folderLoading ? 'Menyimpan...' : 'Buat Folder Proyek'}
                                     </button>

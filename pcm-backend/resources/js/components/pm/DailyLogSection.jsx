@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
 import { formatDateId, localDate, toDateInput } from '../../dates';
+import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
 
 export function DailyLogSection({ scopes = [], joints = [], project, user, onReload }) {
     const [logs, setLogs] = useState([]);
@@ -11,6 +12,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
 
     // Modal Input Progres Harian (Volume DI Kontrak)
     const [showModal, setShowModal] = useState(false);
+    useModalDismiss(showModal, () => setShowModal(false));
     const [formLoading, setFormLoading] = useState(false);
     const [formError, setFormError] = useState('');
     const [form, setForm] = useState({
@@ -139,7 +141,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                            style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                            style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                             onClick={handleOpenModal}
                         >
                             + Input Progres Harian (Hari Ini)
@@ -198,7 +200,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                     </div>
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: '#cbd5e1' }}>
+                    <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: 'var(--pcm-line)' }}>
                         <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                             <tr>
                                 <th className="ps-3 py-3" style={{ width: '130px' }}>Tanggal</th>
@@ -230,7 +232,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                                             +{parseFloat(l.qty).toLocaleString('id-ID')}
                                         </td>
                                         <td>
-                                            <span className="badge px-2.5 py-1 text-dark border font-monospace" style={{ backgroundColor: '#f1f5f9' }}>
+                                            <span className="badge px-2.5 py-1 text-dark border font-monospace" style={{ backgroundColor: 'var(--pcm-primary-soft)' }}>
                                                 {l.team || '-'}
                                             </span>
                                         </td>
@@ -254,12 +256,12 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                             Akumulasi pengelasan dan fit-up per tanggal pelaksanaan di lapangan.
                         </div>
                     </div>
-                    <span className="badge px-2.5 py-1 fw-bold" style={{ backgroundColor: '#0f172a', color: '#ffffff', borderRadius: 'var(--pcm-radius-chip)' }}>
+                    <span className="badge px-2.5 py-1 fw-bold" style={{ backgroundColor: 'var(--pcm-ink)', color: 'var(--pcm-surface)', borderRadius: 'var(--pcm-radius-chip)' }}>
                         Cross-Dept Sync
                     </span>
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-bordered table-sm table-hover align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: '#cbd5e1' }}>
+                    <table className="table table-bordered table-sm table-hover align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: 'var(--pcm-line)' }}>
                         <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem' }}>
                             <tr>
                                 <th className="ps-3 py-2">Tanggal</th>
@@ -294,7 +296,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
 
             {/* MODAL INPUT PROGRES HARIAN (VOLUME) */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1060 }}>
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1060 }} {...backdropProps(() => setShowModal(false))}>
                     <div className="modal-dialog modal-dialog-centered">
                         <div className="modal-content border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)' }}>
                             <form onSubmit={handleSaveLog}>
@@ -365,7 +367,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                                     <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                         Batal
                                     </button>
-                                    <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={formLoading}>
+                                    <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} disabled={formLoading}>
                                         {formLoading ? 'Menyimpan...' : 'Simpan Progres Harian'}
                                     </button>
                                 </div>

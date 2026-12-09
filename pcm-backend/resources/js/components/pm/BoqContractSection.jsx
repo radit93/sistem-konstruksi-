@@ -3,11 +3,13 @@ import { api } from '../../api';
 import { can } from '../../auth';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
+import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
 
 export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], project, user, onReload }) {
     const [search, setSearch] = useState('');
     const [filterUnit, setFilterUnit] = useState('ALL');
     const [showModal, setShowModal] = useState(false);
+    useModalDismiss(showModal, () => setShowModal(false));
     const [editingScope, setEditingScope] = useState(null);
     const [formLoading, setFormLoading] = useState(false);
     const [formError, setFormError] = useState('');
@@ -156,7 +158,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                     <button
                         type="button"
                         className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                        style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                        style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                         onClick={() => handleOpenModal()}
                     >
                         + Tambah Scope Kontrak
@@ -178,7 +180,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                 <div className="col-6 col-md-3">
                     <div className="pcm-tile h-100">
                         <span className="pcm-tile__label">BOQ Engineering (Weld Map)</span>
-                        <strong className="pcm-tile__value" style={{ color: '#0369a1' }}>
+                        <strong className="pcm-tile__value pcm-tile__value--primary">
                             {stats.engBoqDI.toLocaleString('id-ID', { maximumFractionDigits: 1 })}
                             <span className="pcm-tile__unit">DI ({formatRupiah(stats.engBoqValue)})</span>
                         </strong>
@@ -205,7 +207,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
             </div>
 
             {/* Rekonsiliasi Engineering vs Kontrak */}
-            <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)', borderLeft: '4px solid #1e40af' }}>
+            <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)', borderLeft: '4px solid var(--pcm-primary)' }}>
                 <div className="card-body py-3 px-4">
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
                         <div>
@@ -218,7 +220,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                 Total Joint Terdaftar: <strong className="text-dark">{(joints || []).length} joints ({stats.jointTotalDI.toLocaleString('id-ID', { maximumFractionDigits: 1 })} DI)</strong>
                             </div>
                         </div>
-                        <span className="badge px-3 py-2 fw-bold" style={{ backgroundColor: '#0f172a', color: '#ffffff', borderRadius: 'var(--pcm-radius-chip)' }}>
+                        <span className="badge px-3 py-2 fw-bold" style={{ backgroundColor: 'var(--pcm-ink)', color: 'var(--pcm-surface)', borderRadius: 'var(--pcm-radius-chip)' }}>
                             {stats.totalContractDI > 0
                                 ? `Cakupan Gambar: ${Math.round((stats.engBoqDI / stats.totalContractDI) * 100)}% dari Kontrak`
                                 : 'Menunggu Baseline Kontrak'}
@@ -281,7 +283,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                             <td className="ps-3 text-muted fw-bold">{idx + 1}</td>
                                             <td className="fw-semibold text-dark">{s.scope}</td>
                                             <td className="text-center">
-                                                <span className="badge px-2.5 py-1 text-dark border font-monospace" style={{ backgroundColor: '#f1f5f9' }}>
+                                                <span className="badge px-2.5 py-1 text-dark border font-monospace" style={{ backgroundColor: 'var(--pcm-primary-soft)' }}>
                                                     {s.unit}
                                                 </span>
                                             </td>
@@ -290,7 +292,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                             <td className="text-end pe-3">
                                                 <div className="d-flex align-items-center justify-content-end gap-2">
                                                     <span className="small fw-bold">{pct}%</span>
-                                                    <div className="progress flex-grow-1" style={{ height: '6px', maxWidth: '80px', backgroundColor: '#e2e8f0' }}>
+                                                    <div className="progress flex-grow-1" style={{ height: '6px', maxWidth: '80px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                         <div
                                                             className={`progress-bar ${pct >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                             style={{ width: `${pct}%` }}
@@ -321,7 +323,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
 
             {/* Modal Edit / Add Scope */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }}>
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }} {...backdropProps(() => setShowModal(false))}>
                     <div className="modal-dialog modal-dialog-centered">
                         <div className="modal-content border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)' }}>
                             <form onSubmit={handleSave}>
@@ -392,7 +394,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                             Batal
                                         </button>
-                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={formLoading}>
+                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} disabled={formLoading}>
                                             {formLoading ? 'Menyimpan...' : 'Simpan Perubahan'}
                                         </button>
                                     </div>

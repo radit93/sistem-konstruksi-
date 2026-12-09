@@ -438,7 +438,7 @@ export function ProjectReportSection({
                 <div className="d-flex flex-column gap-2 align-items-stretch align-items-lg-end">
                     <div className="d-flex flex-wrap align-items-center gap-2">
                         <span className="text-muted small fw-semibold">Cetak PDF:</span>
-                        <button type="button" className="btn btn-primary btn-sm fw-bold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} onClick={() => setPrintMode('summary')}>
+                        <button type="button" className="btn btn-primary btn-sm fw-bold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} onClick={() => setPrintMode('summary')}>
                             Ringkasan
                         </button>
                         {canViewDaily && (
@@ -556,7 +556,7 @@ export function ProjectReportSection({
                                     <span>Total Joint Welded ({summary.welded} / {summary.totalJoints})</span>
                                     <span>{summary.weldPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-primary" style={{ width: `${summary.weldPct}%` }}></div>
                                 </div>
                             </div>
@@ -565,7 +565,7 @@ export function ProjectReportSection({
                                     <span>Lolos Inspeksi Visual ({summary.visualOk} / {summary.totalJoints})</span>
                                     <span>{summary.visualPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-info" style={{ width: `${summary.visualPct}%` }}></div>
                                 </div>
                             </div>
@@ -574,7 +574,7 @@ export function ProjectReportSection({
                                     <span>Lolos NDT / Radiography ({summary.ndtOk} / {summary.totalJoints})</span>
                                     <span>{summary.ndtPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-success" style={{ width: `${summary.ndtPct}%` }}></div>
                                 </div>
                             </div>

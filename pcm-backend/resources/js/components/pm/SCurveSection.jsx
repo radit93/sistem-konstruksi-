@@ -247,23 +247,80 @@ export function SCurveSection({
 
         const projectSpanDays = Math.max(1, Math.round((latestTargetMs - earliestStartMs) / 86400000) + 1);
 
-        // Jumlah kolom periode: mingguan (kelipatan 7 hari) agar nama hari dan tanggal kalender berurutan teratur
-        const totalPeriods = Math.max(4, Math.min(24, Math.ceil(projectSpanDays / 7)));
+        // Jumlah kolom periode menyesuaikan durasi proyek penuh (mingguan, tidak dipotong 24 minggu)
+        const totalPeriods = Math.max(4, Math.min(520, Math.ceil(projectSpanDays / 7)));
 
-        // Distribusi Kurva S Estimasi / Rencana (0% -> 100%)
-        const plannedSeries = Array.from({ length: totalPeriods }, (_, idx) => {
-            if (idx === totalPeriods - 1) return 100;
-            const t = (idx + 1) / totalPeriods;
-            const raw = 1 / (1 + Math.exp(-8 * (t - 0.5)));
-            const minRaw = 1 / (1 + Math.exp(4));
-            const maxRaw = 1 / (1 + Math.exp(-4));
-            return Math.max(1, Math.min(99, Math.round(((raw - minRaw) / (maxRaw - minRaw)) * 100)));
+        // Bobot rencana & realisasi dari tanggal dan bobot milestone (P-6)
+        const explicitWeightSum = targetMilestones.reduce((acc, m) => acc + Math.max(0, Number(m.weight_pct) || 0), 0);
+        const totalWeight = explicitWeightSum > 0 ? explicitWeightSum : targetMilestones.length;
+
+        const milestonePlans = targetMilestones.map((m) => {
+            const weight = explicitWeightSum > 0 ? Math.max(0, Number(m.weight_pct) || 0) : 1;
+            const estDays = Number(m.estimated_days) || diffDaysInclusive(m.start_date, m.target_date) || 1;
+            const mStartMs = m.start_date
+                ? new Date(`${m.start_date}T00:00:00`).getTime()
+                : earliestStartMs;
+            const mEndMs = m.target_date
+                ? new Date(`${m.target_date}T00:00:00`).getTime()
+                : mStartMs + Math.max(0, estDays - 1) * 86400000;
+            const safeEndMs = Math.max(mStartMs, Number.isFinite(mEndMs) ? mEndMs : mStartMs);
+            const mDays = Math.max(1, Math.round((safeEndMs - mStartMs) / 86400000) + 1);
+
+            const acts = m.activities || [];
+            const actTotalHours = acts.reduce((acc, a) => acc + calcSlotHours(a.time_start, a.time_end), 0);
+            const actEntries = acts.map((a) => {
+                const h = calcSlotHours(a.time_start, a.time_end);
+                const dateKey = a.work_date || (m.start_date && a.day_number
+                    ? localDate(new Date(new Date(`${m.start_date}T00:00:00`).getTime() + (Number(a.day_number) - 1) * 86400000))
+                    : localDate(new Date(mStartMs)));
+                return { isDone: Boolean(a.is_done), hours: h, dateKey };
+            });
+
+            const doneFallbackKey = m.actual_date || String(m.updated_at || '').slice(0, 10) || localDate(new Date(safeEndMs));
+            return {
+                weight,
+                mStartMs,
+                mEndMs: safeEndMs,
+                mDays,
+                actTotalHours,
+                actEntries,
+                completed: m.status === 'COMPLETED',
+                doneFallbackKey,
+            };
         });
+
+        const plannedSeries = Array.from({ length: totalPeriods }, (_, idx) => {
+            if (totalWeight <= 0) return 0;
+            const pEndInclusiveMs = earliestStartMs + ((idx + 1) * 7 - 1) * 86400000;
+            let earnedPlan = 0;
+            milestonePlans.forEach((mp) => {
+                if (pEndInclusiveMs < mp.mStartMs) return;
+                const coveredDays = Math.min(mp.mDays, Math.round((Math.min(mp.mEndMs, pEndInclusiveMs) - mp.mStartMs) / 86400000) + 1);
+                earnedPlan += mp.weight * Math.max(0, coveredDays / mp.mDays);
+            });
+            return Math.min(100, Math.round((earnedPlan / totalWeight) * 1000) / 10);
+        });
+
+        const earnedActualAt = (endKeyExclusive) => {
+            if (totalWeight <= 0) return 0;
+            let earned = 0;
+            milestonePlans.forEach((mp) => {
+                if (mp.actEntries.length > 0 && mp.actTotalHours > 0) {
+                    const doneHours = mp.actEntries
+                        .filter((a) => a.isDone && (!endKeyExclusive || a.dateKey < endKeyExclusive))
+                        .reduce((acc, a) => acc + a.hours, 0);
+                    earned += mp.weight * Math.min(1, doneHours / mp.actTotalHours);
+                } else if (mp.completed && (!endKeyExclusive || mp.doneFallbackKey < endKeyExclusive)) {
+                    earned += mp.weight;
+                }
+            });
+            return Math.min(100, Math.round((earned / totalWeight) * 1000) / 10);
+        };
 
         // Realisasi pengerjaan nyata kumulatif per periode
         const currentPeriodIdx = Math.max(0, Math.min(totalPeriods - 1, Math.floor((nowMs - earliestStartMs) / (7 * 86400000))));
-        const overallRealizationPct = totalEstimatedHours > 0
-            ? Math.min(100, Math.round((totalDoneHours / totalEstimatedHours) * 100))
+        const overallRealizationPct = totalWeight > 0
+            ? earnedActualAt(null)
             : (selectedUserFilter === 'ALL' ? (activeProject.progress_pct || 0) : 0);
 
         const periods = plannedSeries.map((planned, idx) => {
@@ -290,11 +347,8 @@ export function SCurveSection({
             let actual = null;
             if (idx === currentPeriodIdx) {
                 actual = overallRealizationPct;
-            } else if (idx < currentPeriodIdx && totalEstimatedHours > 0) {
-                const endKey = localDate(pEnd);
-                let doneHours = 0;
-                actualHoursByDate.forEach((hours, dateKey) => { if (dateKey < endKey) doneHours += hours; });
-                actual = Math.min(100, Math.round((doneHours / totalEstimatedHours) * 100));
+            } else if (idx < currentPeriodIdx) {
+                actual = totalWeight > 0 ? earnedActualAt(localDate(pEnd)) : 0;
             }
 
             const plannedHourAccum = Math.round((totalEstimatedHours * (planned / 100)) * 10) / 10;
@@ -617,10 +671,10 @@ export function SCurveSection({
                                 {(() => {
                                     const periods = curveData.periods;
                                     const count = periods.length;
-                                    const svgWidth = 1000;
-                                    const svgHeight = 390;
                                     const leftLabelWidth = 150;
                                     const rightPad = 30;
+                                    const svgWidth = Math.max(1000, leftLabelWidth + rightPad + count * 48);
+                                    const svgHeight = 390;
                                     const plotW = svgWidth - leftLabelWidth - rightPad;
                                     const colW = count > 0 ? plotW / count : plotW;
 
@@ -662,7 +716,7 @@ export function SCurveSection({
 
                                     return (
                                         <div className="w-100 overflow-auto border rounded" style={{ borderColor: '#cbd5e1' }}>
-                                            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: '100%', minWidth: '850px', height: 'auto', display: 'block', backgroundColor: '#ffffff' }}>
+                                            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: '100%', minWidth: `${Math.max(850, svgWidth)}px`, height: 'auto', display: 'block', backgroundColor: '#ffffff' }}>
                                                 {/* Left Column Headers */}
                                                 <rect x="0" y="0" width={leftLabelWidth} height={chartTop} fill="#f1f5f9" stroke="#cbd5e1" strokeWidth="1" />
 

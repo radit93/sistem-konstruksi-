@@ -484,6 +484,8 @@ export function HseHazardSection({
                                 <div className="col-12">
                                     <hr className="my-1" />
                                     <div className="fw-semibold small text-dark mb-2">PIC (penanggung jawab perbaikan)</div>
+                                    {/* Daftar user hanya dimuat untuk HSE; pelapor lain mengisi PIC dengan nama [H-5]. */}
+                                    {canManage && (
                                     <div className="d-flex flex-wrap gap-3 mb-2">
                                         <label className="form-check-label small">
                                             <input
@@ -504,7 +506,8 @@ export function HseHazardSection({
                                             Nama &amp; perusahaan (termasuk subcon)
                                         </label>
                                     </div>
-                                    {form.pic_mode === 'internal' ? (
+                                    )}
+                                    {canManage && form.pic_mode === 'internal' ? (
                                         <div className="row g-2">
                                             <div className="col-md-6">
                                                 <select
@@ -555,6 +558,7 @@ export function HseHazardSection({
                                     <div className="col-12">
                                         <hr className="my-1" />
                                         <div className="fw-semibold small text-dark mb-2">Pelapor</div>
+                                        {canManage && (
                                         <div className="d-flex flex-wrap gap-3 mb-2">
                                             <label className="form-check-label small">
                                                 <input
@@ -575,7 +579,11 @@ export function HseHazardSection({
                                                 Atas nama pekerja / subcon tanpa akun
                                             </label>
                                         </div>
-                                        {form.reporter_mode === 'other' && (
+                                        )}
+                                        {!canManage && (
+                                            <div className="small text-muted mb-2">Tercatat atas nama {user?.name}.</div>
+                                        )}
+                                        {canManage && form.reporter_mode === 'other' && (
                                             <div className="row g-2">
                                                 <div className="col-md-6">
                                                     <input

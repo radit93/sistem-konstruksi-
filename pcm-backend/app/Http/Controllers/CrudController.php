@@ -68,6 +68,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class CrudController extends Controller
 {
+    /** Batas hari HSE (overdue, tanggal temuan) mengikuti jam lapangan, bukan UTC server. [H-7] */
+    private const HSE_TIMEZONE = 'Asia/Jakarta';
+
     public function __construct(
         private readonly MaterialFlowService $materialFlow,
         private readonly MaterialRequirementService $materialRequirements
@@ -702,7 +705,7 @@ class CrudController extends Controller
             if ($request->boolean('overdue')) {
                 $q->where('status', '!=', 'CLOSED')
                     ->whereNotNull('due_date')
-                    ->whereDate('due_date', '<', now()->toDateString());
+                    ->whereDate('due_date', '<', now(self::HSE_TIMEZONE)->toDateString());
             }
             if ($request->boolean('mine')) {
                 $q->where('pic_user_id', $request->user()->id);
@@ -1298,10 +1301,13 @@ class CrudController extends Controller
             // layar HSE karena filter departemen.
             $data['department_id'] = Department::query()->where('code', 'HSE')->value('id');
             $data['reported_by'] = $user->id;
-            $data['reporter_name'] = $data['reporter_name'] ?? $user->name;
-            $data['reporter_department_id'] = $data['reporter_department_id'] ?? $user->department_id;
+            // Identitas pelapor dari akun login; hanya HSE boleh mencatat atas nama pekerja tanpa akun.
+            $onBehalf = $user->hasPermission('hse.write') && ! empty($data['reporter_name']);
+            $data['reporter_name'] = $onBehalf ? $data['reporter_name'] : $user->name;
+            $data['reporter_company'] = $onBehalf ? ($data['reporter_company'] ?? null) : null;
+            $data['reporter_department_id'] = $onBehalf ? null : $user->department_id;
             $data['status'] = 'OPEN';
-            $data['found_date'] = $data['found_date'] ?? now()->toDateString();
+            $data['found_date'] = $data['found_date'] ?? now(self::HSE_TIMEZONE)->toDateString();
 
             if (empty($data['hazard_no'])) {
                 $jobNo = Project::query()->whereKey($data['project_id'])->value('job_no') ?: 'PROJECT';
@@ -2094,7 +2100,7 @@ class CrudController extends Controller
         };
 
         $openStatuses = ['OPEN', 'IN_PROGRESS', 'REOPENED'];
-        $today = now()->toDateString();
+        $today = now(self::HSE_TIMEZONE)->toDateString();
 
         $hazards = $withProject($this->scope($request, HseHazard::query(), 'hse-hazards'));
         $permits = $withProject($this->scope($request, HsePermit::query(), 'hse-permits'));
@@ -2114,8 +2120,8 @@ class CrudController extends Controller
                     ->count(),
                 'closed' => (clone $hazards)->where('status', 'CLOSED')->count(),
                 'reported_this_month' => (clone $hazards)
-                    ->whereYear('found_date', now()->year)
-                    ->whereMonth('found_date', now()->month)
+                    ->whereYear('found_date', now(self::HSE_TIMEZONE)->year)
+                    ->whereMonth('found_date', now(self::HSE_TIMEZONE)->month)
                     ->count(),
             ],
             'permits' => [

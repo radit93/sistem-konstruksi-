@@ -261,8 +261,10 @@ export function QaqcTab({
     // Nomor laporan bersifat pratinjau; nomor final dibuat server saat simpan.
     const reportPreview = (joint, kind) => {
         if (!joint) return '';
-        const project = (projects || []).find(p => String(p.id) === String(selectedProjectId));
-        const jobCode = (project?.job_no || 'JOB').toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'JOB';
+        // Sama dengan server: project milik joint, job_no lalu code (E-12).
+        const projectId = joint.project_id || selectedProjectId;
+        const project = (projects || []).find(p => String(p.id) === String(projectId));
+        const jobCode = String(project?.job_no || project?.code || 'PROJECT').replace(/[^A-Za-z0-9-]/g, '').toUpperCase() || 'PROJECT';
         const isoClean = (joint.drawing_no || 'ISO').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         const seqPad = String(joint.seq || 1).padStart(2, '0');
         const kindCode = kind === 'VISUAL' ? 'VT' : kind;
@@ -287,7 +289,7 @@ export function QaqcTab({
             kind: canInspectNdt(j) && !isBoltedJoint(j) ? 'RT' : 'VISUAL',
             result: 'PASS',
             defect_type: 'NONE',
-            inspector: user?.name || 'QC Inspector',
+            inspector: user?.name || '',
             insp_date: today(),
             remarks: '',
             repair_cycle: { cycle: '', date: '', result: '' }
@@ -434,6 +436,16 @@ export function QaqcTab({
         if (onSelectTab) onSelectTab('hse_hazard');
     };
 
+    // KPI dihitung per project yang sedang dipilih, bukan seluruh data (E-09).
+    const kpiProjectId = selectedProjectId || activeProjectId;
+    const kpiJoints = kpiProjectId
+        ? (joints || []).filter((j) => String(j.project_id) === String(kpiProjectId))
+        : (joints || []);
+    const kpiJointIds = new Set(kpiJoints.map((j) => String(j.id)));
+    const kpiInspections = kpiProjectId
+        ? (inspections || []).filter((r) => kpiJointIds.has(String(r.joint_id)))
+        : (inspections || []);
+
     return (
         <div className="py-4 px-3 px-lg-4">
             {/* Header: Title & Access Notice */}
@@ -464,9 +476,9 @@ export function QaqcTab({
                     <div className="pcm-card p-3">
                         <div className="d-flex align-items-center justify-content-between mb-1">
                             <span className="text-muted small fw-bold text-uppercase">Total Laporan QC</span>
-                            <span className="pcm-chip pcm-chip--neutral pcm-code">{inspections?.length || 0} Doc</span>
+                            <span className="pcm-chip pcm-chip--neutral pcm-code">{kpiInspections.length} Doc</span>
                         </div>
-                        <div className="h3 fw-bolder text-dark mb-0">{inspections?.length || 0}</div>
+                        <div className="h3 fw-bolder text-dark mb-0">{kpiInspections.length}</div>
                         <div className="pcm-cell-sub small text-muted mt-1">Laporan inspeksi resmi tersimpan</div>
                     </div>
                 </div>
@@ -477,7 +489,7 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--primary pcm-code">VT Clean</span>
                         </div>
                         <div className="h3 fw-bolder text-primary mb-0">
-                            {(joints || []).filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length}
+                            {kpiJoints.filter(j => ['VISUAL_OK', 'NDT_OK', 'TESTED'].includes(j.status)).length}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">Joint berstatus Visual OK</div>
                     </div>
@@ -489,7 +501,7 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--success pcm-code">RT / PT 100%</span>
                         </div>
                         <div className="h3 fw-bolder text-success mb-0">
-                            {(joints || []).filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length}
+                            {kpiJoints.filter(j => ['NDT_OK', 'TESTED'].includes(j.status)).length}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">Lolos pengujian NDT final</div>
                     </div>
@@ -501,12 +513,12 @@ export function QaqcTab({
                             <span className="pcm-chip pcm-chip--warning pcm-code">Target &lt; 2.0%</span>
                         </div>
                         <div className="h3 fw-bolder text-dark mb-0">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length > 0
-                                ? `${(((joints || []).filter(j => j.status === 'REPAIR').length / Math.max(joints?.length || 1, 1)) * 100).toFixed(1)}%`
+                            {kpiJoints.filter(j => j.status === 'REPAIR').length > 0
+                                ? `${((kpiJoints.filter(j => j.status === 'REPAIR').length / Math.max(kpiJoints.length || 1, 1)) * 100).toFixed(1)}%`
                                 : '0.0%'}
                         </div>
                         <div className="pcm-cell-sub small text-muted mt-1">
-                            {(joints || []).filter(j => j.status === 'REPAIR').length} joint butuh perbaikan
+                            {kpiJoints.filter(j => j.status === 'REPAIR').length} joint butuh perbaikan
                         </div>
                     </div>
                 </div>

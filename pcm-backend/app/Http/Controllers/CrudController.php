@@ -4098,6 +4098,7 @@ class CrudController extends Controller
                     $this->assertTestPackageReady([
                         'punch_list_open' => $pkg->punch_list_open,
                         'blinds_installed' => $pkg->blinds_installed,
+                        'test_pressure_bar' => $pkg->test_pressure_bar,
                     ], $pkg->joints()->pluck('joints.id')->all());
                 } catch (ValidationException $exception) {
                     if ($requestedReady || $next === 'TEST_IN_PROGRESS') {
@@ -4327,6 +4328,13 @@ class CrudController extends Controller
         if (! ($data['blinds_installed'] ?? false)) {
             throw ValidationException::withMessages([
                 'status' => 'Blind/test blind belum ditandai terpasang. Pasang dulu sebelum uji tekan.',
+            ]);
+        }
+
+        // Uji tekan tanpa tekanan uji tidak bisa diverifikasi (E-13).
+        if ((float) ($data['test_pressure_bar'] ?? 0) <= 0) {
+            throw ValidationException::withMessages([
+                'test_pressure_bar' => 'Tekanan uji (bar) wajib diisi sebelum paket siap uji.',
             ]);
         }
     }

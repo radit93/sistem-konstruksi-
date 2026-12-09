@@ -650,11 +650,29 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         setShowModal(true);
     };
 
+    // Nomor joint yang sudah dipakai pada drawing + spool yang sama (E-02).
+    const usedJointNos = (drawingId, isoNo, spoolNo) => new Set(maps
+        .filter((m) => m.id !== editingItem?.id
+            && ((drawingId && String(m.drawing_id || '') === String(drawingId))
+                || (isoNo && m.iso_drawing_no === isoNo))
+            && formatSequence(m.spool_no || '', 'SP') === formatSequence(spoolNo || '', 'SP'))
+        .map((m) => formatSequence(m.joint_no || '', 'J')));
+
+    const firstFreeJointNo = (drawingId, isoNo, spoolNo, maxJoints = null) => {
+        const used = usedJointNos(drawingId, isoNo, spoolNo);
+        const limit = maxJoints || 999;
+        for (let i = 1; i <= limit; i += 1) {
+            const candidate = `J-${String(i).padStart(2, '0')}`;
+            if (!used.has(candidate)) return candidate;
+        }
+        return '';
+    };
+
     const handleSave = async (e) => {
         e.preventDefault();
         setFormError('');
         if (!form.joint_no.trim() || !form.spool_no.trim()) {
-            setFormError('Joint Number and Spool Number are required.');
+            setFormError('Nomor joint dan nomor spool wajib diisi.');
             return;
         }
 
@@ -670,29 +688,29 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             };
             if (editingItem) {
                 await api.put(`/welding-maps/${editingItem.id}`, payload);
-                if (onToast) onToast('Welding Map Joint successfully updated.');
+                if (onToast) onToast('Joint Welding Map berhasil diperbarui.');
             } else {
                 await api.post('/welding-maps', payload);
-                if (onToast) onToast('New Welding Map Joint successfully added.');
+                if (onToast) onToast('Joint Welding Map berhasil ditambahkan.');
             }
             setShowModal(false);
             loadData();
         } catch (err) {
-            setFormError(err.message || 'Failed to save Welding Map.');
+            setFormError(err.message || 'Gagal menyimpan Welding Map.');
         } finally {
             setFormLoading(false);
         }
     };
 
     const handleDelete = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this joint point from the Welding Map?'))) return;
+        if (!(await confirmDelete('Hapus joint ini dari Welding Map?'))) return;
         try {
             await api.delete(`/welding-maps/${id}`);
-            if (onToast) onToast('Joint successfully deleted from Welding Map.');
+            if (onToast) onToast('Joint berhasil dihapus dari Welding Map.');
             if (expandedId === id) setExpandedId(null);
             loadData();
         } catch (err) {
-            alert(err.message || 'Failed to delete data.');
+            alert(err.message || 'Gagal menghapus data.');
         }
     };
 
@@ -865,7 +883,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         <input
                             type="text"
                             className="form-control form-control-sm pcm-filter-input w-100"
-                            placeholder="Search Joint No, Spool, Drawing, Line..."
+                            placeholder="Cari joint no, spool, drawing, line..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -880,7 +898,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
                         onClick={() => handleOpenModal()}
                     >
-                        <span>+ Add Joint</span>
+                        <span>+ Tambah Joint</span>
                     </button>
                 )}
 
@@ -909,9 +927,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             {/* Accordion grid: ISO > Spool > Joint */}
             <div className="pcm-card">
                 {loading ? (
-                    <div className="wm-empty">Loading Welding Map data...</div>
+                    <div className="wm-empty">Memuat data Welding Map...</div>
                 ) : filteredMaps.length === 0 ? (
-                    <div className="wm-empty">No matching welding joint points found.</div>
+                    <div className="wm-empty">Tidak ada joint welding yang cocok.</div>
                 ) : (
                     <>
                         <div className="wm-scroll">
@@ -1137,7 +1155,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                                             }}
                                                                                             onClick={() => handleOpenModal(m)}
                                                                                         >
-                                                                                            Edit
+                                                                                            Ubah
                                                                                         </button>
                                                                                         <button
                                                                                             type="button"
@@ -1152,7 +1170,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                                             }}
                                                                                             onClick={() => handleDelete(m.id)}
                                                                                         >
-                                                                                            Delete
+                                                                                            Hapus
                                                                                         </button>
                                                                                     </div>
                                                                                 </td>
@@ -1242,7 +1260,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Joint Mapping' : 'Add New Joint Mapping'}
+                                        {editingItem ? 'Ubah Joint Mapping' : 'Tambah Joint Mapping'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -1271,7 +1289,12 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                             }
                                                             if (Array.isArray(sps) && sps.length > 0 && sps[0].spool_no) {
                                                                 nextSpoolNo = sps[0].spool_no;
-                                                                nextJointNo = 'J-01';
+                                                                nextJointNo = firstFreeJointNo(
+                                                                    dId,
+                                                                    dwg.drawing_no,
+                                                                    nextSpoolNo,
+                                                                    parseInt(sps[0].joints_count, 10) || null
+                                                                );
                                                             }
                                                         }
                                                         setForm({
@@ -1286,9 +1309,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                         });
                                                     }}
                                                     options={availableDrawingOptions}
-                                                    placeholder="Search & select drawing number / sheet..."
+                                                    placeholder="Cari & pilih nomor drawing / sheet..."
                                                     allowCustom={false}
-                                                    ariaLabel="Select Isometric Drawing"
+                                                    ariaLabel="Pilih drawing isometrik"
                                                 />
                                             </div>
                                             <div>
@@ -1299,11 +1322,21 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                         value={form.spool_no || ''}
                                                         onChange={(e) => {
                                                             const newSpool = e.target.value;
-                                                            setForm({ ...form, spool_no: newSpool, joint_no: 'J-01' });
+                                                            const spoolObj = selectedDrawingSpools.find((sp) => sp.spool_no === newSpool);
+                                                            setForm({
+                                                                ...form,
+                                                                spool_no: newSpool,
+                                                                joint_no: firstFreeJointNo(
+                                                                    form.drawing_id,
+                                                                    form.iso_drawing_no,
+                                                                    newSpool,
+                                                                    parseInt(spoolObj?.joints_count, 10) || null
+                                                                ),
+                                                            });
                                                         }}
                                                         required
                                                     >
-                                                        <option value="">-- Select Spool --</option>
+                                                        <option value="">-- Pilih Spool --</option>
                                                         {selectedDrawingSpools.map((sp, idx) => (
                                                             <option key={idx} value={sp.spool_no}>
                                                                 {sp.spool_no}
@@ -1347,9 +1380,11 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
                                                     // Jika drawing memiliki data spool, jadikan DROPDOWN langsung
                                                     if (maxJoints != null) {
+                                                        const used = usedJointNos(form.drawing_id, form.iso_drawing_no, form.spool_no);
                                                         const jointOptions = Array.from({ length: maxJoints }, (_, i) => {
                                                             const num = String(i + 1).padStart(2, '0');
-                                                            return { val: `J-${num}`, label: `J-${num}` };
+                                                            const taken = used.has(`J-${num}`);
+                                                            return { val: `J-${num}`, label: taken ? `J-${num} (sudah ada)` : `J-${num}`, taken };
                                                         });
 
                                                         return (
@@ -1359,9 +1394,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                 onChange={(e) => setForm({ ...form, joint_no: e.target.value })}
                                                                 required
                                                             >
-                                                                <option value="">-- Select Joint No --</option>
+                                                                <option value="">-- Pilih Joint No --</option>
                                                                 {jointOptions.map(opt => (
-                                                                    <option key={opt.val} value={opt.val}>
+                                                                    <option key={opt.val} value={opt.val} disabled={opt.taken}>
                                                                         {opt.label}
                                                                     </option>
                                                                 ))}
@@ -1470,7 +1505,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_a_group}
                                                     onChange={(value) => applyMaterial('a', 'group', value)}
                                                     options={optionsA.groupOpts}
-                                                    placeholder="Select group..."
+                                                    placeholder="Pilih grup..."
                                                     ariaLabel="Material Group A"
                                                 />
                                             </div>
@@ -1480,7 +1515,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_a_category}
                                                     onChange={(value) => applyMaterial('a', 'category', value)}
                                                     options={optionsA.categoryOpts}
-                                                    placeholder="Select category..."
+                                                    placeholder="Pilih kategori..."
                                                     ariaLabel="Material Category A"
                                                 />
                                             </div>
@@ -1490,7 +1525,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_a_size}
                                                     onChange={(value) => applyMaterial('a', 'size', value)}
                                                     options={optionsA.sizeOpts}
-                                                    placeholder="Select size..."
+                                                    placeholder="Pilih ukuran..."
                                                     ariaLabel="Material Size A"
                                                 />
                                             </div>
@@ -1510,7 +1545,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_a_spec}
                                                     onChange={(value) => applyMaterial('a', 'spec', value)}
                                                     options={optionsA.specOpts}
-                                                    placeholder="Select specification..."
+                                                    placeholder="Pilih spesifikasi..."
                                                     ariaLabel="Material Specification A"
                                                 />
                                             </div>
@@ -1547,7 +1582,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_b_group}
                                                     onChange={(value) => applyMaterial('b', 'group', value)}
                                                     options={optionsB.groupOpts}
-                                                    placeholder="Select group..."
+                                                    placeholder="Pilih grup..."
                                                     ariaLabel="Material Group B"
                                                 />
                                             </div>
@@ -1557,7 +1592,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_b_category}
                                                     onChange={(value) => applyMaterial('b', 'category', value)}
                                                     options={optionsB.categoryOpts}
-                                                    placeholder="Select category..."
+                                                    placeholder="Pilih kategori..."
                                                     ariaLabel="Material Category B"
                                                 />
                                             </div>
@@ -1567,7 +1602,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_b_size}
                                                     onChange={(value) => applyMaterial('b', 'size', value)}
                                                     options={optionsB.sizeOpts}
-                                                    placeholder="Select size..."
+                                                    placeholder="Pilih ukuran..."
                                                     ariaLabel="Material Size B"
                                                 />
                                             </div>
@@ -1587,7 +1622,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                     value={form.mat_b_spec}
                                                     onChange={(value) => applyMaterial('b', 'spec', value)}
                                                     options={optionsB.specOpts}
-                                                    placeholder="Select specification..."
+                                                    placeholder="Pilih spesifikasi..."
                                                     ariaLabel="Material Specification B"
                                                 />
                                             </div>
@@ -1639,10 +1674,10 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : (editingItem ? 'Update Joint Mapping' : 'Save Joint Mapping')}
+                                        {formLoading ? 'Menyimpan...' : (editingItem ? 'Simpan Perubahan Joint' : 'Simpan Joint Mapping')}
                                     </button>
                                 </div>
                             </form>

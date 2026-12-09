@@ -68,6 +68,7 @@ function readinessOf(pkg) {
     if (total > 0 && cleared < total) blockers.push(`${total - cleared} joint belum lolos NDT`);
     if (punch > 0) blockers.push(`${punch} punch list terbuka`);
     if (!blinds) blockers.push('Blind belum terpasang');
+    if (!(Number(pkg?.test_pressure_bar) > 0)) blockers.push('Tekanan uji belum diisi');
 
     return { members, total, cleared, punch, blinds, blockers, ready: blockers.length === 0 };
 }
@@ -543,8 +544,10 @@ export function TestPackageTab({
                                     type="button"
                                     className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-dark'}`}
                                     onClick={() => changeStatus(detail, next)}
-                                    disabled={busy}
-                                    title={statusMeta(next).hint}
+                                    disabled={busy || ((next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready)}
+                                    title={(next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready
+                                        ? `Belum bisa: ${detailReadiness.blockers.join(', ')}`
+                                        : statusMeta(next).hint}
                                 >
                                     {busy ? 'Memproses…' : `→ ${statusMeta(next).label}`}
                                 </button>

@@ -173,7 +173,7 @@ export function PipeScheduleSection() {
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Search size, schedule, OD, wall..."
+                        placeholder="Cari ukuran, schedule, OD, tebal..."
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         style={{ borderRadius: '6px', padding: '0.5rem 0.75rem' }}
@@ -201,13 +201,13 @@ export function PipeScheduleSection() {
                                 {loading ? (
                                     <tr>
                                         <td colSpan={7} className="text-center py-4 text-muted">
-                                            Loading master pipe schedules...
+                                            Memuat master pipe schedule...
                                         </td>
                                     </tr>
                                 ) : paginatedRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={7} className="text-center py-4 text-muted">
-                                            No matching pipe schedule data found.
+                                            Tidak ada data pipe schedule yang cocok.
                                         </td>
                                     </tr>
                                 ) : (

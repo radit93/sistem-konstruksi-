@@ -427,7 +427,7 @@ export function EngineeringTab({
             setFitupModalDrawing(null);
             if (onReload) await onReload();
         } catch (err) {
-            setFitupError(err.message || 'Failed to save Fit-Up Specs.');
+            setFitupError(err.message || 'Gagal menyimpan spesifikasi fit-up.');
         } finally {
             setFitupSaving(false);
         }
@@ -632,7 +632,7 @@ export function EngineeringTab({
 
     // Delete drawing
     const handleDeleteDrawing = async (drawingId) => {
-        if (!(await confirmDelete('Are you sure you want to delete this drawing?'))) return;
+        if (!(await confirmDelete('Hapus drawing ini?'))) return;
         try {
             await api.del(`/drawings/${drawingId}`);
             if (selectedDrawing && selectedDrawing.id === drawingId) {
@@ -640,7 +640,7 @@ export function EngineeringTab({
             }
             if (onReload) await onReload();
         } catch (err) {
-            alert(err.message || 'Failed to delete drawing');
+            alert(err.message || 'Gagal menghapus drawing');
         }
     };
 
@@ -649,7 +649,7 @@ export function EngineeringTab({
         event.preventDefault();
         setDrawingError('');
         if (!targetProjectId) {
-            setDrawingError('Please select a Client Project Folder first.');
+            setDrawingError('Pilih project terlebih dahulu.');
             return;
         }
         setDrawingLoading(true);
@@ -773,7 +773,7 @@ export function EngineeringTab({
                 alert(`Sheet 1 tersimpan, tetapi sheet berikut gagal dibuat:\n${failedSheets.join('\n')}`);
             }
         } catch (err) {
-            setDrawingError(err.message || 'Failed to save isometric drawing');
+            setDrawingError(err.message || 'Gagal menyimpan drawing isometrik');
         } finally {
             setDrawingLoading(false);
         }
@@ -795,7 +795,7 @@ export function EngineeringTab({
 
             {error && (
                 <div className="alert alert-danger py-2 mb-4" role="alert">
-                    <strong className="fw-bold">Failed to load data.</strong> {error}
+                    <strong className="fw-bold">Gagal memuat data.</strong> {error}
                 </div>
             )}
 
@@ -875,8 +875,8 @@ export function EngineeringTab({
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"
-                                placeholder="Search project name, client, job no..."
-                                aria-label="Search project list"
+                                placeholder="Cari nama project, client, job no..."
+                                aria-label="Cari project"
                                 value={searchFolder}
                                 onChange={(e) => {
                                     setSearchFolder(e.target.value);
@@ -889,7 +889,7 @@ export function EngineeringTab({
                     {loading && folderList.length === 0 && (
                         <div className="pcm-state" role="status" aria-live="polite">
                             <span className="spinner-border spinner-border-sm text-primary mb-2" aria-hidden="true" />
-                            <p className="pcm-state__title">Loading project list</p>
+                            <p className="pcm-state__title">Memuat daftar project</p>
                             <p className="pcm-state__text">Fetching projects and drawing registers from server.</p>
                         </div>
                     )}
@@ -897,7 +897,7 @@ export function EngineeringTab({
                     {showDirectoryEmpty && (
                         <div className="pcm-state">
                             <span className="pcm-state__icon"><IconFile size="lg" /></span>
-                            <h2 className="pcm-state__title">No projects registered yet</h2>
+                            <h2 className="pcm-state__title">Belum ada project terdaftar</h2>
                             <p className="pcm-state__text">
                                 Projects are created and managed via Project Manager or Admin modules.
                             </p>
@@ -935,7 +935,7 @@ export function EngineeringTab({
                                             <tr>
                                                 <td colSpan={6} className="py-5 text-center">
                                                     <div className="pcm-state border-0 bg-transparent py-3">
-                                                        <p className="pcm-state__title">No projects match your filter</p>
+                                                        <p className="pcm-state__title">Tidak ada project yang cocok dengan filter</p>
                                                         <p className="pcm-state__text mb-3">
                                                             Try adjusting or clearing your search query.
                                                         </p>
@@ -948,7 +948,7 @@ export function EngineeringTab({
                                                                     setProjectListPage(1);
                                                                 }}
                                                             >
-                                                                Clear Search
+                                                                Hapus pencarian
                                                             </button>
                                                         )}
                                                     </div>
@@ -1091,8 +1091,8 @@ export function EngineeringTab({
                                             setSelectedProjectId(null);
                                             if (onSelectTab) onSelectTab('project_list');
                                         }}
-                                        title="Back to Project List Directory"
-                                        aria-label="Back to Project List Directory"
+                                        title="Kembali ke daftar project"
+                                        aria-label="Kembali ke daftar project"
                                     >
                                         <svg
                                             viewBox="0 0 24 24"
@@ -1173,8 +1173,8 @@ export function EngineeringTab({
                                 <input
                                     type="text"
                                     className="form-control form-control-sm pcm-filter-input w-100"
-                                    placeholder="Search drawing number, line no, area, title..."
-                                    aria-label="Search drawing"
+                                    placeholder="Cari nomor drawing, line no, area, judul..."
+                                    aria-label="Cari drawing"
                                     value={searchDrawing}
                                     onChange={(e) => setSearchDrawing(e.target.value)}
                                 />
@@ -1210,7 +1210,7 @@ export function EngineeringTab({
                                 onClick={() => handleOpenCreateDrawing(selectedProjectId)}
                             >
                                 <IconPlus size="sm" />
-                                <span>+ Add Drawing</span>
+                                <span>+ Tambah Drawing</span>
                             </button>
                         )}
                     </div>
@@ -1254,7 +1254,7 @@ export function EngineeringTab({
                                             <td colSpan={canEdit ? 8 : 7} className="py-5 text-center">
                                                 <div className="pcm-state border-0 bg-transparent py-4">
                                                     <span className="pcm-state__icon"><IconFile size="lg" /></span>
-                                                    <p className="pcm-state__title">No drawings in this project folder yet</p>
+                                                    <p className="pcm-state__title">Belum ada drawing di project ini</p>
                                                     <p className="pcm-state__text">
                                                         Use the button above to add the first isometric drawing to this folder.
                                                     </p>
@@ -1337,7 +1337,7 @@ export function EngineeringTab({
                                                                 <span>CAD/PDF</span>
                                                             </button>
                                                         ) : (
-                                                            <span className="pcm-cell-sub">No file</span>
+                                                            <span className="pcm-cell-sub">Tanpa file</span>
                                                         )}
                                                     </td>
                                                     <td className="text-center">
@@ -1356,9 +1356,9 @@ export function EngineeringTab({
                                                                         e.stopPropagation();
                                                                         handleOpenEditDrawing(d);
                                                                     }}
-                                                                    title="Edit Drawing"
+                                                                    title="Ubah Drawing"
                                                                 >
-                                                                    Edit
+                                                                    Ubah
                                                                 </button>
                                                                 <button
                                                                     type="button"
@@ -1367,9 +1367,9 @@ export function EngineeringTab({
                                                                         e.stopPropagation();
                                                                         handleDeleteDrawing(d.id);
                                                                     }}
-                                                                    title="Delete Drawing"
+                                                                    title="Hapus Drawing"
                                                                 >
-                                                                    Delete
+                                                                    Hapus
                                                                 </button>
                                                             </div>
                                                         </td>
@@ -1449,13 +1449,13 @@ export function EngineeringTab({
                             <div className="modal-header py-3 px-4">
                                 <div>
                                     <h2 className="h4 fw-bold text-dark mb-0" id="pcm-drawing-modal-title">
-                                        {editingDrawing ? 'Edit Isometric Drawing' : 'Add New Isometric Drawing'}
+                                        {editingDrawing ? 'Ubah Drawing Isometrik' : 'Tambah Drawing Isometrik'}
                                     </h2>
                                 </div>
                                 <button
                                     type="button"
                                     className="btn-close"
-                                    aria-label="Close"
+                                    aria-label="Tutup"
                                     onClick={() => setShowDrawingModal(false)}
                                 />
                             </div>
@@ -1492,7 +1492,7 @@ export function EngineeringTab({
                                                     });
                                                 }}
                                                 options={lineServiceOptions}
-                                                placeholder="Search & select Line Service..."
+                                                placeholder="Cari & pilih Line Service..."
                                                 allowCustom={false}
                                                 ariaLabel="Line Service Master Reference"
                                             />
@@ -1507,7 +1507,7 @@ export function EngineeringTab({
                                                 type="text"
                                                 required
                                                 className="form-control form-control-sm pcm-code"
-                                                placeholder="Select from Master Line Service above or enter manually"
+                                                placeholder="Pilih dari master Line Service di atas atau isi manual"
                                                 value={drawingForm.line_no}
                                                 onChange={(e) => setDrawingForm({ ...drawingForm, line_no: e.target.value })}
                                             />
@@ -1628,7 +1628,7 @@ export function EngineeringTab({
                                                 value={drawingForm.area || ''}
                                                 onChange={(val) => setDrawingForm({ ...drawingForm, area: val })}
                                                 options={plantAreaOptions}
-                                                placeholder="Select Plant Area..."
+                                                placeholder="Pilih plant area..."
                                                 allowCustom
                                                 ariaLabel="Plant Area"
                                             />
@@ -1642,7 +1642,7 @@ export function EngineeringTab({
                                                 value={drawingForm.distributed_to || ''}
                                                 onChange={(val) => setDrawingForm({ ...drawingForm, distributed_to: val })}
                                                 options={distributionTargetOptions}
-                                                placeholder="Select Distribution Target..."
+                                                placeholder="Pilih tujuan distribusi..."
                                                 allowCustom
                                                 ariaLabel="Distribution Target"
                                             />
@@ -1675,7 +1675,7 @@ export function EngineeringTab({
                                                     });
                                                 }}
                                             >
-                                                + Add Spool
+                                                + Tambah Spool
                                             </button>
                                         </div>
                                     </div>
@@ -1705,9 +1705,9 @@ export function EngineeringTab({
                                                                             total_joints: sumJoints
                                                                         });
                                                                     }}
-                                                                    title="Delete this spool"
+                                                                    title="Hapus spool ini"
                                                                 >
-                                                                    Delete
+                                                                    Hapus
                                                                 </button>
                                                             )}
                                                         </div>
@@ -1797,7 +1797,7 @@ export function EngineeringTab({
                                                         setQuickSchedule('');
                                                     }}
                                                     options={componentTypeOptions}
-                                                    placeholder="Select type..."
+                                                    placeholder="Pilih jenis..."
                                                     allowCustom={false}
                                                     ariaLabel="Component Type"
                                                 />
@@ -1812,7 +1812,7 @@ export function EngineeringTab({
                                                         setQuickSchedule('');
                                                     }}
                                                     options={materialSpecOptions}
-                                                    placeholder="Select specification..."
+                                                    placeholder="Pilih spesifikasi..."
                                                     allowCustom={false}
                                                     ariaLabel="Material Specification"
                                                 />
@@ -1826,7 +1826,7 @@ export function EngineeringTab({
                                                         setQuickSchedule('');
                                                     }}
                                                     options={npsSelectOptions}
-                                                    placeholder="Select size..."
+                                                    placeholder="Pilih ukuran..."
                                                     allowCustom={false}
                                                     ariaLabel="Nominal Size NPS"
                                                 />
@@ -1837,7 +1837,7 @@ export function EngineeringTab({
                                                     value={quickSchedule}
                                                     onChange={(val) => setQuickSchedule(val)}
                                                     options={availableSchedulesFor(quickNps, quickCompType, quickMatSpec)}
-                                                    placeholder="Select schedule..."
+                                                    placeholder="Pilih schedule..."
                                                     allowCustom={false}
                                                     ariaLabel="Pipe Schedule"
                                                 />
@@ -1850,7 +1850,7 @@ export function EngineeringTab({
                                                     onClick={handleAddQuickSpec}
                                                     disabled={!quickNps && !quickMatSpec}
                                                 >
-                                                    + Add
+                                                    + Tambah
                                                 </button>
                                             </div>
                                         </div>
@@ -1888,7 +1888,7 @@ export function EngineeringTab({
                                                                     type="button"
                                                                     className="btn btn-link text-danger p-0 fw-bold fs-6"
                                                                     onClick={() => handleRemoveQuickSpec(idx)}
-                                                                    title="Delete this spec"
+                                                                    title="Hapus spesifikasi ini"
                                                                 >
                                                                     &times;
                                                                 </button>
@@ -1909,7 +1909,7 @@ export function EngineeringTab({
                                     style={{ backgroundColor: '#475569', borderColor: '#334155', color: '#ffffff' }}
                                     onClick={() => setShowDrawingModal(false)}
                                 >
-                                    Cancel
+                                    Batal
                                 </button>
                                 <button
                                     type="submit"
@@ -1917,7 +1917,7 @@ export function EngineeringTab({
                                     style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
                                     disabled={drawingLoading}
                                 >
-                                    {drawingLoading ? 'Saving...' : (editingDrawing ? 'Update Drawing' : 'Save Drawing')}
+                                    {drawingLoading ? 'Menyimpan...' : (editingDrawing ? 'Simpan Perubahan Drawing' : 'Simpan Drawing')}
                                 </button>
                             </div>
                         </form>
@@ -1952,7 +1952,7 @@ export function EngineeringTab({
                                 <button
                                     type="button"
                                     className="btn-close"
-                                    aria-label="Close"
+                                    aria-label="Tutup"
                                     onClick={() => setFitupModalDrawing(null)}
                                 />
                             </div>
@@ -1973,7 +1973,7 @@ export function EngineeringTab({
                                     {fitupList.length === 0 ? (
                                         <div className="p-4 text-center border rounded bg-light">
                                             <p className="pcm-cell-sub mb-0">
-                                                No fit-up specs for this drawing yet. Please input piping component specifications in the form below.
+                                                Belum ada spesifikasi fit-up untuk drawing ini. Isi spesifikasi komponen piping di form di bawah.
                                             </p>
                                         </div>
                                     ) : (
@@ -1986,7 +1986,7 @@ export function EngineeringTab({
                                                         <th>Material Spec</th>
                                                         <th className="text-center" style={{ width: '120px' }}>Size (NPS)</th>
                                                         <th className="text-center" style={{ width: '130px' }}>Schedule / Rating</th>
-                                                        <th className="text-center" style={{ width: '70px' }}>Delete</th>
+                                                        <th className="text-center" style={{ width: '70px' }}>Hapus</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -2009,7 +2009,7 @@ export function EngineeringTab({
                                                                     type="button"
                                                                     className="btn btn-outline-danger btn-sm p-1"
                                                                     onClick={() => handleRemoveFitupRow(idx)}
-                                                                    title="Delete this specification row"
+                                                                    title="Hapus baris spesifikasi ini"
                                                                 >
                                                                     &times;
                                                                 </button>
@@ -2025,7 +2025,7 @@ export function EngineeringTab({
                                 {/* Form Input Tambah Fit-Up Spec Baru */}
                                 <div className="p-3 border rounded bg-light">
                                     <h6 className="fw-bold small text-uppercase mb-2" style={{ color: '#0f172a' }}>
-                                        + Add Component Specification (Master Data)
+                                        + Tambah Spesifikasi Komponen (Master Data)
                                     </h6>
                                     <form onSubmit={handleAddFitupRow}>
                                         <div className="row g-2 align-items-end flex-nowrap" style={{ overflowX: 'auto' }}>
@@ -2043,7 +2043,7 @@ export function EngineeringTab({
                                                         });
                                                     }}
                                                     options={componentTypeOptions}
-                                                    placeholder="Select type..."
+                                                    placeholder="Pilih jenis..."
                                                     allowCustom={false}
                                                     ariaLabel="Component Type"
                                                 />
@@ -2064,7 +2064,7 @@ export function EngineeringTab({
                                                         .filter((std) => !fitupForm.component_type || strcasecmp_clean(std.category) === strcasecmp_clean(fitupForm.component_type))
                                                         .map((std) => ({ value: std.specification || std.code, label: std.specification || std.code }))
                                                     }
-                                                    placeholder="Select specification..."
+                                                    placeholder="Pilih spesifikasi..."
                                                     allowCustom={false}
                                                     ariaLabel="Material Specification"
                                                 />
@@ -2075,7 +2075,7 @@ export function EngineeringTab({
                                                     value={fitupForm.size}
                                                     onChange={(val) => setFitupForm({ ...fitupForm, size: val, schedule: '' })}
                                                     options={npsSelectOptions}
-                                                    placeholder="Select size..."
+                                                    placeholder="Pilih ukuran..."
                                                     allowCustom={false}
                                                     ariaLabel="Size NPS"
                                                 />
@@ -2086,7 +2086,7 @@ export function EngineeringTab({
                                                     value={fitupForm.schedule}
                                                     onChange={(val) => setFitupForm({ ...fitupForm, schedule: val })}
                                                     options={availableSchedulesFor(fitupForm.size, fitupForm.component_type, fitupForm.material_spec)}
-                                                    placeholder="Select schedule..."
+                                                    placeholder="Pilih schedule..."
                                                     allowCustom={false}
                                                     ariaLabel="Pipe Schedule"
                                                 />
@@ -2097,7 +2097,7 @@ export function EngineeringTab({
                                                     className="btn btn-primary btn-sm fw-bold w-100 text-nowrap"
                                                     style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
                                                 >
-                                                    + Add
+                                                    + Tambah
                                                 </button>
                                             </div>
                                         </div>
@@ -2112,7 +2112,7 @@ export function EngineeringTab({
                                     style={{ backgroundColor: '#475569', borderColor: '#334155', color: '#ffffff' }}
                                     onClick={() => setFitupModalDrawing(null)}
                                 >
-                                    Cancel
+                                    Batal
                                 </button>
                                 <button
                                     type="button"
@@ -2121,7 +2121,7 @@ export function EngineeringTab({
                                     onClick={handleSaveFitupModal}
                                     disabled={fitupSaving}
                                 >
-                                    {fitupSaving ? 'Saving...' : 'Save Fit-Up Specs'}
+                                    {fitupSaving ? 'Menyimpan...' : 'Simpan Spesifikasi Fit-Up'}
                                 </button>
                             </div>
                         </div>
@@ -2152,7 +2152,7 @@ export function EngineeringTab({
                                 <button
                                     type="button"
                                     className="btn-close"
-                                    aria-label="Close"
+                                    aria-label="Tutup"
                                     onClick={() => setSelectedDrawing(null)}
                                 />
                             </div>
@@ -2283,7 +2283,7 @@ export function EngineeringTab({
                                         <small className="pcm-cell-sub">
                                             {selectedDrawing.scan_path
                                                 ? selectedDrawing.scan_path.split('/').pop()
-                                                : 'No CAD/PDF file uploaded'}
+                                                : 'Belum ada file CAD/PDF'}
                                         </small>
                                     </div>
                                     {selectedDrawing.scan_path && (
@@ -2307,7 +2307,7 @@ export function EngineeringTab({
                                             className="btn btn-danger btn-sm px-3 py-1.5 fw-bold"
                                             onClick={() => handleDeleteDrawing(selectedDrawing.id)}
                                         >
-                                            Delete Drawing
+                                            Hapus Drawing
                                         </button>
                                     )}
                                 </div>
@@ -2318,7 +2318,7 @@ export function EngineeringTab({
                                         style={{ backgroundColor: '#475569', borderColor: '#334155', color: '#ffffff' }}
                                         onClick={() => setSelectedDrawing(null)}
                                     >
-                                        Close
+                                        Tutup
                                     </button>
                                     {canEdit && (
                                         <button
@@ -2331,7 +2331,7 @@ export function EngineeringTab({
                                                 handleOpenEditDrawing(dwg);
                                             }}
                                         >
-                                            Edit Drawing
+                                            Ubah Drawing
                                         </button>
                                     )}
                                 </div>

@@ -711,7 +711,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
         e.preventDefault();
         setPipeFormError('');
         if (!pipeForm.nps.trim() || !pipeForm.schedule.trim()) {
-            setPipeFormError('Nominal Pipe Size (NPS) and Schedule / Wall Thickness are required.');
+            setPipeFormError('Nominal Pipe Size (NPS) dan Schedule / tebal dinding wajib diisi.');
             return;
         }
 
@@ -736,25 +736,25 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                 if (onToast) onToast('Master pipa berhasil diperbarui.');
             } else {
                 await api.post('/pipe-standards', payload);
-                if (onToast) onToast('New master pipe schedule successfully added.');
+                if (onToast) onToast('Master pipe schedule berhasil ditambahkan.');
             }
             setShowPipeModal(false);
             loadPipeData();
         } catch (err) {
-            setPipeFormError(err.message || 'Failed to save master pipe data.');
+            setPipeFormError(err.message || 'Gagal menyimpan master pipa.');
         } finally {
             setPipeFormLoading(false);
         }
     };
 
     const handleDeletePipe = async (id) => {
-        if (!(await confirmDelete('Are you sure you want to delete this pipe size from master data?'))) return;
+        if (!(await confirmDelete('Hapus ukuran pipa ini dari master data?'))) return;
         try {
             await api.delete(`/pipe-standards/${id}`);
-            if (onToast) onToast('Pipe size successfully deleted.');
+            if (onToast) onToast('Ukuran pipa berhasil dihapus.');
             loadPipeData();
         } catch (err) {
-            alert(err.message || 'Failed to delete data.');
+            alert(err.message || 'Gagal menghapus data.');
         }
     };
 
@@ -811,7 +811,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"
-                                placeholder="Search Standard Code, ASTM Spec, Material Group..."
+                                placeholder="Cari kode standar, spesifikasi ASTM, grup material..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
@@ -823,7 +823,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                 style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
                                 onClick={() => handleOpenModal()}
                             >
-                                + Add Material Standard
+                                + Tambah Material Standard
                             </button>
                         )}
                     </div>
@@ -876,13 +876,13 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                      {loading ? (
                                          <tr>
                                              <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
-                                                 Loading Material Standards data...
+                                                 Memuat data Material Standard...
                                              </td>
                                          </tr>
                                      ) : filteredStandards.length === 0 ? (
                                          <tr>
                                              <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
-                                                 No material standards registered yet. Please add new standard data.
+                                                 Belum ada material standard. Tambahkan data standar baru.
                                              </td>
                                          </tr>
                                     ) : (
@@ -949,7 +949,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                     style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.75rem' }}
                                                                     onClick={() => handleOpenModal(s)}
                                                                 >
-                                                                    Edit
+                                                                    Ubah
                                                                 </button>
                                                                 <button
                                                                     type="button"
@@ -957,7 +957,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                     style={{ fontSize: '0.75rem' }}
                                                                     onClick={() => handleDelete(s.id)}
                                                                 >
-                                                                    Delete
+                                                                    Hapus
                                                                 </button>
                                                                 </div>
                                                                 </td>
@@ -1024,7 +1024,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                     <input
                                         type="text"
                                         className="form-control form-control-sm pcm-filter-input w-100"
-                                        placeholder="Search item code, fitting type, CS material, schedule..."
+                                        placeholder="Cari kode item, jenis fitting, material CS, schedule..."
                                         value={fittingSearch}
                                         onChange={(e) => setFittingSearch(e.target.value)}
                                     />
@@ -1083,7 +1083,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                         {filteredFittings.length === 0 ? (
                                             <tr>
                                                 <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
-                                                    {fittingSearch ? 'No fitting matched your search.' : 'No fittings registered yet.'}
+                                                    {fittingSearch ? 'Tidak ada fitting yang cocok dengan pencarian.' : 'Belum ada fitting terdaftar.'}
                                                 </td>
                                             </tr>
                                         ) : (
@@ -1144,7 +1144,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                         style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
                                                                         onClick={() => handleOpenModal(row)}
                                                                     >
-                                                                        Edit
+                                                                        Ubah
                                                                     </button>
                                                                     <button
                                                                         type="button"
@@ -1152,7 +1152,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                         style={{ fontSize: '0.72rem' }}
                                                                         onClick={() => handleDeleteFitting(row.id)}
                                                                     >
-                                                                        Delete
+                                                                        Hapus
                                                                     </button>
                                                                 </div>
                                                             </td>
@@ -1193,7 +1193,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"
-                                placeholder="Search diameter (NPS), DN, or schedule..."
+                                placeholder="Cari diameter (NPS), DN, atau schedule..."
                                 value={pipeSearch}
                                 onChange={(e) => setPipeSearch(e.target.value)}
                             />
@@ -1205,7 +1205,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                 style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
                                 onClick={() => handleOpenPipeModal()}
                             >
-                                + Add Pipe Size
+                                + Tambah Ukuran Pipa
                             </button>
                         )}
                     </div>
@@ -1274,13 +1274,13 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                     {pipeLoading ? (
                                         <tr>
                                             <td colSpan={canEdit ? 10 : 9} className="text-center py-4 pcm-cell-sub">
-                                                Loading pipe master data...
+                                                Memuat master pipa...
                                             </td>
                                         </tr>
                                     ) : filteredPipes.length === 0 ? (
                                         <tr>
                                             <td colSpan={canEdit ? 10 : 9} className="text-center py-4 pcm-cell-sub">
-                                                No pipe master data registered yet. Add a new pipe size to begin.
+                                                Belum ada master pipa. Tambahkan ukuran pipa untuk mulai.
                                             </td>
                                         </tr>
                                     ) : (
@@ -1310,7 +1310,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                 style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
                                                                 onClick={() => handleOpenPipeModal(p)}
                                                             >
-                                                                Edit
+                                                                Ubah
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -1318,7 +1318,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                                 style={{ fontSize: '0.72rem' }}
                                                                 onClick={() => handleDeletePipe(p.id)}
                                                             >
-                                                                Delete
+                                                                Hapus
                                                             </button>
                                                         </div>
                                                     </td>
@@ -1362,7 +1362,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Edit Material Standard' : 'Add New Material Standard'}
+                                        {editingItem ? 'Ubah Material Standard' : 'Tambah Material Standard'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -1465,10 +1465,10 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Saving...' : (editingItem ? 'Update Standard' : 'Save Standard')}
+                                        {formLoading ? 'Menyimpan...' : (editingItem ? 'Simpan Perubahan Standar' : 'Simpan Standar')}
                                     </button>
                                 </div>
                             </form>
@@ -1485,7 +1485,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <form onSubmit={handleSavePipe}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingPipeItem ? 'Edit Pipe Size' : 'Add New Pipe Size'}
+                                        {editingPipeItem ? 'Ubah Ukuran Pipa' : 'Tambah Ukuran Pipa'}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowPipeModal(false)}></button>
                                 </div>
@@ -1620,10 +1620,10 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                 </div>
                                 <div className="modal-footer">
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowPipeModal(false)}>
-                                        Cancel
+                                        Batal
                                     </button>
                                     <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={pipeFormLoading}>
-                                        {pipeFormLoading ? 'Saving...' : (editingPipeItem ? 'Update Pipe Size' : 'Save Pipe Size')}
+                                        {pipeFormLoading ? 'Menyimpan...' : (editingPipeItem ? 'Simpan Perubahan Ukuran Pipa' : 'Simpan Ukuran Pipa')}
                                     </button>
                                 </div>
                             </form>

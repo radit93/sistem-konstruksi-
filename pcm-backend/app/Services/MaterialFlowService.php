@@ -363,7 +363,7 @@ class MaterialFlowService
                 $this->recordMovement(
                     $stock,
                     'OUT',
-                    (float) $issuing->qty,
+                    -(float) $issuing->qty,
                     $stock->unit,
                     $balance,
                     'issuing',
@@ -732,7 +732,7 @@ class MaterialFlowService
             $this->recordMovement(
                 $stock,
                 'REVERSAL',
-                $oldIn,
+                -$oldIn,
                 $stock->unit,
                 0,
                 'inspection',
@@ -969,7 +969,7 @@ class MaterialFlowService
             $this->recordMovement(
                 $stock,
                 'OPENING',
-                $stockOut,
+                -$stockOut,
                 $unit,
                 $stockIn - $stockOut,
                 'manual',
@@ -980,6 +980,11 @@ class MaterialFlowService
         }
     }
 
+    /**
+     * Qty movement bertanda sesuai pengaruhnya pada saldo: masuk positif,
+     * keluar negatif. TRANSFER dan RETURN_DAMAGED/SCRAP tidak mengubah saldo
+     * dan mencatat qty fisiknya saja.
+     */
     private function recordMovement(
         MaterialStoring $stock,
         string $type,

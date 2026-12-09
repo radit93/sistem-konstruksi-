@@ -1018,9 +1018,8 @@ export function MaterialStoringSection({
                                                 </tr>
                                             </thead>
                                             <tbody>
+                                                {/* Urutan kronologis dari server (occurred_at, id). */}
                                                 {(ledgerItem.movements || [])
-                                                    .slice()
-                                                    .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at))
                                                     .map((movement) => (
                                                         <tr key={movement.id}>
                                                             <td className="px-3 text-nowrap">
@@ -1037,13 +1036,19 @@ export function MaterialStoringSection({
                                                                     {movement.type}
                                                                 </span>
                                                             </td>
-                                                            <td className={`text-end text-nowrap ${
-                                                                movement.type === 'IN' ? 'text-success' :
-                                                                movement.type === 'OUT' ? 'text-warning' : 'text-dark'
-                                                            }`}>
-                                                                {movement.type === 'IN' ? '+' : movement.type === 'OUT' ? '-' : ''}
-                                                                {parseFloat(movement.qty || 0).toLocaleString('id-ID')} {movement.unit}
-                                                            </td>
+                                                            {(() => {
+                                                                // Qty bertanda dari server: masuk +, keluar -.
+                                                                // Transfer dan retur rusak tidak mengubah saldo.
+                                                                const qty = parseFloat(movement.qty || 0);
+                                                                const neutral = movement.type === 'TRANSFER' || String(movement.type).startsWith('RETURN_');
+                                                                return (
+                                                                    <td className={`text-end text-nowrap ${neutral ? 'text-muted' : qty >= 0 ? 'text-success' : 'text-danger'}`}>
+                                                                        {neutral ? '' : qty > 0 ? '+' : qty < 0 ? '-' : ''}
+                                                                        {Math.abs(qty).toLocaleString('id-ID')} {movement.unit}
+                                                                        {neutral && <div className="small">tidak mengubah saldo</div>}
+                                                                    </td>
+                                                                );
+                                                            })()}
                                                             <td className="text-end text-nowrap fw-semibold">
                                                                 {parseFloat(movement.balance_after || 0).toLocaleString('id-ID')} {movement.unit}
                                                             </td>

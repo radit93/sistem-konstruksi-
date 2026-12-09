@@ -3335,6 +3335,29 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_stock_card_has_signed_qty_in_chronological_order(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject('AUD-DWG-CARD');
+            $lot = $this->auditLot($project);
+            $this->actAs('material');
+
+            $issuing = $this->postJson('/api/material-issuings', [
+                'project_id' => $project->id, 'issue_date' => '2026-12-09', 'requestor' => 'Audit',
+                'material_storing_id' => $lot->id, 'qty' => 3,
+            ])->assertCreated()->json();
+            $this->putJson("/api/material-issuings/{$issuing['id']}", ['qty' => 4])->assertOk();
+            $this->deleteJson("/api/material-issuings/{$issuing['id']}")->assertOk();
+
+            // [M-6] Keluar negatif, masuk positif, urut kronologis; jumlahnya = perubahan saldo.
+            $movements = collect($this->getJson("/api/material-storings/{$lot->id}")->assertOk()->json('movements'));
+            $this->assertSame(['OUT', 'ADJUSTMENT', 'REVERSAL'], $movements->pluck('type')->all());
+            $this->assertEquals([-3, -1, 4], $movements->pluck('qty')->map(fn ($qty) => (float) $qty)->all());
+            $this->assertEquals(10, (float) $lot->fresh()->balance);
+            $this->assertEquals(0, $movements->sum(fn ($movement) => (float) $movement['qty']));
+        });
+    }
+
     public function test_old_material_inspection_cannot_wipe_stock_or_move_lot(): void
     {
         $this->rolledBack(function () {

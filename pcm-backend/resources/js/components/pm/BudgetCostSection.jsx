@@ -38,7 +38,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
             const data = await api.get(url);
             const rawList = Array.isArray(data) ? data : [];
             const filtered = project?.id
-                ? rawList.filter(b => Number(b.project_id) === Number(project.id) || (!b.project_id && Number(project.id) === 1))
+                ? rawList.filter(b => Number(b.project_id) === Number(project.id))
                 : rawList;
             setBudgetList(filtered);
         } catch (err) {

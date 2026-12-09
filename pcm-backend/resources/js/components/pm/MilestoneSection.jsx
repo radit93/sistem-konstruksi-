@@ -240,7 +240,7 @@ export function MilestoneSection({
                 const data = await api.get(url);
                 const raw = Array.isArray(data) ? data : [];
                 const filtered = project?.id
-                    ? raw.filter(m => Number(m.project_id) === Number(project.id) || (!m.project_id && Number(project.id) === 1))
+                    ? raw.filter(m => Number(m.project_id) === Number(project.id))
                     : raw;
                 setMilestones(filtered);
             }
@@ -303,7 +303,7 @@ export function MilestoneSection({
                 const accMem = projectMembers.filter(pm => Number(pm.user_id) === Number(acc.id));
                 const projIdSet = new Set();
                 accMs.forEach(m => {
-                    const pid = Number(m.project_id || (projects[0]?.id || 0));
+                    const pid = Number(m.project_id);
                     if (pid > 0) projIdSet.add(pid);
                 });
                 accMem.forEach(pm => {
@@ -382,7 +382,8 @@ export function MilestoneSection({
         milestones
             .filter(m => Number(m.user_id) === Number(selectedAccount.id))
             .forEach(m => {
-                const pid = Number(m.project_id || (projects[0]?.id || 1));
+                const pid = Number(m.project_id);
+                if (!pid) return;
                 const entry = ensureProj(pid, m.project);
                 if (entry) entry.milestones.push(m);
             });
@@ -451,13 +452,13 @@ export function MilestoneSection({
             if (!selectedAccountId || !selectedPmProjectId) return [];
             return milestones.filter(m =>
                 Number(m.user_id) === Number(selectedAccountId) &&
-                (Number(m.project_id) === Number(selectedPmProjectId) || (!m.project_id && Number(selectedPmProjectId) === 1))
+                Number(m.project_id) === Number(selectedPmProjectId)
             );
         }
         if (isManager) {
             if (!project?.id) return milestones;
             return milestones.filter(m =>
-                Number(m.project_id) === Number(project.id) || (!m.project_id && Number(project.id) === 1)
+                Number(m.project_id) === Number(project.id)
             );
         }
         return milestones;

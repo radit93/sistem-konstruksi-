@@ -99,7 +99,7 @@ export function SCurveSection({
             const data = await api.get(url);
             const raw = Array.isArray(data) ? data : [];
             const filtered = projId
-                ? raw.filter(m => Number(m.project_id) === Number(projId) || (!m.project_id && Number(projId) === 1))
+                ? raw.filter(m => Number(m.project_id) === Number(projId))
                 : raw;
             setMilestones(filtered);
         } catch (err) {

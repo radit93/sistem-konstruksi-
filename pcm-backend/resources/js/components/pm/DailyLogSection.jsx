@@ -30,7 +30,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
             const res = await api.get(logUrl);
             if (Array.isArray(res)) {
                 const filteredLogs = project?.id
-                    ? res.filter(l => Number(l.project_id) === Number(project.id) || (!l.project_id && Number(project.id) === 1))
+                    ? res.filter(l => Number(l.project_id) === Number(project.id))
                     : res;
                 setLogs(filteredLogs);
             }

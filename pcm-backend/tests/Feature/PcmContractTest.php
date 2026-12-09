@@ -4292,4 +4292,33 @@ class PcmContractTest extends TestCase
             $this->assertSame(1, $overviewA['hse_open']);
         });
     }
+
+    public function test_pm_resources_are_isolated_per_project_without_legacy_fallback(): void
+    {
+        $this->rolledBack(function () {
+            [$projectA, $drawingA] = $this->auditProject();
+            [$projectB, $drawingB] = $this->auditProject();
+            $pm = $this->actAs('project_manager');
+            $pmoDept = Department::query()->where('code', 'PMO')->value('id');
+
+            $scopeA = Scope::create(['project_id' => $projectA->id, 'scope' => 'Scope A', 'unit' => 'DI', 'contract_qty' => 10, 'cumulative_qty' => 2, 'department_id' => $pmoDept]);
+            $scopeB = Scope::create(['project_id' => $projectB->id, 'scope' => 'Scope B', 'unit' => 'DI', 'contract_qty' => 20, 'cumulative_qty' => 4, 'department_id' => $pmoDept]);
+
+            $dailyA = DailyProgress::create(['project_id' => $projectA->id, 'prog_date' => '2026-12-01', 'scope' => 'Scope A', 'qty' => 2, 'department_id' => $pmoDept]);
+            $dailyB = DailyProgress::create(['project_id' => $projectB->id, 'prog_date' => '2026-12-01', 'scope' => 'Scope B', 'qty' => 4, 'department_id' => $pmoDept]);
+
+            $budgetA = BudgetItem::create(['project_id' => $projectA->id, 'item_code' => 'BUD-A-'.uniqid(), 'scope_description' => 'Budget A', 'total_budget' => 1000, 'department_id' => $pmoDept]);
+            $budgetB = BudgetItem::create(['project_id' => $projectB->id, 'item_code' => 'BUD-B-'.uniqid(), 'scope_description' => 'Budget B', 'total_budget' => 2000, 'department_id' => $pmoDept]);
+
+            $msA = ProjectMilestone::create(['project_id' => $projectA->id, 'user_id' => $pm->id, 'code' => 'MS-A', 'name' => 'MS A', 'department_id' => $pmoDept]);
+            $msB = ProjectMilestone::create(['project_id' => $projectB->id, 'user_id' => $pm->id, 'code' => 'MS-B', 'name' => 'MS B', 'department_id' => $pmoDept]);
+
+            $this->assertSame([$scopeA->id], array_column($this->getJson("/api/scopes?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$scopeB->id], array_column($this->getJson("/api/scopes?project_id={$projectB->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$dailyA->id], array_column($this->getJson("/api/daily-progress?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$budgetA->id], array_column($this->getJson("/api/budget-items?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$msA->id], array_column($this->getJson("/api/project-milestones?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertNotContains($msB->id, array_column($this->getJson("/api/project-milestones?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+        });
+    }
 }

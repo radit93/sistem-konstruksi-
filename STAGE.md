@@ -206,13 +206,13 @@ Hal-hal di bawah ini dipakai banyak track. **Sebelum mengubahnya, umumkan di gru
 
 | ID | Pertanyaan | Opsi | Keputusan |
 |---|---|---|---|
-| D-1 | Project Manager itu "hanya baca" atau juga input? Saat ini PM bisa input BOQ kontrak, budget, progres harian, milestone, approve permit, tutup hazard | a) Read-only murni (cabut izin tulis); b) PM = admin proyek (ubah deskripsi role) | _belum_ |
+| D-1 | Project Manager itu "hanya baca" atau juga input? Saat ini PM bisa input BOQ kontrak, budget, progres harian, milestone, approve permit, tutup hazard | a) Read-only murni (cabut izin tulis); b) PM = admin proyek (ubah deskripsi role) | **b** (PM = admin proyek, biarkan izin saat ini, perbarui deskripsi role) |
 | D-2 | Status joint RECEIVED/ISSUED otomatis dari material atau manual Fabrication? | a) Otomatis dari Receiving/Issuing; b) Tetap manual | _belum_ |
 | D-3 | TESTED hanya lewat paket uji PASSED? Saat ini role Test Package bisa set TESTED langsung | a) Hanya lewat paket PASSED; b) Boleh manual | _belum_ |
 | D-4 | Siapa yang mengajukan Permit (PTW)? Saat ini hanya HSE yang membuat | a) Pelaksana (Fabrication dan lain-lain) mengajukan, HSE menyetujui; b) Tetap HSE | _belum_ |
-| D-5 | Siapa yang mengisi Daily Progress? Saat ini hanya PM | a) Fabrication/lapangan; b) PM | _belum_ |
-| D-6 | Apakah QA/QC tetap perlu izin `joint.write` (edit semua kolom joint lintas departemen)? | a) Cabut, cukup `joint.view` + inspeksi; b) Tetap | _belum_ |
-| D-7 | Menu Laporan untuk siapa saja? Saat ini hanya PM dan superadmin | a) Tiap kepala departemen melihat bagiannya; b) Tetap | _belum_ |
+| D-5 | Siapa yang mengisi Daily Progress? Saat ini hanya PM | a) Fabrication/lapangan; b) PM | **b** (tetap PM) |
+| D-6 | Apakah QA/QC tetap perlu izin `joint.write` (edit semua kolom joint lintas departemen)? | a) Cabut, cukup `joint.view` + inspeksi; b) Tetap | **a** (cabut `joint.write`, cukup `joint.view` + inspeksi) |
+| D-7 | Menu Laporan untuk siapa saja? Saat ini hanya PM dan superadmin | a) Tiap kepala departemen melihat bagiannya; b) Tetap | **a** (tiap kepala departemen melihat bagiannya) |
 
 ---
 
@@ -275,7 +275,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 
 **Track P (PM, Laporan, Overview, Akses)**
 - [x] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
-- [ ] P-2 Hapus semua fallback `!row.project_id && project.id === 1` (sekitar 10 tempat). Backfill `project_id` lewat migrasi kalau perlu.
+- [x] P-2 Hapus semua fallback `!row.project_id && project.id === 1` (sekitar 10 tempat). Backfill `project_id` lewat migrasi kalau perlu.
 - [ ] P-3 Overview mengirim `project_id` ke `/overview` dan `/joints`. Joint REPAIR tetap terhitung di tahap sebelumnya.
 - [ ] P-4 Polling 30 detik: lewati siklus kalau siklus sebelumnya belum selesai, berhenti saat tab tersembunyi, dan muat data per project.
 - [ ] P-5 Form budget dikosongkan. Total budget dihitung di server.

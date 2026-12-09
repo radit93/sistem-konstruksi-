@@ -165,7 +165,7 @@ export function ProjectManagerTab({
     const enrichedProjects = useMemo(() => {
         return (projects || []).map(p => {
             const pScopes = (scopes || []).filter(s =>
-                Number(s.project_id) === Number(p.id) || (!s.project_id && Number(p.id) === 1)
+                Number(s.project_id) === Number(p.id)
             );
             const totalContractDI = pScopes
                 .filter(s => s.unit === 'DI')
@@ -264,7 +264,7 @@ export function ProjectManagerTab({
     const projectScopes = useMemo(() => {
         if (!activeProject) return [];
         return (scopes || []).filter(s =>
-            Number(s.project_id) === Number(activeProject.id) || (!s.project_id && Number(activeProject.id) === 1)
+            Number(s.project_id) === Number(activeProject.id)
         );
     }, [activeProject, scopes]);
 
@@ -284,21 +284,21 @@ export function ProjectManagerTab({
     const projectEngBoqs = useMemo(() => {
         if (!activeProject) return [];
         return crossData.engineeringBoqs.filter(b =>
-            Number(b.project_id) === Number(activeProject.id) || (!b.project_id && Number(activeProject.id) === 1)
+            Number(b.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.engineeringBoqs]);
 
     const projectBoms = useMemo(() => {
         if (!activeProject) return [];
         return crossData.boms.filter(b =>
-            Number(b.project_id) === Number(activeProject.id) || (!b.project_id && Number(activeProject.id) === 1)
+            Number(b.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.boms]);
 
     const projectDailyLogs = useMemo(() => {
         if (!activeProject) return [];
         return crossData.dailyLogs.filter(l =>
-            Number(l.project_id) === Number(activeProject.id) || (!l.project_id && Number(activeProject.id) === 1)
+            Number(l.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.dailyLogs]);
 

@@ -179,7 +179,7 @@ export function HseHazardSection({
         event.preventDefault();
         setError('');
 
-        if (form.pic_mode === 'external' && !form.pic_name.trim() && !form.pic_company.trim()) {
+        if (mode !== 'respond' && form.pic_mode === 'external' &&!form.pic_name.trim() && !form.pic_company.trim()) {
             setError('Isi nama PIC atau pilih PIC internal.');
             return;
         }

@@ -576,6 +576,13 @@ class PcmContractTest extends TestCase
             $this->assertSame('RESOLVED', $resolved['status']);
             $this->assertStringContainsString('Safety glasses', $resolved['corrective_action']);
 
+            // PIC tidak boleh mengganti foto before [H-2].
+            $this->put("/api/hse-hazards/{$hazard->id}", [
+                'corrective_action' => 'Safety glasses dibagikan dan briefing ulang',
+                'photo_before_file' => \Illuminate\Http\UploadedFile::fake()->image('before.jpg'),
+            ], ['Authorization' => "Bearer $con", 'Accept' => 'application/json'])->assertOk();
+            $this->assertNull($hazard->fresh()->photo_before);
+
             $this->app['auth']->forgetGuards();
             $hse = $this->token('hse');
 

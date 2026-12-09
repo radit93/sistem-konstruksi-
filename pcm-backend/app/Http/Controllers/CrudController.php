@@ -1884,7 +1884,12 @@ class CrudController extends Controller
             }
         }
 
-        $data = $this->storeHseUpload($request, $data, 'photo_before_file', 'photo_before');
+        // Foto before adalah bukti temuan; PIC hanya boleh menambah foto after.
+        if ($isHse) {
+            $data = $this->storeHseUpload($request, $data, 'photo_before_file', 'photo_before');
+        } else {
+            unset($data['photo_before']);
+        }
         $data = $this->storeHseUpload($request, $data, 'photo_after_file', 'photo_after');
 
         $hazard->update($data);

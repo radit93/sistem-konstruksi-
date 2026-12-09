@@ -22,6 +22,7 @@ import { AdminTab } from './components/AdminTab';
 import { ProjectManagerTab } from './components/ProjectManagerTab';
 import { ProjectListSection as ConstructionProjectListSection } from './components/construction/ProjectListSection';
 import { QaqcProjectListSection } from './components/qaqc/ProjectListSection';
+import './modalEscape';
 
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
 const ROLE_DEFAULT_TABS = {

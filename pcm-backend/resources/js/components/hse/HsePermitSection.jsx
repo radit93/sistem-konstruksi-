@@ -269,17 +269,21 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                                 )}
                                                 {canEdit && (
                                                     <>
-                                                        <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                            Edit
-                                                        </button>
+                                                        {row.status !== 'CLOSED' && (
+                                                            <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
+                                                                Edit
+                                                            </button>
+                                                        )}
                                                         {row.status === 'APPROVED' && (
                                                             <button type="button" className="btn btn-sm btn-outline-secondary me-1" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
                                                                 Tutup
                                                             </button>
                                                         )}
-                                                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                            Hapus
-                                                        </button>
+                                                        {!['APPROVED', 'CLOSED'].includes(row.status) && (
+                                                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
+                                                                Hapus
+                                                            </button>
+                                                        )}
                                                     </>
                                                 )}
                                             </td>

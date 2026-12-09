@@ -3459,6 +3459,36 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_hse_permit_status_flow_is_enforced(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $this->actAs('hse');
+            $permit = $this->postJson('/api/hse-permits', [
+                'project_id' => $project->id, 'permit_type' => 'HOT_WORK', 'work_location' => 'Shop', 'work_scope' => 'Las',
+                'applicant_name' => 'Mandor', 'valid_from' => '2026-12-02T01:00:00.000Z', 'valid_to' => '2026-12-02T10:00:00.000Z',
+            ])->assertCreated()->json();
+            $id = $permit['id'];
+
+            // Tutup hanya dari APPROVED [H-4].
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'CLOSED'])->assertStatus(422);
+
+            // Approve hanya dari PENDING.
+            $this->postJson("/api/hse-permits/{$id}/reject", ['rejection_reason' => 'APD kurang'])->assertOk();
+            $this->postJson("/api/hse-permits/{$id}/approve")->assertStatus(422);
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'APPROVED'])->assertStatus(422);
+
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'PENDING'])->assertOk();
+            $this->postJson("/api/hse-permits/{$id}/approve")->assertOk()->assertJsonPath('status', 'APPROVED');
+
+            // Permit APPROVED dan CLOSED tidak bisa dihapus.
+            $this->deleteJson("/api/hse-permits/{$id}")->assertStatus(422);
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'CLOSED'])->assertOk();
+            $this->deleteJson("/api/hse-permits/{$id}")->assertStatus(422);
+            $this->assertNotNull(HsePermit::find($id));
+        });
+    }
+
     public function test_hse_permit_terms_and_closure_are_protected(): void
     {
         $this->rolledBack(function () {

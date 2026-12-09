@@ -1934,6 +1934,18 @@ class CrudController extends Controller
             abort(403, 'Akses ditolak: butuh izin hse.approve untuk menyetujui permit.');
         }
 
+        if ($next === 'APPROVED' && ! in_array($permit->status, ['PENDING', 'APPROVED'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Permit hanya bisa disetujui dari status menunggu persetujuan.',
+            ]);
+        }
+
+        if ($next === 'CLOSED' && $permit->status !== 'APPROVED') {
+            throw ValidationException::withMessages([
+                'status' => 'Permit hanya bisa ditutup setelah disetujui.',
+            ]);
+        }
+
         $termsChanged = ! $validFrom->equalTo(Carbon::parse($permit->valid_from))
             || ! $validTo->equalTo(Carbon::parse($permit->valid_to))
             || collect(['permit_type', 'work_location', 'line_no', 'work_scope'])->contains(
@@ -1992,9 +2004,9 @@ class CrudController extends Controller
 
         $permit = $this->scope($request, HsePermit::query(), 'hse-permits')->findOrFail($id);
 
-        if ($permit->status === 'CLOSED') {
+        if ($permit->status !== 'PENDING') {
             throw ValidationException::withMessages([
-                'status' => 'Permit yang sudah ditutup tidak bisa disetujui ulang.',
+                'status' => 'Permit hanya bisa disetujui dari status menunggu persetujuan.',
             ]);
         }
 
@@ -2472,6 +2484,12 @@ class CrudController extends Controller
 
         if ($res === 'inspections') {
             return $this->destroyInspection($obj);
+        }
+
+        if ($res === 'hse-permits' && in_array($obj->status, ['APPROVED', 'CLOSED'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Permit yang sudah disetujui atau ditutup tidak bisa dihapus.',
+            ]);
         }
 
         if ($res === 'welding-maps') {

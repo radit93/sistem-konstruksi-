@@ -41,6 +41,7 @@ use App\Models\WeldingMap;
 use App\Services\MaterialFlowService;
 use App\Support\MaterialText;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -577,6 +578,13 @@ class PcmContractTest extends TestCase
 
             $this->assertSame('RESOLVED', $resolved['status']);
             $this->assertStringContainsString('Safety glasses', $resolved['corrective_action']);
+
+            // PIC tidak boleh mengganti foto before [H-2].
+            $this->put("/api/hse-hazards/{$hazard->id}", [
+                'corrective_action' => 'Safety glasses dibagikan dan briefing ulang',
+                'photo_before_file' => UploadedFile::fake()->image('before.jpg'),
+            ], ['Authorization' => "Bearer $con", 'Accept' => 'application/json'])->assertOk();
+            $this->assertNull($hazard->fresh()->photo_before);
 
             $this->app['auth']->forgetGuards();
             $hse = $this->token('hse');
@@ -3797,6 +3805,36 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_hse_permit_status_flow_is_enforced(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $this->actAs('hse');
+            $permit = $this->postJson('/api/hse-permits', [
+                'project_id' => $project->id, 'permit_type' => 'HOT_WORK', 'work_location' => 'Shop', 'work_scope' => 'Las',
+                'applicant_name' => 'Mandor', 'valid_from' => '2026-12-02T01:00:00.000Z', 'valid_to' => '2026-12-02T10:00:00.000Z',
+            ])->assertCreated()->json();
+            $id = $permit['id'];
+
+            // Tutup hanya dari APPROVED [H-4].
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'CLOSED'])->assertStatus(422);
+
+            // Approve hanya dari PENDING.
+            $this->postJson("/api/hse-permits/{$id}/reject", ['rejection_reason' => 'APD kurang'])->assertOk();
+            $this->postJson("/api/hse-permits/{$id}/approve")->assertStatus(422);
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'APPROVED'])->assertStatus(422);
+
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'PENDING'])->assertOk();
+            $this->postJson("/api/hse-permits/{$id}/approve")->assertOk()->assertJsonPath('status', 'APPROVED');
+
+            // Permit APPROVED dan CLOSED tidak bisa dihapus.
+            $this->deleteJson("/api/hse-permits/{$id}")->assertStatus(422);
+            $this->putJson("/api/hse-permits/{$id}", ['status' => 'CLOSED'])->assertOk();
+            $this->deleteJson("/api/hse-permits/{$id}")->assertStatus(422);
+            $this->assertNotNull(HsePermit::find($id));
+        });
+    }
+
     public function test_hse_permit_terms_and_closure_are_protected(): void
     {
         $this->rolledBack(function () {
@@ -3830,6 +3868,56 @@ class PcmContractTest extends TestCase
             $this->putJson("/api/hse-permits/{$permit['id']}", ['status' => 'APPROVED'])->assertStatus(422);
             $this->postJson("/api/hse-permits/{$permit['id']}/approve")->assertStatus(422);
             $this->postJson("/api/hse-permits/{$permit['id']}/reject", ['rejection_reason' => 'x'])->assertStatus(422);
+        });
+    }
+
+    public function test_hazard_overdue_follows_wib_day(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            HseHazard::create([
+                'project_id' => $project->id, 'hazard_no' => 'HZD-WIB-'.uniqid(), 'found_date' => '2026-12-08', 'location' => 'Shop',
+                'category' => 'UNSAFE_ACT', 'severity' => 'LOW', 'description' => 'Batas WIB', 'status' => 'OPEN',
+                'due_date' => '2026-12-09', 'pic_name' => 'Mandor',
+                'department_id' => Department::query()->where('code', 'HSE')->value('id'),
+            ]);
+            $this->actAs('hse');
+
+            // 9 Des 20:00 UTC = 10 Des 03:00 WIB: tenggat 9 Des sudah lewat [H-7].
+            $this->travelTo(Carbon::parse('2026-12-09 20:00:00', 'UTC'));
+            $this->getJson("/api/hse-summary?project_id={$project->id}")->assertOk()->assertJsonPath('hazards.overdue', 1);
+            $this->getJson("/api/hse-hazards?project_id={$project->id}&overdue=1")->assertOk()->assertJsonCount(1);
+
+            // 9 Des 16:00 UTC = 9 Des 23:00 WIB: belum lewat.
+            $this->travelTo(Carbon::parse('2026-12-09 16:00:00', 'UTC'));
+            $this->getJson("/api/hse-summary?project_id={$project->id}")->assertOk()->assertJsonPath('hazards.overdue', 0);
+            $this->travelBack();
+        });
+    }
+
+    public function test_hazard_reporter_identity_follows_login(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $hazard = [
+                'project_id' => $project->id, 'location' => 'Shop', 'category' => 'UNSAFE_ACT', 'severity' => 'LOW',
+                'description' => 'Audit pelapor', 'pic_name' => 'Mandor', 'pic_company' => 'PT Subcon',
+                'reporter_name' => 'Nama Palsu', 'reporter_company' => 'PT Palsu',
+            ];
+
+            // Non-HSE tidak bisa melapor atas nama orang lain [H-6].
+            $reporter = $this->actAs('construction');
+            $this->postJson('/api/hse-hazards', $hazard)->assertCreated()
+                ->assertJsonPath('reporter_name', $reporter->name)
+                ->assertJsonPath('reporter_company', null)
+                ->assertJsonPath('reported_by', $reporter->id);
+
+            // HSE boleh mencatat atas nama pekerja tanpa akun; pengirim tetap tercatat.
+            $this->app['auth']->forgetGuards();
+            $hse = $this->actAs('hse');
+            $this->postJson('/api/hse-hazards', $hazard)->assertCreated()
+                ->assertJsonPath('reporter_name', 'Nama Palsu')
+                ->assertJsonPath('reported_by', $hse->id);
         });
     }
 

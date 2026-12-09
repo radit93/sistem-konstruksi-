@@ -289,13 +289,13 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] P-UI Samakan PM, Overview, dan Laporan dengan acuan Engineering. Ganti warna Google `#1a73e8`/`#d93025` dan hex lain di `components/pm/*` dengan token. Perbarui `DESIGN.md` bagian 3 supaya nilai `--pcm-primary` sama dengan `main.css`.
 
 **Track H (HSE)**
-- [ ] H-1 **Bug blocker:** tombol "Tanggapi" hazard tidak bisa disimpan, karena validasi PIC eksternal tetap jalan di mode respond (`HseHazardSection.jsx` `openRespond`/`submit`). Jalankan validasi PIC hanya kalau `mode !== 'respond'`.
-- [ ] H-2 PIC tidak boleh mengganti foto "sebelum" (`photo_before`) saat menanggapi.
-- [ ] H-3 Form log HSE tanpa teks contoh bawaan.
-- [ ] H-4 Aturan permit: approve hanya dari PENDING, tutup hanya dari APPROVED, permit APPROVED/CLOSED tidak bisa dihapus, tombol Edit disembunyikan untuk permit CLOSED.
-- [ ] H-5 Pelapor non-HSE: sembunyikan pilihan "PIC internal", atau buka daftar PIC minimal.
-- [ ] H-6 Identitas pelapor hazard diambil dari user login (kecuali anonim).
-- [ ] H-7 Batas hari pakai WIB: set `APP_TIMEZONE=Asia/Jakarta` atau hitung overdue di server dengan zona yang sama (koordinasi dengan integrator, karena ini setting global).
+- [x] H-1 **Bug blocker:** tombol "Tanggapi" hazard tidak bisa disimpan, karena validasi PIC eksternal tetap jalan di mode respond (`HseHazardSection.jsx` `openRespond`/`submit`). Jalankan validasi PIC hanya kalau `mode !== 'respond'`.
+- [x] H-2 PIC tidak boleh mengganti foto "sebelum" (`photo_before`) saat menanggapi.
+- [x] H-3 Form log HSE tanpa teks contoh bawaan.
+- [x] H-4 Aturan permit: approve hanya dari PENDING, tutup hanya dari APPROVED, permit APPROVED/CLOSED tidak bisa dihapus, tombol Edit disembunyikan untuk permit CLOSED.
+- [x] H-5 Pelapor non-HSE: sembunyikan pilihan "PIC internal", atau buka daftar PIC minimal.
+- [x] H-6 Identitas pelapor hazard diambil dari user login (kecuali anonim).
+- [x] H-7 Batas hari pakai WIB: set `APP_TIMEZONE=Asia/Jakarta` atau hitung overdue di server dengan zona yang sama (koordinasi dengan integrator, karena ini setting global).
 - [ ] H-8 (D-4) Alur pengajuan PTW oleh pelaksana.
 - [ ] H-UI Samakan semua layar HSE dengan acuan Engineering (bagian 5).
 
@@ -352,3 +352,35 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 - 2026-12-09 | M | Temuan untuk P (layout shell, bukan Material): di lebar HP 390px kotak WORKSPACE (JOB/Klien/Switch Project) di header menimpa judul halaman. Semua layar Material sendiri lolos audit 390px dan 1440px (tidak meluber, modal muat, Esc menutup). | P
 - 2026-12-09 | Q | Kolom baru `test_packages.test_attempts` (JSON, diisi server saat paket menjadi PASSED/FAILED: attempt, result, test_kind, test_pressure_bar, holding_time_min, schedule_date, joint_ids, recorded_at, recorded_by). Ikut dikembalikan di respons `/api/test-packages`. Jalankan `php artisan migrate`. | P (laporan bisa menampilkan riwayat uji)
 - 2026-12-09 | Q | Laporan inspeksi: hasil (PASS/FAIL) hanya bisa dikoreksi pada laporan terakhir joint. Laporan FAIL terkunci setelah joint dilas ulang (repair CLOSED). Error 422 dengan pesan Indonesia. | J (alur las ulang tidak berubah)
+- 2026-12-09 | H | H-1 sampai H-7 selesai di `gabby` (`6cff71a`, `efc03fb`, `8e230cb`, `69a7703`, `86fb68d`). H-7 memakai konstanta `HSE_TIMEZONE = 'Asia/Jakarta'` di `CrudController`, timezone global tetap UTC | Integrator: putuskan apakah `config/app.php` ikut diganti ke WIB
+- 2026-12-09 | H | H-6: hanya user `hse.write` boleh mengisi `reporter_name` (lapor atas nama pekerja tanpa akun); role lain otomatis memakai akun login | Semua role yang melapor hazard
+
+### Temuan uji alur ujung ke ujung (9 Des 2026, branch `gabby` setelah merge `main`)
+
+Cara uji: agent browser login per role, urutan PM, Engineer, Material, Fabrication, QA/QC, Test Package, pada project baru `UJI01`. Server lokal `php artisan serve` (PHP 8.4, DB `pcm_dashboard`).
+
+> **Untuk agent yang mengerjakan:** kerjakan hanya baris milik track-mu. Reproduksi dulu sebelum memperbaiki. Gejala yang ditandai **(cek server)** bisa jadi bukan bug: `php artisan serve` hanya melayani satu request sekaligus dan aplikasi polling tiap 30 detik. Ulangi di Laragon/Apache atau `PHP_CLI_SERVER_WORKERS=4` sebelum mengubah kode. Setelah selesai, ubah `[ ]` jadi `[x]` dan tulis commit-nya.
+
+| # | Prioritas | Track | Temuan | Bukti / cara reproduksi |
+|---|---|---|---|---|
+| E-01 | Tinggi | M | [ ] Material Receiving tidak bisa disimpan: dropdown Vendor kosong dan role material tidak bisa membuat vendor. Storing, Inspeksi material, dan Issuing jadi tidak bisa diuji | Login `material`, Receiving, `GET /api/material-masters/vendors` → `[]` |
+| E-02 | Tinggi | J (welding map ada di Engineering, koordinasi dengan pemilik `EngineeringTab`) | [ ] Welding Map tidak bisa menambah joint kedua pada drawing yang sama: dropdown Joint No selalu kembali ke `J-01` saat blur atau ganti spool. Simpan → 422 duplikat dengan pesan salah "Referensi data tidak valid atau masih digunakan oleh data lain", dan UI tidak menampilkan error (stuck "Saving...") | Login `engineer`, drawing baru, tambah joint J-01, lalu tambah joint kedua |
+| E-03 | Tinggi | P | [ ] Project List kosong ("Belum ada proyek" / "Loading project list") untuk PM, Engineer, Material, padahal `GET /api/projects` 200 berisi project. **(cek server)** | Login `manager`, menu Project List |
+| E-04 | Tinggi | P | [ ] Modal simpan stuck "Menyimpan..." dan list tidak refresh walau API 201: Budget, Daily Progress, buat Project. Milestone tidak pernah dapat response. Risiko simpan ganda. **(cek server)** | Login `manager`, tambah budget/daily progress/milestone |
+| E-05 | Tinggi | P (P-9, Stage 3) | [ ] Response error 403 memuat `exception`, path file `vendor\...`, dan kode izin (`stock.view`, `material_inspection.view`). Pastikan `APP_DEBUG=false` di produksi dan pesan 403 tanpa kode izin (P-12) | Login `engineer`, `GET /api/stock` |
+| E-06 | Sedang | P | [ ] Logout tidak berfungsi: `POST /api/logout` menggantung, UI tetap login. **(cek server)** | Klik LOGOUT |
+| E-07 | Sedang | P | [ ] Halaman Project Milestone tidak selesai memuat (semua tab "Memuat...", Baseline 0). **(cek server)** | Login `manager`, Milestone |
+| E-08 | Sedang | J / Q | [ ] List tidak refresh setelah simpan: status joint (Fabrication), daftar QC, detail test package (modal stuck "Memproses...", badge lama) | Ubah status joint, lalu lihat tabel |
+| E-09 | Sedang | Q | [ ] KPI QA/QC "Visual QC Passed 25" padahal project UJI01 hanya punya 1 laporan visual; KPI tidak difilter `project_id` | Login `qaqc`, pilih UJI01 |
+| E-10 | Sedang | Q | [ ] `PUT` test package `status=PASSED` dibalas `status: "TESTED"`; label UI benar setelah reload, kontrak API tidak konsisten (bagian 4.3) | Login `testpackage`, paket TEST_IN_PROGRESS → PASSED |
+| E-11 | Sedang | J (D-2) | [ ] Joint bisa naik ke RECEIVED tanpa ada Material Receiving. Tunggu keputusan D-2 | Login `construction`, joint PLANNED → RECEIVED |
+| E-12 | Sedang | Q | [ ] Nomor laporan di form QC tampil `QC-JOB-...` tetapi yang tersimpan `QC-UJI01-...`; nomor dibuat server, form jangan menampilkan nomor tebakan (Q-5) | Login `qaqc`, buat inspeksi |
+| E-13 | Rendah | Q | [ ] Tekanan uji test package boleh kosong (tersimpan null). Tombol "Siap Uji" aktif walau syarat blind belum terpenuhi (server menolak dengan pesan benar) | Buat paket tanpa tekanan |
+| E-14 | Rendah | P | [ ] Form budget terisi contoh (BUD-01, 10jt/5jt/5jt, total 20jt); form milestone terisi contoh (M-01, 30 hari, "Briefing pagi..."). Sama dengan P-5 | Tambah budget / milestone |
+| E-15 | Rendah | Q | [ ] Form QC (report no, inspector "QA/QC") dan test package (pekerjaan contoh) terisi teks bawaan | Buka form baru |
+| E-16 | Rendah | P | [ ] Laporan menampilkan "Test Package Hydrotest 0 / 1" saat belum ada paket; cek asal penyebut | Login `manager`, Laporan, project UJI01 |
+| E-17 | Rendah | Engineering (pemilik `EngineeringTab`, belum ada di tabel track) | [ ] Teks Inggris di Engineering: "Add Drawing", "Save Drawing", "Cancel", "Update Drawing", "No drawings in this project folder yet", "Loading Welding Map data...", "Add New Joint Mapping", "Save Joint Mapping", "Back to Project List Directory", "Add BOQ Item", "Export MTO (CSV)" | Login `engineer` |
+| E-18 | Rendah | M | [ ] BOQ menampilkan berat 0.0 kg untuk Flange CS 1"; kemungkinan berat master kosong | Engineer, BOQ, Sync from Welding Map |
+| E-19 | Rendah | P | [ ] Ikon tutup modal Budget tampil sebagai kotak (glyph hilang). Payload milestone mengirim `user_id = 1`, cek apakah hardcode | Modal Budget |
+
+Belum teruji: Storing, Inspeksi material, Issuing (terblokir E-01); FAIL → REPAIR (terblokir E-02); alur HSE tidak termasuk uji ini.

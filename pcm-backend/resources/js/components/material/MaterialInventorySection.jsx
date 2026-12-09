@@ -234,7 +234,8 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                             </span>
                                         </td>
                                         <td className="text-end px-3">
-                                            {canWrite && row.status === 'PENDING' && (isSuperAdmin || Number(row.requested_by) !== Number(user?.id)) && (
+                                            {/* can_approve dari server: izin approve adjustment dan bukan pengaju sendiri. */}
+                                            {row.can_approve && (
                                                 <div className="d-inline-flex gap-2">
                                                     <button
                                                         type="button"

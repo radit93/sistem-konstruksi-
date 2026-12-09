@@ -6,6 +6,8 @@ use App\Models\MaterialAdjustment;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReturn;
 use App\Models\MaterialStoring;
+use App\Models\Permission;
+use App\Models\User;
 use App\Services\MaterialFlowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,12 +86,18 @@ class MaterialInventoryController extends Controller
             $query->whereHas('storing', fn ($stock) => $stock->where('department_id', $user->department_id));
         }
 
-        return response()->json($query->latest()->get());
+        $canDecide = $this->canDecideAdjustments($user);
+
+        return response()->json($query->latest()->get()->each(function (MaterialAdjustment $adjustment) use ($user, $canDecide): void {
+            $adjustment->setAttribute('can_approve', $canDecide
+                && $adjustment->status === 'PENDING'
+                && ($user->isSuperAdmin() || (int) $adjustment->requested_by !== (int) $user->id));
+        }));
     }
 
     public function approveAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('stock.write'), 403);
+        abort_unless($this->canDecideAdjustments($request->user()), 403, 'Akses ditolak: butuh izin menyetujui adjustment stok.');
         $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->approveAdjustment($adjustment, $request->user()));
@@ -97,10 +105,24 @@ class MaterialInventoryController extends Controller
 
     public function rejectAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('stock.write'), 403);
+        abort_unless($this->canDecideAdjustments($request->user()), 403, 'Akses ditolak: butuh izin menyetujui adjustment stok.');
         $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->rejectAdjustment($adjustment, $request->user()));
+    }
+
+    /**
+     * Approve/reject adjustment memakai izin terpisah stock.adjust.approve
+     * (M-8). Selama kode itu belum terdaftar di katalog (menunggu track P),
+     * keputusan tetap memakai stock.write supaya alur tidak terputus.
+     */
+    private function canDecideAdjustments(User $user): bool
+    {
+        $permission = Permission::query()->where('code', 'stock.adjust.approve')->exists()
+            ? 'stock.adjust.approve'
+            : 'stock.write';
+
+        return $user->hasPermission($permission);
     }
 
     /**

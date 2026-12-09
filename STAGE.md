@@ -345,3 +345,4 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 
 - 2026-12-09 | - | Dokumen dibuat dari audit 9 Des | -
 - 2026-12-09 | - | Acuan UI, desain, dan palet ditetapkan: modul Engineering, token di `main.css` | Semua track frontend
+- 2026-12-09 | M | Usulan ke P (M-8): daftarkan `['stock.adjust.approve', 'material', 'Approve Adjustment Stok', 35]` di `AccessCatalog::permissions()` dan beri ke role yang berwenang menyetujui opname (usulan: kepala gudang/`material` lead, bukan semua staf material). Server sudah siap: selama kode belum terdaftar, approve/reject tetap memakai `stock.write`; begitu terdaftar, hanya pemegang `stock.adjust.approve` yang bisa. Baris `/material-adjustments` membawa `can_approve`. | P: tambah kode + matriks role; jalankan `RolePermissionSeeder`

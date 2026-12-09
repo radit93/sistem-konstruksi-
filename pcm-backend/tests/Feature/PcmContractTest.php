@@ -3436,6 +3436,39 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_adjustment_approval_uses_separate_permission_once_registered(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject('AUD-DWG-ADJ');
+            $lot = $this->auditLot($project);
+            $this->actAs('superadmin');
+            $adjustment = $this->postJson('/api/material-adjustments', [
+                'project_id' => $project->id, 'material_storing_id' => $lot->id, 'qty_delta' => -1, 'reason' => 'Opname',
+            ])->assertCreated()->json('id');
+            $canApprove = fn () => $this->getJson("/api/material-adjustments?project_id={$project->id}")
+                ->assertOk()->json('0.can_approve');
+
+            // Sebelum track P mendaftarkan kodenya, stock.write tetap cukup.
+            $this->actAs('material');
+            $this->assertTrue($canApprove());
+
+            // [M-8] Begitu stock.adjust.approve terdaftar, stock.write saja tidak cukup.
+            $permission = Permission::create([
+                'code' => 'stock.adjust.approve', 'group_name' => 'material', 'label' => 'Approve Adjustment Stok', 'sort' => 35,
+            ]);
+            $this->actAs('material');
+            $this->assertFalse($canApprove());
+            $this->postJson("/api/material-adjustments/{$adjustment}/approve")->assertForbidden();
+            $this->postJson("/api/material-adjustments/{$adjustment}/reject")->assertForbidden();
+
+            Role::query()->where('code', 'material')->firstOrFail()->permissions()->attach($permission);
+            $this->actAs('material');
+            $this->assertTrue($canApprove());
+            $this->postJson("/api/material-adjustments/{$adjustment}/approve")->assertOk();
+            $this->assertEquals(9, (float) $lot->fresh()->balance);
+        });
+    }
+
     public function test_size_normalisation_keeps_fractions(): void
     {
         $expected = [

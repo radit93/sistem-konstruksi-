@@ -3165,6 +3165,101 @@ class PcmContractTest extends TestCase
         });
     }
 
+    // Track Q (STAGE.md Q-1): laporan FAIL menjadi rekaman setelah joint dilas ulang.
+    public function test_fail_report_is_locked_once_joint_is_reworked(): void
+    {
+        $this->rolledBack(function () {
+            [, $drawing] = $this->auditProject();
+            $this->actAs('qaqc');
+            $joint = $this->auditJoint($drawing);
+            $inspect = fn (string $kind, string $result) => $this->postJson('/api/inspections', [
+                'joint_id' => $joint->id, 'kind' => $kind, 'result' => $result,
+            ])->assertCreated()->json();
+
+            $visual = $inspect('VISUAL', 'PASS');
+            $ndtFail = $inspect('RT', 'FAIL');
+            $this->assertSame(['REPAIR', 'OPEN', 1], [
+                $joint->fresh()->status, $joint->fresh()->repair_status, (int) $joint->fresh()->repair_cycle,
+            ]);
+
+            // Hasil laporan lama tidak bisa dibalik setelah ada laporan sesudahnya.
+            $this->putJson("/api/inspections/{$visual['id']}", ['result' => 'FAIL'])->assertStatus(422);
+
+            // Fabrication mengelas ulang: siklus repair ditutup.
+            $joint->fresh()->update(['status' => 'WELDED', 'repair_status' => 'CLOSED']);
+
+            $this->deleteJson("/api/inspections/{$ndtFail['id']}")->assertStatus(422);
+            $this->putJson("/api/inspections/{$ndtFail['id']}", ['result' => 'PASS'])->assertStatus(422);
+            $this->assertSame('WELDED', $joint->fresh()->status, 'Joint las ulang tidak boleh naik tanpa inspeksi ulang.');
+
+            // Catatan non-hasil tetap boleh dikoreksi.
+            $this->putJson("/api/inspections/{$ndtFail['id']}", ['remarks' => 'typo diperbaiki'])->assertOk();
+
+            $inspect('VISUAL', 'PASS');
+            $this->assertSame('VISUAL_OK', $joint->fresh()->status);
+        });
+    }
+
+    // Track Q (STAGE.md Q-1): FAIL yang salah input boleh dihapus selama joint masih menunggu repair.
+    public function test_wrong_fail_can_be_removed_while_awaiting_repair(): void
+    {
+        $this->rolledBack(function () {
+            [, $drawing] = $this->auditProject();
+            $this->actAs('qaqc');
+            $joint = $this->auditJoint($drawing);
+
+            $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'VISUAL', 'result' => 'PASS'])->assertCreated();
+            $fail = $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'FAIL'])
+                ->assertCreated()->json();
+            $this->assertNotNull($joint->fresh()->repair_no);
+
+            $this->deleteJson("/api/inspections/{$fail['id']}")->assertOk();
+
+            $fresh = $joint->fresh();
+            $this->assertSame(['VISUAL_OK', null, null], [$fresh->status, $fresh->repair_no, $fresh->repair_status]);
+        });
+    }
+
+    // Track Q (STAGE.md Q-4, Q-5): riwayat uji tersimpan dan nomor paket otomatis tidak dobel.
+    public function test_failed_test_attempt_is_kept_and_package_numbers_are_unique(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $this->actAs('testpackage');
+            $joint = $this->auditJoint($drawing, ['status' => 'NDT_OK']);
+
+            $pkg = $this->postJson('/api/test-packages', [
+                'project_id' => $project->id, 'system_name' => 'Retest System', 'test_pressure_bar' => 15,
+                'holding_time_min' => 60, 'blinds_installed' => true, 'joint_ids' => [$joint->id],
+                'test_attempts' => [['result' => 'PASSED']],
+            ])->assertCreated()->json();
+            $other = $this->postJson('/api/test-packages', [
+                'project_id' => $project->id, 'system_name' => 'Sistem Lain',
+            ])->assertCreated()->json();
+
+            $this->assertSame("TP-{$project->job_no}-001", $pkg['pkg_no']);
+            $this->assertSame("TP-{$project->job_no}-002", $other['pkg_no']);
+            $this->assertNull(TestPackage::query()->find($pkg['id'])->test_attempts, 'Riwayat uji tidak boleh diisi dari klien.');
+
+            foreach (['READY_FOR_TEST', 'TEST_IN_PROGRESS', 'FAILED'] as $status) {
+                $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => $status])->assertOk();
+            }
+            $this->assertSame('NDT_OK', $joint->fresh()->status);
+
+            // Uji ulang dengan tekanan baru; tekanan uji yang gagal tetap tercatat.
+            $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => 'READY_FOR_TEST', 'test_pressure_bar' => 20])->assertOk();
+            foreach (['TEST_IN_PROGRESS', 'PASSED'] as $status) {
+                $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => $status])->assertOk();
+            }
+
+            $attempts = TestPackage::query()->find($pkg['id'])->test_attempts;
+            $this->assertSame(['FAILED', 'PASSED'], array_column($attempts, 'result'));
+            $this->assertEquals([15.0, 20.0], array_column($attempts, 'test_pressure_bar'));
+            $this->assertSame([[$joint->id], [$joint->id]], array_column($attempts, 'joint_ids'));
+            $this->assertSame('TESTED', $joint->fresh()->status);
+        });
+    }
+
     public function test_welding_map_sync_stays_inside_its_project(): void
     {
         $this->rolledBack(function () {

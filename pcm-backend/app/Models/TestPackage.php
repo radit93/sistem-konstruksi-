@@ -11,6 +11,7 @@ class TestPackage extends Model
         'project_id', 'pkg_no', 'system_name', 'line_no', 'test_kind',
         'test_pressure_bar', 'holding_time_min', 'schedule_date', 'status',
         'punch_list_open', 'blinds', 'blinds_installed', 'reinstated', 'department_id',
+        'test_attempts',
     ];
 
     protected $casts = [
@@ -20,6 +21,7 @@ class TestPackage extends Model
         'punch_list_open' => 'integer',
         'blinds_installed' => 'boolean',
         'reinstated' => 'boolean',
+        'test_attempts' => 'array',
     ];
 
     public function project(): BelongsTo

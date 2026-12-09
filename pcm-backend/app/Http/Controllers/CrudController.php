@@ -1246,13 +1246,10 @@ class CrudController extends Controller
             }
 
             if ($res === 'hse-permits') {
-                // Persetujuan hanya sah dari pemegang hse.approve; siapa dan
-                // kapan menyetujui selalu dicatat server.
-                $approved = ($data['status'] ?? null) === 'APPROVED'
-                    && $request->user()->hasPermission('hse.approve');
-                $data['status'] = $approved ? 'APPROVED' : 'PENDING';
-                $data['approved_by'] = $approved ? $request->user()->id : null;
-                $data['approved_at'] = $approved ? now() : null;
+                // Permit baru selalu PENDING; persetujuan hanya lewat endpoint approve.
+                $data['status'] = 'PENDING';
+                $data['approved_by'] = null;
+                $data['approved_at'] = null;
                 unset($data['rejection_reason']);
             }
 
@@ -1329,6 +1326,13 @@ class CrudController extends Controller
 
         if ($res === 'test-packages') {
             [$data, $testPackageJoints] = $this->prepareTestPackage($request, $data);
+
+            // Hasil uji tidak boleh lahir tanpa melewati alur status.
+            if (! in_array($data['status'], ['DRAFT', 'READY_FOR_TEST'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Paket baru hanya boleh berstatus Draft atau Siap Uji.',
+                ]);
+            }
 
             // Status READY_FOR_TEST hanya boleh lahir dari paket yang benar-benar
             // siap. DRAFT tidak diuji gate karena paket masih boleh disusun.
@@ -1450,6 +1454,9 @@ class CrudController extends Controller
             ];
 
             $this->assertManhourSane($merged, (int) $obj->project_id, (int) $obj->id);
+
+            // Total man-hours selalu hasil hitung server, tidak pernah dari klien.
+            unset($data['manhours']);
 
             if (array_key_exists('worker_count', $data) || array_key_exists('work_hours', $data)) {
                 $data['manhours'] = round(
@@ -1936,6 +1943,28 @@ class CrudController extends Controller
         return $data;
     }
 
+    /**
+     * Bandingkan nilai form dengan nilai DB tanpa tertipu format:
+     * "15" vs "15.00" dan "2026-11-17T08:00" vs "2026-11-17 08:00:00" dianggap sama.
+     */
+    private function fieldChanged(mixed $incoming, mixed $stored): bool
+    {
+        $incoming = trim((string) $incoming);
+        $stored = trim((string) $stored);
+
+        if ($incoming === $stored) {
+            return false;
+        }
+        if (is_numeric($incoming) && is_numeric($stored)) {
+            return (float) $incoming !== (float) $stored;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $incoming) && preg_match('/^\d{4}-\d{2}-\d{2}/', $stored)) {
+            return strtotime($incoming) !== strtotime($stored);
+        }
+
+        return true;
+    }
+
     public function approveHsePermit(Request $request, int $id)
     {
         abort_unless(
@@ -1976,9 +2005,9 @@ class CrudController extends Controller
 
         $permit = $this->scope($request, HsePermit::query(), 'hse-permits')->findOrFail($id);
 
-        if ($permit->status === 'CLOSED') {
+        if (! in_array($permit->status, ['PENDING', 'APPROVED'], true)) {
             throw ValidationException::withMessages([
-                'status' => 'Permit yang sudah ditutup tidak bisa ditolak.',
+                'status' => "Permit berstatus {$permit->status} tidak bisa ditolak.",
             ]);
         }
 
@@ -3729,6 +3758,24 @@ class CrudController extends Controller
         $current = $this->normaliseTestPackageStatus($pkg->status);
         $next = $data['status'] ?? $current;
 
+        // Setelah uji dimulai, isi paket adalah rekaman mutu: hanya status
+        // dan kolom penutup (reinstated, blind, punch list) yang boleh berubah.
+        if (in_array($current, ['TEST_IN_PROGRESS', 'PASSED', 'REINSTATED', 'CLOSED'], true)) {
+            $locked = ['project_id', 'test_kind', 'test_pressure_bar', 'holding_time_min', 'line_no', 'system_name'];
+            $changed = collect($locked)->filter(
+                fn ($field) => array_key_exists($field, $data) && $this->fieldChanged($data[$field], $pkg->getRawOriginal($field))
+            );
+            $jointsChanged = $jointIds !== null
+                && collect($jointIds)->sort()->values()->all() !== $pkg->joints()->pluck('joints.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+            if ($changed->isNotEmpty() || $jointsChanged) {
+                throw ValidationException::withMessages([
+                    'status' => 'Paket yang sudah masuk tahap uji tidak bisa diubah isinya ('
+                        .$changed->merge($jointsChanged ? ['joint'] : [])->implode(', ').').',
+                ]);
+            }
+        }
+
         if ($next !== $current) {
             $reinstated = array_key_exists('reinstated', $data) ? (bool) $data['reinstated'] : (bool) $pkg->reinstated;
             $this->assertTestPackageStatusChange($current, $next, $reinstated);
@@ -3767,6 +3814,12 @@ class CrudController extends Controller
 
                     $pkg->update(['status' => 'DRAFT']);
                 }
+            }
+
+            if ($next === 'TEST_IN_PROGRESS' && (! $pkg->test_pressure_bar || ! $pkg->holding_time_min)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Isi tekanan uji dan holding time sebelum memulai uji.',
+                ]);
             }
 
             // Lulus uji hanya sah bila semua joint masih lolos QC saat itu, dan

@@ -7,7 +7,7 @@
     <meta name="description" content="Dashboard Pengendalian Proyek Piping Multi-Role - PCM" />
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="/acorn/img/favicon/favicon-32x32.png" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.gstatic.com" />

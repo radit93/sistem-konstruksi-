@@ -1,3 +1,4 @@
+import { PipingLogo } from './PipingLogo';
 import React, { useEffect, useRef, useState } from 'react';
 import { PcmSelect } from './SearchSelect';
 
@@ -555,7 +556,7 @@ export function Sidebar({
                             if (onGlobalDashboardLocked) onGlobalDashboardLocked();
                         }}
                     >
-                        <div className="img" style={{ filter: 'brightness(0) invert(1)' }}></div>
+                        <PipingLogo />
                     </a>
                 </div>
 

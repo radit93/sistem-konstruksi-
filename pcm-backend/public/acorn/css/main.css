@@ -3740,3 +3740,28 @@ main {
     font-size: 0.8125rem;
     line-height: 1.45;
 }
+
+/* Logo PCM Piping di sidebar (menggantikan logo bawaan tema) */
+html[data-placement=vertical] .nav-container .nav-content .logo a {
+    width: auto !important;
+    text-decoration: none;
+}
+
+.pcm-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    line-height: 1;
+}
+
+.pcm-brand svg {
+    flex: 0 0 auto;
+}
+
+.pcm-brand__text {
+    font-family: var(--font-heading, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #ffffff;
+}

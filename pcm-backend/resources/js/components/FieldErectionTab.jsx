@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
+import { toDateInput } from '../dates';
 import { jointLabel } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
@@ -71,10 +72,10 @@ export function FieldErectionTab({
 
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
-        status: 'WELDED',
+        status: '',
         welder: '',
-        fit_date: new Date().toISOString().split('T')[0],
-        weld_date: new Date().toISOString().split('T')[0],
+        fit_date: '',
+        weld_date: '',
     });
     const [newJoint, setNewJoint] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -108,10 +109,10 @@ export function FieldErectionTab({
         setError('');
         setSelectedJoint(j);
         setEditData({
-            status: j.status || 'WELDED',
+            status: j.status || '',
             welder: j.welder || '',
-            fit_date: j.fit_date || new Date().toISOString().split('T')[0],
-            weld_date: j.weld_date || new Date().toISOString().split('T')[0],
+            fit_date: toDateInput(j.fit_date),
+            weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
             ...pickConstructionFields(j)
         });
@@ -300,7 +301,7 @@ export function FieldErectionTab({
                                     <td>{statusBadge(j.status)}</td>
                                     <td>
                                         {j.repair_no ? (
-                                            <span className={`badge ${j.repair_status === 'CLOSED' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                            <span className={`badge ${j.repair_status === 'CLOSED' ? 'bg-success' : j.repair_status === 'CUT_OUT' ? 'bg-danger' : 'bg-warning text-dark'}`}>
                                                 {j.repair_no} · {j.repair_status || 'OPEN'}
                                             </span>
                                         ) : <span className="text-muted">-</span>}

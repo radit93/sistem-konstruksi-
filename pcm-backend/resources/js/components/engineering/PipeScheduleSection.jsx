@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 
 const COMMON_SCHEDULES = ['STD', 'Sch 40', 'XS', 'Sch 80', 'XXS'];
 const ITEMS_PER_PAGE = 15;
@@ -27,7 +27,7 @@ export function PipeScheduleSection() {
             const data = await api.get('/pipe-schedules');
             setRows(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load pipe schedules:', err);
+            notify(err.message || 'Gagal memuat pipe schedule.');
         } finally {
             setLoading(false);
         }

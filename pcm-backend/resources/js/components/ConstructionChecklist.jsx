@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import { localDate, toDateInput } from '../dates';
 import { PcmSelect } from './SearchSelect';
 
 /**
@@ -182,11 +183,11 @@ export const constructionExportRows = (items, title = 'Data Konstruksi') => {
     const body = (items || []).map(j => ([
         j.seq || '', j.spool_no || '', j.line_no || '', j.drawing_no || '',
         `${j.item_a || ''} -> ${j.item_b || ''}`.trim(), formatJointSpec(j),
-        j.welder || '', j.fit_date || '', j.weld_date || '', j.status || '',
+        j.welder || '', toDateInput(j.fit_date), toDateInput(j.weld_date), j.status || '',
         j.repair_no || '', j.repair_no ? repairStatusOf(j) : '',
         j.repair_defect || '', j.repair_method || '', j.repair_welder || '', j.repair_date || ''
     ]));
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = localDate();
     const lines = [`${title}; diekspor ${stamp}`, header.join(','), ...body.map(row => row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','))];
     return lines.join('\n');
 };
@@ -346,10 +347,14 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         <PcmSelect
                             value={editData.repair_status || (editData.repair_no ? 'OPEN' : '')}
                             onChange={set('repair_status')}
+                            disabled={editData.repair_status === 'CUT_OUT'}
                         >
                             <option value="">-- Pilih Status --</option>
                             <option value="OPEN">OPEN (Masih Berjalan)</option>
                             <option value="CLOSED">CLOSED (Selesai)</option>
+                            {editData.repair_status === 'CUT_OUT' && (
+                                <option value="CUT_OUT">CUT OUT (Wajib dipotong)</option>
+                            )}
                         </PcmSelect>
                     </div>
                     <div className="col-6 col-lg-4">

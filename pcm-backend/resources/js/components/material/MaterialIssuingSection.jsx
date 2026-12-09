@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
-import { defaultProjectId, scopeRows } from '../engineering/projectScope';
+import { defaultProjectId, nextDocumentNo, projectJobNo, scopeRows } from '../engineering/projectScope';
 
 export function MaterialIssuingSection({
     user,
@@ -30,25 +31,25 @@ export function MaterialIssuingSection({
     const [reportOpen, setReportOpen] = useState(false);
 
     const [form, setForm] = useState({
-        issue_date: new Date().toISOString().split('T')[0],
+        issue_date: localDate(),
         issue_no: '',
-        requestor: 'Workshop Spool Fab - Team A (Foreman Sukardi)',
+        requestor: '',
         vendor: '',
-        target_spool_no: 'SP-01',
-        target_line_no: '15-MPP-AB',
-        drawing_no: '2428-M-15-MPP-AB-SHT1',
+        target_spool_no: '',
+        target_line_no: '',
+        drawing_no: '',
         drawing_id: '',
         bom_id: '',
         material_storing_id: '',
         material_standard_id: '',
-        item_name: 'Pipe Seamless CS 4" Sch 40',
+        item_name: '',
         description: '',
-        specification: 'ASTM A106 Gr. B',
-        size: '4"',
-        schedule_rating: 'Sch 40',
+        specification: '',
+        size: '',
+        schedule_rating: '',
         qty: 1,
         unit: 'meter',
-        heat_no: 'HT-99421A',
+        heat_no: '',
         mtc_no: '',
         issued_by: 'Material Control (Agus W.)',
         remarks: ''
@@ -72,7 +73,7 @@ export function MaterialIssuingSection({
             setDrawings(Array.isArray(drawingData) ? drawingData : []);
             setBoms(Array.isArray(bomData) ? bomData : []);
         } catch (err) {
-            console.error('Failed to load material issuing data:', err);
+            notify(err.message || 'Gagal memuat pengeluaran material.');
         } finally {
             setLoading(false);
         }
@@ -128,11 +129,20 @@ export function MaterialIssuingSection({
         });
     }, [scopedIssuings, search]);
 
-    const bomOptions = useMemo(() => {
-        if (!form.drawing_id) return boms;
+    // Pilihan form mengikuti project transaksi; nilai yang sudah tersimpan tetap muncul.
+    const formProjectId = editingItem?.project_id
+        ?? defaultProjectId(activeProjectId, filterProject, projects);
 
-        return boms.filter((bom) => String(bom.drawing_id) === String(form.drawing_id));
-    }, [boms, form.drawing_id]);
+    const drawingOptions = useMemo(() => drawings.filter((drawing) => (
+        String(drawing.project_id || '') === String(formProjectId || '')
+        || String(drawing.id) === String(form.drawing_id)
+    )), [drawings, formProjectId, form.drawing_id]);
+
+    const bomOptions = useMemo(() => boms.filter((bom) => (
+        String(bom.id) === String(form.bom_id)
+        || (String(bom.project_id || '') === String(formProjectId || '')
+            && (!form.drawing_id || String(bom.drawing_id) === String(form.drawing_id)))
+    )), [boms, formProjectId, form.drawing_id, form.bom_id]);
 
     const selectedStock = useMemo(() => (
         form.material_storing_id
@@ -145,7 +155,7 @@ export function MaterialIssuingSection({
         if (item) {
             setEditingItem(item);
             setForm({
-                issue_date: item.issue_date || '',
+                issue_date: toDateInput(item.issue_date),
                 issue_no: item.issue_no || '',
                 requestor: item.requestor || '',
                 vendor: item.vendor || '',
@@ -165,33 +175,37 @@ export function MaterialIssuingSection({
                 unit: item.unit || 'meter',
                 heat_no: item.heat_no || '',
                 mtc_no: item.mtc_no || '',
-                issued_by: item.issued_by || 'Material Control',
+                issued_by: item.issued_by || '',
                 remarks: item.remarks || ''
             });
         } else {
             setEditingItem(null);
             setForm({
-                issue_date: new Date().toISOString().split('T')[0],
-                issue_no: `MIS-2428-${(issuings.length + 1).toString().padStart(3, '0')}`,
-                requestor: 'Workshop Spool Fab - Team A (Foreman Sukardi)',
+                issue_date: localDate(),
+                issue_no: nextDocumentNo(
+                    `MIS-${projectJobNo(projects, formProjectId)}`,
+                    issuings.map((row) => row.issue_no)
+                ),
+                requestor: '',
                 vendor: '',
-                target_spool_no: 'SP-01',
-                target_line_no: '15-MPP-AB',
-                drawing_no: '2428-M-15-MPP-AB-SHT1',
+                target_spool_no: '',
+                target_line_no: '',
+                drawing_no: '',
                 drawing_id: '',
                 bom_id: '',
                 material_storing_id: '',
                 material_standard_id: '',
-                item_name: 'Pipe Seamless CS 4" Sch 40',
+                item_name: '',
                 description: '',
-                specification: 'ASTM A106 Gr. B',
-                size: '4"',
-                schedule_rating: 'Sch 40',
+                specification: '',
+                size: '',
+                schedule_rating: '',
                 qty: 1,
                 unit: 'meter',
-                heat_no: 'HT-99421A',
-                issued_by: 'Material Control',
-                remarks: 'Dikeluarkan untuk pemotongan pipa & perakitan spool workshop'
+                heat_no: '',
+                mtc_no: '',
+                issued_by: user?.name || '',
+                remarks: ''
             });
         }
         setShowModal(true);
@@ -217,7 +231,7 @@ export function MaterialIssuingSection({
                 vendor: found.receiving?.vendor || prev.vendor,
                 unit: found.unit,
                 heat_no: found.heat_no || '',
-                mtc_no: found.mtc_no || found.receiving?.mtc_no || prev.mtc_no || ''
+                mtc_no: found.mtc_no || found.receiving?.mtc_no || ''
             }));
         }
     };
@@ -241,8 +255,20 @@ export function MaterialIssuingSection({
             return;
         }
 
-        // Auto-matching FIFO: Cari stok yang paling sesuai dan balance > 0
-        const availableStorings = storings
+        // Lot issuing yang sudah terbit tidak bisa diganti; cukup tautkan BOM-nya.
+        if (editingItem) {
+            setForm((prev) => ({
+                ...prev,
+                bom_id: found.id,
+                drawing_id: found.drawing_id || prev.drawing_id,
+                drawing_no: found.drawing?.drawing_no || prev.drawing_no,
+                target_spool_no: found.spool_no || prev.target_spool_no,
+            }));
+            return;
+        }
+
+        // Auto-matching FIFO: Cari stok project ini yang paling sesuai dan balance > 0
+        const availableStorings = scopedStorings
             .filter(s => (parseFloat(s.balance) || 0) > 0)
             .sort((a, b) => Number(a.id) - Number(b.id));
         let matchedStock = null;
@@ -272,7 +298,7 @@ export function MaterialIssuingSection({
                 drawing_id: found.drawing_id || prev.drawing_id,
                 drawing_no: found.drawing?.drawing_no || prev.drawing_no,
                 target_spool_no: found.spool_no || prev.target_spool_no,
-                material_storing_id: st ? st.id : prev.material_storing_id,
+                material_storing_id: st ? st.id : '',
                 material_standard_id: st?.material_standard_id || found.material_standard_id || prev.material_standard_id,
                 item_name: st?.item_name || found.description || prev.item_name,
                 description: st?.item_name || found.description || prev.description,
@@ -281,8 +307,8 @@ export function MaterialIssuingSection({
                 schedule_rating: st?.schedule_rating || found.rating_sch || prev.schedule_rating,
                 unit: st?.unit || found.unit || prev.unit,
                 vendor: st?.receiving?.vendor || prev.vendor,
-                heat_no: st?.heat_no || prev.heat_no,
-                mtc_no: st?.mtc_no || st?.receiving?.mtc_no || prev.mtc_no,
+                heat_no: st?.heat_no || '',
+                mtc_no: st?.mtc_no || st?.receiving?.mtc_no || '',
                 qty: parseFloat(found.qty) || prev.qty,
             };
         });
@@ -489,7 +515,7 @@ export function MaterialIssuingSection({
                                             <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                 {item.issue_no}
                                             </td>
-                                            <td className="text-nowrap text-secondary">{item.issue_date}</td>
+                                            <td className="text-nowrap text-secondary">{formatDateId(item.issue_date)}</td>
                                             <td>
                                                 <div className="fw-semibold text-dark">{item.requestor}</div>
                                             </td>
@@ -596,7 +622,7 @@ export function MaterialIssuingSection({
                                                 type="text"
                                                 className="form-control font-monospace"
                                                 required
-                                                placeholder="MIS-2428-XXX"
+                                                placeholder="Contoh: MIS-001"
                                                 value={form.issue_no}
                                                 onChange={(e) => setForm({ ...form, issue_no: e.target.value })}
                                             />
@@ -618,7 +644,7 @@ export function MaterialIssuingSection({
                                                 type="text"
                                                 className="form-control"
                                                 required
-                                                placeholder="Contoh: Workshop Spool Fab - Team A (Foreman Sukardi)"
+                                                placeholder="Contoh: Workshop Spool Fab - Team A"
                                                 value={form.requestor}
                                                 onChange={(e) => setForm({ ...form, requestor: e.target.value })}
                                             />
@@ -632,7 +658,7 @@ export function MaterialIssuingSection({
                                                 onChange={(e) => handleSelectDrawing(e.target.value)}
                                             >
                                                 <option value="">-- Pilih drawing / isometrik --</option>
-                                                {drawings.map((drawing) => (
+                                                {drawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
                                                         {drawing.drawing_no} — {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
@@ -685,7 +711,7 @@ export function MaterialIssuingSection({
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
-                                                placeholder="2428-M-15-MPP-AB-SHT1"
+                                                placeholder="Nomor drawing isometrik"
                                                 value={form.drawing_no}
                                                 onChange={(e) => setForm({ ...form, drawing_no: e.target.value })}
                                             />

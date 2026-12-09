@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class RoleController extends Controller
 {
@@ -35,6 +36,12 @@ class RoleController extends Controller
             'permissions.*' => ['string', 'exists:permissions,code'],
         ]);
 
+        $actor = $request->user();
+        if (! $actor->isSuperAdmin()) {
+            $extra = array_diff($data['permissions'] ?? [], $actor->permissionCodes());
+            abort_if($extra !== [], 403, 'Akses ditolak: Anda tidak memiliki izin '.implode(', ', $extra).'.');
+        }
+
         $role = Role::create([
             'code' => $data['code'],
             'name' => $data['name'],
@@ -53,7 +60,7 @@ class RoleController extends Controller
         $data = $request->validate([
             'code' => [
                 'sometimes', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_]*$/',
-                \Illuminate\Validation\Rule::unique('roles', 'code')->ignore($role->id),
+                Rule::unique('roles', 'code')->ignore($role->id),
             ],
             'name' => ['sometimes', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:255'],

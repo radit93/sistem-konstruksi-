@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Both the migrations (which must satisfy the users.role foreign key) and the
  * RolePermissionSeeder call install(). Everything here is idempotent, so running
- * it twice changes nothing.
+ * it twice changes nothing: changes made from the admin screens are kept, and a
+ * role only receives permissions that did not exist before the run.
  *
  * Rule: a role gets nothing unless a row in permission_role says so. The only
  * bypass is superadmin, handled explicitly in AppServiceProvider::boot().
@@ -205,31 +206,30 @@ class AccessCatalog
     {
         $now = now();
 
+        $existingRoles = DB::table('roles')->pluck('id', 'code');
+        $existingPermissions = DB::table('permissions')->pluck('id', 'code');
+
         foreach (self::departments() as $d) {
-            DB::table('departments')->updateOrInsert(
-                ['code' => $d['code']],
-                [
-                    'name' => $d['name'],
-                    'sort' => $d['sort'],
-                    'is_active' => true,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]
-            );
+            DB::table('departments')->insertOrIgnore([
+                'code' => $d['code'],
+                'name' => $d['name'],
+                'sort' => $d['sort'],
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
         }
 
         foreach (self::roles() as $r) {
-            DB::table('roles')->updateOrInsert(
-                ['code' => $r['code']],
-                [
-                    'name' => $r['name'],
-                    'level' => $r['level'],
-                    'description' => $r['description'],
-                    'is_system' => true,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]
-            );
+            DB::table('roles')->insertOrIgnore([
+                'code' => $r['code'],
+                'name' => $r['name'],
+                'level' => $r['level'],
+                'description' => $r['description'],
+                'is_system' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
         }
 
         foreach (self::permissions() as [$code, $group, $label, $sort]) {
@@ -248,19 +248,18 @@ class AccessCatalog
                 continue;
             }
 
-            $ids = [];
-            foreach ($codes as $code) {
-                if (isset($permIds[$code])) {
-                    $ids[] = $permIds[$code];
-                }
-            }
+            // Role yang belum punya izin sama sekali mendapat matriks penuh;
+            // selebihnya hanya izin yang baru diperkenalkan versi ini.
+            $isNewRole = ! isset($existingRoles[$roleCode])
+                || DB::table('permission_role')->where('role_id', $roleId)->doesntExist();
 
-            DB::table('permission_role')->where('role_id', $roleId)->delete();
-            foreach (array_unique($ids) as $permissionId) {
-                DB::table('permission_role')->insert([
-                    'role_id' => $roleId,
-                    'permission_id' => $permissionId,
-                ]);
+            foreach (array_unique($codes) as $code) {
+                if (isset($permIds[$code]) && ($isNewRole || ! isset($existingPermissions[$code]))) {
+                    DB::table('permission_role')->insertOrIgnore([
+                        'role_id' => $roleId,
+                        'permission_id' => $permIds[$code],
+                    ]);
+                }
             }
         }
     }

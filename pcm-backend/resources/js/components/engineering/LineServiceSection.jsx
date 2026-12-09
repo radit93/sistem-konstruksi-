@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
@@ -103,7 +103,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
             const data = await api.get('/line-services');
             setLines(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load line services:', err);
+            notify(err.message || 'Gagal memuat line service.');
         } finally {
             setLoading(false);
         }

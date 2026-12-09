@@ -380,7 +380,7 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                     </button>
                                                 )}
                                                 {can('project.delete') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/projects/${row.id}`, 'Yakin ingin menghapus project ini? Drawing terkait tidak dihapus, hanya kehilangan folder project ini.')}>
+                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/projects/${row.id}`, 'Yakin ingin menghapus project ini? Project yang masih memiliki data operasional (drawing, joint, material, HSE, dan lainnya) akan ditolak server.')}>
                                                         Hapus
                                                     </button>
                                                 )}

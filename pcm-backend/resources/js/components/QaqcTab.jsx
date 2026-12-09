@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useState, useMemo } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
+import { localDate } from '../dates';
 import { PcmSelect } from './SearchSelect';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
@@ -9,7 +10,7 @@ import {
 /* --------------------------------------------------------------------------
  * Helpers & Formatters
  * ----------------------------------------------------------------------- */
-const today = () => new Date().toISOString().split('T')[0];
+const today = () => localDate();
 
 const specLabel = (j) => [j.spec_a || j.spec_b, j.size_in ? `${j.size_in}\"` : ''].filter(Boolean).join(' ') || '—';
 
@@ -141,7 +142,7 @@ export function QaqcTab({
         kind: 'VISUAL',
         result: 'PASS',
         defect_type: 'NONE',
-        inspector: user?.name || 'QC Inspector',
+        inspector: user?.name || '',
         insp_date: today(),
         remarks: '',
         repair_cycle: { cycle: '', date: '', result: '' }
@@ -181,12 +182,18 @@ export function QaqcTab({
     const drawingLookup = useMemo(() => {
         const map = {};
         (drawings || []).forEach(d => {
-            if (d.drawing_no) {
+            // Nomor drawing bisa sama di proyek lain; utamakan milik proyek terpilih.
+            if (d.drawing_no && (!map[d.drawing_no] || String(d.project_id) === String(selectedProjectId))) {
                 map[d.drawing_no] = d;
             }
         });
         return map;
-    }, [drawings]);
+    }, [drawings, selectedProjectId]);
+
+    const jointInProject = useCallback((joint) => {
+        const owner = joint.project_id || drawingLookup[joint.drawing_no]?.project_id;
+        return String(owner || '') === String(selectedProjectId);
+    }, [drawingLookup, selectedProjectId]);
 
     // Active drawing object
     const currentDrawing = selectedDrawingNo ? drawingLookup[selectedDrawingNo] : null;
@@ -207,11 +214,8 @@ export function QaqcTab({
     const filteredJoints = useMemo(() => {
         return (joints || []).filter(j => {
             // Project filter
-            if (selectedProjectId) {
-                const dwg = drawingLookup[j.drawing_no];
-                if (dwg && String(dwg.project_id) !== String(selectedProjectId)) {
-                    return false;
-                }
+            if (selectedProjectId && !jointInProject(j)) {
+                return false;
             }
             // Isometric filter
             if (selectedDrawingNo && (j.drawing_no || '').toLowerCase() !== selectedDrawingNo.toLowerCase()) {
@@ -226,7 +230,7 @@ export function QaqcTab({
                 (j.line_no || '').toLowerCase().includes(q) ||
                 (j.welder || '').toLowerCase().includes(q);
         });
-    }, [joints, selectedProjectId, selectedDrawingNo, search, drawingLookup]);
+    }, [joints, selectedProjectId, selectedDrawingNo, search, jointInProject]);
 
     // Filter Inspection Reports
     const filteredReports = useMemo(() => {
@@ -234,11 +238,8 @@ export function QaqcTab({
             const joint = (joints || []).find(j => j.id === r.joint_id);
 
             // Project filter
-            if (selectedProjectId && joint) {
-                const dwg = drawingLookup[joint.drawing_no];
-                if (dwg && String(dwg.project_id) !== String(selectedProjectId)) {
-                    return false;
-                }
+            if (selectedProjectId && joint && !jointInProject(joint)) {
+                return false;
             }
             // Isometric filter
             if (selectedDrawingNo && joint && (joint.drawing_no || '').toLowerCase() !== selectedDrawingNo.toLowerCase()) {
@@ -254,7 +255,7 @@ export function QaqcTab({
                 (joint?.spool_no || '').toLowerCase().includes(q) ||
                 (joint?.drawing_no || '').toLowerCase().includes(q);
         });
-    }, [inspections, joints, selectedProjectId, selectedDrawingNo, search, drawingLookup]);
+    }, [inspections, joints, selectedProjectId, selectedDrawingNo, search, jointInProject]);
 
     // Handlers
     // Nomor laporan bersifat pratinjau; nomor final dibuat server saat simpan.
@@ -272,11 +273,18 @@ export function QaqcTab({
         return `QC-${jobCode}-${isoClean}-J${seqPad}-${kindCode}-${String(count).padStart(2, '0')}`;
     };
 
+    /* Aturan yang sama dengan server: visual setelah sambungan selesai
+       dikerjakan, NDT setelah visual lulus. */
+    const isBoltedJoint = (j) => (j?.joint_type || '').toUpperCase() === 'BOLTED';
+    const canInspectNdt = (j) => ['VISUAL_OK', 'NDT_OK'].includes((j?.status || '').toUpperCase());
+    const canInspect = (j) => canInspectNdt(j)
+        || (j?.status || '').toUpperCase() === (isBoltedJoint(j) ? 'FITUP_OK' : 'WELDED');
+
     const handleOpenInspect = (j) => {
         setActiveJoint(j);
 
         setFormData({
-            kind: 'VISUAL',
+            kind: canInspectNdt(j) && !isBoltedJoint(j) ? 'RT' : 'VISUAL',
             result: 'PASS',
             defect_type: 'NONE',
             inspector: user?.name || 'QC Inspector',
@@ -360,7 +368,7 @@ export function QaqcTab({
     const hseProjectId = () => {
         if (selectedProjectId) return selectedProjectId;
         const joint = hseFinding?.joint;
-        const drawingProject = joint ? drawingLookup[joint.drawing_no]?.project_id : null;
+        const drawingProject = joint ? (joint.project_id || drawingLookup[joint.drawing_no]?.project_id) : null;
         return drawingProject || activeProjectId || '';
     };
 
@@ -722,7 +730,10 @@ export function QaqcTab({
                                                             type="button"
                                                             onClick={() => handleOpenInspect(j)}
                                                             className="btn btn-primary btn-sm px-2.5 py-1 fw-bold"
-                                                            title="Catat hasil inspeksi Visual atau NDT"
+                                                            disabled={!canInspect(j)}
+                                                            title={canInspect(j)
+                                                                ? 'Catat hasil inspeksi Visual atau NDT'
+                                                                : `Belum bisa diinspeksi (status ${j.status || 'PLANNED'})`}
                                                         >
                                                             <IconCheck className="me-1" />
                                                             <span>Catat QC</span>
@@ -1102,9 +1113,9 @@ export function QaqcTab({
                                                 }}
                                             >
                                                 <option value="VISUAL">VISUAL INSPECTION (VT)</option>
-                                                <option value="RT">RADIOGRAPHY TEST (RT)</option>
-                                                <option value="PT">PENETRANT TEST (PT)</option>
-                                                <option value="UT">ULTRASONIC TEST (UT)</option>
+                                                {canInspectNdt(activeJoint) && <option value="RT">RADIOGRAPHY TEST (RT)</option>}
+                                                {canInspectNdt(activeJoint) && <option value="PT">PENETRANT TEST (PT)</option>}
+                                                {canInspectNdt(activeJoint) && <option value="UT">ULTRASONIC TEST (UT)</option>}
                                                 <option value="PMI">PMI ALLOY VERIFICATION</option>
                                             </PcmSelect>
                                         </div>

@@ -13,6 +13,7 @@ use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
 use App\Models\SystemParameter;
 use App\Models\User;
+use App\Support\MaterialText;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -72,6 +73,8 @@ class MaterialFlowService
 
     public function requestAdjustment(MaterialStoring $stock, array $data, User $user): MaterialAdjustment
     {
+        $this->assertLotNotVoid($stock);
+
         return MaterialAdjustment::create([
             'project_id' => $stock->project_id, 'material_storing_id' => $stock->id,
             'adjustment_no' => 'ADJ-'.now()->format('YmdHis').'-'.$stock->id.'-'.Str::upper(Str::random(4)),
@@ -94,6 +97,7 @@ class MaterialFlowService
                 ]);
             }
             $stock = MaterialStoring::query()->lockForUpdate()->findOrFail($locked->material_storing_id);
+            $this->assertLotNotVoid($stock);
             $delta = (float) $locked->qty_delta;
             $balance = (float) $stock->balance + $delta;
             if ($balance < -0.0001) {
@@ -113,6 +117,19 @@ class MaterialFlowService
 
             return $locked->fresh();
         });
+    }
+
+    /**
+     * Lot VOID adalah material yang ditolak QC; koreksi qty akan membuatnya
+     * bisa dikeluarkan lagi.
+     */
+    private function assertLotNotVoid(MaterialStoring $stock): void
+    {
+        if ($stock->status === 'VOID') {
+            throw ValidationException::withMessages([
+                'material_storing_id' => 'Lot ini sudah dibatalkan QC; qty-nya tidak bisa dikoreksi.',
+            ]);
+        }
     }
 
     public function rejectAdjustment(MaterialAdjustment $adjustment, User $user): MaterialAdjustment
@@ -276,7 +293,13 @@ class MaterialFlowService
                 }
 
                 foreach (['item_name', 'specification', 'size', 'unit', 'heat_no', 'mtc_no'] as $field) {
-                    if (! empty($data[$field]) && (string) $data[$field] !== (string) $stock->{$field}) {
+                    $matches = match ($field) {
+                        'unit' => MaterialText::unit($data[$field] ?? null) === MaterialText::unit($stock->unit),
+                        'size' => MaterialText::sizeMatches($data[$field] ?? null, $stock->size),
+                        default => (string) ($data[$field] ?? '') === (string) $stock->{$field},
+                    };
+
+                    if (! empty($data[$field]) && ! $matches) {
                         throw ValidationException::withMessages([
                             $field => 'Data material harus sama dengan lot stok yang dipilih.',
                         ]);
@@ -295,10 +318,10 @@ class MaterialFlowService
                 $data['item_name'] = $data['item_name'] ?? $stock->item_name;
                 $data['description'] = $data['description'] ?? $stock->item_name;
                 $data['specification'] = $data['specification'] ?? $stock->specification;
-                $data['size'] = $data['size'] ?? $stock->size;
+                $data['size'] = $stock->size ?: ($data['size'] ?? null);
                 $data['schedule_rating'] = $data['schedule_rating'] ?? $stock->schedule_rating;
                 $data['vendor'] = $data['vendor'] ?? $stock->receiving?->vendor;
-                $data['unit'] = $data['unit'] ?? $stock->unit;
+                $data['unit'] = $stock->unit ?: ($data['unit'] ?? null);
                 $data['heat_no'] = $data['heat_no'] ?? $stock->heat_no;
                 $data['mtc_no'] = $data['mtc_no'] ?? $stock->mtc_no;
 
@@ -312,7 +335,7 @@ class MaterialFlowService
             // Issuing terhadap BOM tidak boleh melebihi sisa kebutuhan, dan lot
             // yang dipakai harus cocok ukuran/satuan/standarnya dengan BOM.
             if ($stock && ! empty($data['bom_id'])) {
-                $bom = BillOfMaterial::query()->find($data['bom_id']);
+                $bom = BillOfMaterial::query()->lockForUpdate()->find($data['bom_id']);
 
                 if ($bom) {
                     $this->assertBomCapacity($bom, (float) ($data['qty'] ?? 0));
@@ -365,7 +388,16 @@ class MaterialFlowService
                 ]);
             }
 
-            $data = $this->resolveIssuingLinks($data);
+            $bomChanged = array_key_exists('bom_id', $data)
+                && (int) $data['bom_id'] !== (int) $locked->bom_id;
+
+            // Drawing yang diganti sendirian tetap harus cocok dengan BOM yang
+            // sudah menempel pada issuing ini.
+            if (! array_key_exists('bom_id', $data) && $locked->bom_id && ! empty($data['drawing_id'])) {
+                $data['bom_id'] = $locked->bom_id;
+            }
+
+            $data = $this->resolveIssuingLinks($data + ['material_storing_id' => $locked->material_storing_id]);
 
             if (array_key_exists('material_storing_id', $data)
                 && (int) $data['material_storing_id'] !== (int) $locked->material_storing_id) {
@@ -401,14 +433,18 @@ class MaterialFlowService
                 ]);
             }
 
-            $effectiveBomId = $data['bom_id'] ?? $locked->bom_id;
+            $effectiveBomId = array_key_exists('bom_id', $data) ? $data['bom_id'] : $locked->bom_id;
             if ($effectiveBomId) {
-                $bom = BillOfMaterial::query()->find($effectiveBomId);
+                $bom = BillOfMaterial::query()->lockForUpdate()->find($effectiveBomId);
 
                 if ($bom) {
                     // Kecualikan issuing ini sendiri supaya kenaikan qty
                     // dihitung terhadap sisa kebutuhan, bukan total lama.
                     $this->assertBomCapacity($bom, $newQty, $locked->id);
+
+                    if ($bomChanged && $locked->storing) {
+                        $this->assertLotMatchesBom($locked->storing, $bom);
+                    }
                 }
             }
 
@@ -447,7 +483,7 @@ class MaterialFlowService
                     $this->recordMovement(
                         $stock,
                         'ADJUSTMENT',
-                        abs($delta),
+                        -$delta,
                         $stock->unit,
                         $balance,
                         'issuing',
@@ -593,6 +629,10 @@ class MaterialFlowService
 
         $balance = $stock ? (float) $stock->balance + $delta : $qty;
 
+        // Lot yang sudah dipindah gudang tidak boleh kembali ke lokasi awal
+        // penerimaan hanya karena laporan inspeksinya disunting.
+        $keepsLocation = $stock && $stock->status !== 'VOID';
+
         $attributes = [
             'project_id' => $receiving->project_id,
             'receiving_id' => $receiving->id,
@@ -606,9 +646,9 @@ class MaterialFlowService
             'specification' => $receiving->specification,
             'size' => $receiving->size,
             'schedule_rating' => $receiving->schedule_rating,
-            'storage_type' => $receiving->storage_type,
-            'storage_site' => $receiving->storage_site ?: 'WORKSHOP',
-            'location_detail' => $receiving->storage_location,
+            'storage_type' => $keepsLocation ? $stock->storage_type : $receiving->storage_type,
+            'storage_site' => ($keepsLocation ? $stock->storage_site : $receiving->storage_site) ?: 'WORKSHOP',
+            'location_detail' => $keepsLocation ? $stock->location_detail : $receiving->storage_location,
             'stock_in' => $oldIn + $delta,
             'stock_out' => $oldOut,
             'balance' => $balance,
@@ -630,7 +670,7 @@ class MaterialFlowService
             $this->recordMovement(
                 $stock,
                 $delta > 0 ? 'IN' : 'ADJUSTMENT',
-                abs($delta),
+                $delta,
                 $stock->unit,
                 $balance,
                 'inspection',
@@ -803,16 +843,21 @@ class MaterialFlowService
     }
 
     /**
-     * Sisa kebutuhan BOM = qty BOM - total issuing aktif (ISSUED).
+     * Sisa kebutuhan BOM = qty BOM - (total issuing aktif - yang dikembalikan).
      * Issuing yang sedang diedit dikecualikan agar kenaikan qty dihitung benar.
      */
     private function assertBomCapacity(BillOfMaterial $bom, float $qty, ?int $excludeIssuingId = null): void
     {
-        $issued = (float) MaterialIssuing::query()
+        $issuings = MaterialIssuing::query()
             ->where('bom_id', $bom->id)
             ->where('status', 'ISSUED')
-            ->when($excludeIssuingId, fn ($query) => $query->where('id', '!=', $excludeIssuingId))
-            ->sum('qty');
+            ->when($excludeIssuingId, fn ($query) => $query->where('id', '!=', $excludeIssuingId));
+        $issued = (float) (clone $issuings)->sum('qty')
+            - (float) MaterialReturn::query()->whereIn('material_issuing_id', (clone $issuings)->select('id'))->sum('qty');
+
+        if ($excludeIssuingId) {
+            $qty -= (float) MaterialReturn::query()->where('material_issuing_id', $excludeIssuingId)->sum('qty');
+        }
 
         $required = (float) $bom->qty;
         if ($issued + $qty > $required + 0.0001) {
@@ -829,15 +874,18 @@ class MaterialFlowService
      */
     private function assertLotMatchesBom(MaterialStoring $stock, BillOfMaterial $bom): void
     {
-        foreach (['size' => 'ukuran', 'unit' => 'satuan'] as $field => $label) {
-            $bomValue = trim((string) $bom->{$field});
-            $lotValue = trim((string) $stock->{$field});
+        if (! MaterialText::sizeMatches($bom->size, $stock->size)) {
+            throw ValidationException::withMessages([
+                'material_storing_id' => 'Lot stok tidak sesuai ukuran BOM ('.$bom->size.' vs '.$stock->size.').',
+            ]);
+        }
 
-            if ($bomValue !== '' && $lotValue !== '' && strcasecmp($bomValue, $lotValue) !== 0) {
-                throw ValidationException::withMessages([
-                    'material_storing_id' => 'Lot stok tidak sesuai '.$label.' BOM ('.$bomValue.' vs '.$lotValue.').',
-                ]);
-            }
+        $bomUnit = MaterialText::unit($bom->unit);
+        $lotUnit = MaterialText::unit($stock->unit);
+        if ($bomUnit !== '' && $lotUnit !== '' && $bomUnit !== $lotUnit) {
+            throw ValidationException::withMessages([
+                'material_storing_id' => 'Lot stok tidak sesuai satuan BOM ('.$bom->unit.' vs '.$stock->unit.').',
+            ]);
         }
 
         if ($bom->material_standard_id && $stock->material_standard_id
@@ -868,7 +916,7 @@ class MaterialFlowService
             ]);
         }
 
-        if (strcasecmp(trim($unit), trim((string) $stock->unit)) !== 0) {
+        if (MaterialText::unit($unit) !== MaterialText::unit($stock->unit)) {
             throw ValidationException::withMessages([
                 'unit' => 'Satuan issuing harus sama dengan satuan stok ('.$stock->unit.').',
             ]);

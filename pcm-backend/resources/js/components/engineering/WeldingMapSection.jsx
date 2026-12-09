@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
@@ -214,15 +214,15 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             const [mapData, pipeData, materialData, paramData] = await Promise.all([
                 api.get('/welding-maps'),
                 api.get('/pipe-standards').catch((err) => {
-                    console.error('Failed to load pipe standards:', err);
+                    notify(err.message || 'Gagal memuat master pipa.');
                     return [];
                 }),
                 api.get('/material-standards').catch((err) => {
-                    console.error('Failed to load material standards:', err);
+                    notify(err.message || 'Gagal memuat master material.');
                     return [];
                 }),
                 api.get('/system-parameters').catch((err) => {
-                    console.error('Failed to load system parameters:', err);
+                    notify(err.message || 'Gagal memuat master parameter.');
                     return [];
                 }),
             ]);
@@ -231,7 +231,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             setMaterialStandards(Array.isArray(materialData) ? materialData : []);
             setSystemParameters(Array.isArray(paramData) ? paramData : []);
         } catch (err) {
-            console.error('Failed to load welding maps:', err);
+            notify(err.message || 'Gagal memuat welding map.');
         } finally {
             setLoading(false);
         }

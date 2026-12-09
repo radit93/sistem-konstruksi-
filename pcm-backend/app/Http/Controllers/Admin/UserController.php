@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\AccessCatalog;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +48,8 @@ class UserController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $this->assertCanGrantRole($request, $data['role']);
+
         $data['password'] = Hash::make($data['password']);
         $user = User::create($data);
 
@@ -63,6 +66,20 @@ class UserController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $this->assertCanManage($request, $user);
+
+        // Form user mengirim role yang sama saat hanya mengubah nama; hanya
+        // perubahan role yang butuh izin menetapkan role.
+        if (isset($data['role']) && $data['role'] !== $user->role) {
+            abort_unless(
+                $request->user()->hasPermission('role.assign'),
+                403,
+                'Akses ditolak: butuh izin role.assign untuk mengganti role.'
+            );
+            $this->assertCanGrantRole($request, $data['role']);
+            $this->assertNotOwnRole($request, $user);
+        }
+
         $guard = $this->guardSuperAdmin(
             $request,
             $user,
@@ -75,6 +92,10 @@ class UserController extends Controller
 
         $user->update($data);
 
+        if (! $user->is_active) {
+            $user->tokens()->delete();
+        }
+
         return response()->json($this->present($user->load('department', 'roleModel')));
     }
 
@@ -83,6 +104,8 @@ class UserController extends Controller
         if ($user->id === $request->user()->id) {
             return response()->json(['message' => 'Tidak bisa menghapus akun sendiri.'], 422);
         }
+
+        $this->assertCanManage($request, $user);
 
         if ($user->isSuperAdmin()) {
             $remaining = User::where('role', AccessCatalog::SUPERADMIN)
@@ -101,6 +124,7 @@ class UserController extends Controller
 
     public function resetPassword(Request $request, User $user)
     {
+        $this->assertCanManage($request, $user);
         $data = $request->validate(['password' => ['required', 'string', 'min:8']]);
 
         $user->forceFill(['password' => Hash::make($data['password'])])->save();
@@ -113,6 +137,13 @@ class UserController extends Controller
     {
         $data = $request->validate(['role' => ['required', 'string', 'exists:roles,code']]);
 
+        $this->assertCanManage($request, $user);
+        $this->assertCanGrantRole($request, $data['role']);
+
+        if ($data['role'] !== $user->role) {
+            $this->assertNotOwnRole($request, $user);
+        }
+
         $guard = $this->guardSuperAdmin($request, $user, $data['role'], null);
         if ($guard) {
             return $guard;
@@ -121,6 +152,43 @@ class UserController extends Controller
         $user->update(['role' => $data['role']]);
 
         return response()->json($this->present($user->load('department', 'roleModel')));
+    }
+
+    /** Akun Super Admin hanya boleh disentuh oleh Super Admin. */
+    private function assertCanManage(Request $request, User $target): void
+    {
+        abort_if(
+            $target->isSuperAdmin() && ! $request->user()->isSuperAdmin(),
+            403,
+            'Akses ditolak: hanya Super Admin yang dapat mengubah akun Super Admin.'
+        );
+    }
+
+    /** Tidak ada yang boleh memberi role di atas level role-nya sendiri. */
+    private function assertCanGrantRole(Request $request, string $roleCode): void
+    {
+        $actor = $request->user();
+
+        if ($actor->isSuperAdmin()) {
+            return;
+        }
+
+        $levels = Role::query()->whereIn('code', [$roleCode, $actor->role])->pluck('level', 'code');
+
+        abort_if(
+            $roleCode === AccessCatalog::SUPERADMIN || (int) $levels[$roleCode] > (int) ($levels[$actor->role] ?? 0),
+            403,
+            'Akses ditolak: role tersebut lebih tinggi dari role Anda.'
+        );
+    }
+
+    private function assertNotOwnRole(Request $request, User $target): void
+    {
+        abort_if(
+            $target->id === $request->user()->id && ! $target->isSuperAdmin(),
+            403,
+            'Akses ditolak: tidak bisa mengganti role akun sendiri.'
+        );
     }
 
     /**

@@ -65,7 +65,7 @@ class MaterialInventoryController extends Controller
         $query = MaterialReturn::query()->with(['issuing', 'storing'])
             ->where('project_id', $projectId);
 
-        if (! $user->isSuperAdmin()) {
+        if (! $user->isSuperAdmin() && $user->role !== 'project_manager') {
             $query->where('department_id', $user->department_id);
         }
 
@@ -80,7 +80,7 @@ class MaterialInventoryController extends Controller
 
         $query = MaterialAdjustment::query()->with('storing')->where('project_id', $projectId);
 
-        if (! $user->isSuperAdmin()) {
+        if (! $user->isSuperAdmin() && $user->role !== 'project_manager') {
             $query->whereHas('storing', fn ($stock) => $stock->where('department_id', $user->department_id));
         }
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { MaterialReportModal } from './MaterialReportModal';
 import { scopeRows } from '../engineering/projectScope';
@@ -27,7 +27,7 @@ export function OpenYardSection({
             );
             setStorings(yardItems);
         } catch (err) {
-            console.error('Failed to load open yard data:', err);
+            notify(err.message || 'Gagal memuat data open yard.');
         } finally {
             setLoading(false);
         }

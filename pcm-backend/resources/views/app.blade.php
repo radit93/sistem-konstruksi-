@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-    <title>PCM Piping Suite &bull; Job No. 2428</title>
-    <meta name="description" content="Dashboard Pengendalian Proyek Piping Multi-Role - PCM 2428" />
+    <title>PCM Piping Suite</title>
+    <meta name="description" content="Dashboard Pengendalian Proyek Piping Multi-Role - PCM" />
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/acorn/img/favicon/favicon-32x32.png" sizes="32x32" />
@@ -65,7 +65,7 @@
         <div class="min-vh-100 d-flex align-items-center justify-content-center bg-light">
             <div class="text-center py-5">
                 <div class="spinner-border text-primary" role="status"></div>
-                <div class="text-muted fw-bold mt-3">Memuat PCM Piping Suite Job 2428...</div>
+                <div class="text-muted fw-bold mt-3">Memuat PCM Piping Suite...</div>
             </div>
         </div>
     </div>

@@ -4,7 +4,8 @@
  * disciplines: honest-copy · locked-tokens · mobile-responsive · keyboard-a11y
  */
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { api } from '../api';
+import { api, notify } from '../api';
+import { localDate, toDateInput } from '../dates';
 import { can } from '../auth';
 import { confirmDelete } from '../confirm';
 import { LineServiceSection } from './engineering/LineServiceSection';
@@ -141,7 +142,7 @@ const emptyDrawingForm = () => ({
     spool_data: [defaultSpoolRow(1)],
     fitup_specs: [],
     distributed_to: '',
-    distribution_date: new Date().toISOString().split('T')[0],
+    distribution_date: localDate(),
     status: 'active'
 });
 
@@ -215,15 +216,15 @@ export function EngineeringTab({
     useEffect(() => {
         api.get('/line-services').then(res => {
             setLineServices(Array.isArray(res) ? res : []);
-        }).catch(() => {});
+        }).catch((err) => notify(err.message || 'Gagal memuat line service.'));
 
         api.get('/system-parameters').then(res => {
             setSystemParameters(Array.isArray(res) ? res : []);
-        }).catch(() => {});
+        }).catch((err) => notify(err.message || 'Gagal memuat master parameter.'));
 
         Promise.all([
-            api.get('/material-standards').catch(() => []),
-            api.get('/pipe-standards').catch(() => [])
+            api.get('/material-standards').catch((err) => { notify(err.message || 'Gagal memuat master material.'); return []; }),
+            api.get('/pipe-standards').catch((err) => { notify(err.message || 'Gagal memuat master pipa.'); return []; })
         ]).then(([matRes, pipeRes]) => {
             setMaterialStandards(Array.isArray(matRes) ? matRes : []);
             setPipeStandards(Array.isArray(pipeRes) ? pipeRes : []);
@@ -620,7 +621,7 @@ export function EngineeringTab({
             spool_data: rawSpoolData,
             fitup_specs: specs,
             distributed_to: drawing.distributed_to || '',
-            distribution_date: drawing.distribution_date ? drawing.distribution_date.split('T')[0] : new Date().toISOString().split('T')[0],
+            distribution_date: toDateInput(drawing.distribution_date),
             status: drawing.status || 'active'
         });
         setDrawingFile(null);
@@ -654,11 +655,14 @@ export function EngineeringTab({
         setDrawingLoading(true);
         try {
             const data = new FormData();
+            // Saat edit, kolom opsional yang dikosongkan harus ikut terkirim agar terhapus di server.
+            const clearable = ['title', 'line_no', 'line_service', 'area', 'total_dia_inch', 'distributed_to', 'distribution_date'];
             Object.keys(drawingForm).forEach((key) => {
+                if (key === 'material_spec' || key === 'size_range') return; // diturunkan dari fitup_specs
                 if (key === 'fitup_specs') {
                     const validSpecs = (drawingForm.fitup_specs || []).filter(s => s.size || s.schedule || s.material_spec);
                     data.append('fitup_specs', JSON.stringify(validSpecs));
-                    if (validSpecs.length > 0) {
+                    if (validSpecs.length > 0 || editingDrawing) {
                         data.append('material_spec', validSpecs.map(s => s.material_spec).filter(Boolean).join(', '));
                         data.append('size_range', validSpecs.map(s => s.size).filter(Boolean).join(', '));
                     }
@@ -668,8 +672,8 @@ export function EngineeringTab({
                         : [defaultSpoolRow(1)];
                     data.append('spool_data', JSON.stringify(spList));
                     data.append('total_spools', String(spList.length));
-                } else if (drawingForm[key] !== '' && drawingForm[key] !== null) {
-                    data.append(key, drawingForm[key]);
+                } else if ((drawingForm[key] !== '' && drawingForm[key] !== null) || (editingDrawing && clearable.includes(key))) {
+                    data.append(key, drawingForm[key] ?? '');
                 }
             });
             data.append('project_id', targetProjectId);
@@ -695,6 +699,7 @@ export function EngineeringTab({
                 throw new Error(errData.message || 'Gagal menyimpan berkas drawing');
             }
 
+            const failedSheets = [];
             // Automasi Opsi B: Buat lembar berikutnya (Sheet 2..N) sebagai draft bersih jika checkbox aktif
             if (!editingDrawing && autoGenerateRemainingSheets && Number(drawingForm.sheet_num) === 1 && Number(drawingForm.sheet_total) > 1) {
                 const totalSheets = Number(drawingForm.sheet_total);
@@ -723,12 +728,12 @@ export function EngineeringTab({
                     if (drawingForm.line_service_id) {
                         sheetData.append('line_service_id', drawingForm.line_service_id);
                     }
-                    sheetData.append('area', drawingForm.area || 'MPP Area');
+                    sheetData.append('area', drawingForm.area || '');
                     sheetData.append('sheet', `Sheet ${s} of ${totalSheets}`);
                     sheetData.append('rev', drawingForm.rev || '0');
                     sheetData.append('title', `${drawingForm.title || 'Isometric Drawing'} (Sheet ${s})`);
-                    sheetData.append('distributed_to', drawingForm.distributed_to || 'Workshop Spool Fabrication');
-                    sheetData.append('distribution_date', drawingForm.distribution_date || new Date().toISOString().split('T')[0]);
+                    sheetData.append('distributed_to', drawingForm.distributed_to || '');
+                    sheetData.append('distribution_date', drawingForm.distribution_date || '');
                     sheetData.append('status', drawingForm.status || 'active');
 
                     // Sesuai Opsi B: Spesifikasi material, total_joints, total_dia_inch, dan berkas file dikosongkan
@@ -740,14 +745,22 @@ export function EngineeringTab({
                     sheetData.append('total_spools', '1');
                     sheetData.append('spool_data', JSON.stringify([defaultSpoolRow(1)]));
 
-                    await fetch('/api/drawings', {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            ...(token ? { Authorization: `Bearer ${token}` } : {})
-                        },
-                        body: sheetData
-                    }).catch(err => console.error(`Failed auto-generating sheet ${s}:`, err));
+                    try {
+                        const sheetRes = await fetch('/api/drawings', {
+                            method: 'POST',
+                            headers: {
+                                Accept: 'application/json',
+                                ...(token ? { Authorization: `Bearer ${token}` } : {})
+                            },
+                            body: sheetData
+                        });
+                        if (!sheetRes.ok) {
+                            const sheetErr = await sheetRes.json().catch(() => ({}));
+                            throw new Error(sheetErr.message || `HTTP ${sheetRes.status}`);
+                        }
+                    } catch (err) {
+                        failedSheets.push(`Sheet ${s}: ${err.message}`);
+                    }
                 }
             }
 
@@ -755,8 +768,10 @@ export function EngineeringTab({
             setEditingDrawing(null);
             setDrawingFile(null);
             setDrawingForm(emptyDrawingForm());
-            if (onToast) onToast(editingDrawing ? 'Drawing successfully updated.' : 'New drawing successfully added.');
-            if (onReload) onReload();
+            if (onReload) await onReload(editingDrawing ? 'Drawing berhasil diperbarui.' : 'Drawing baru berhasil ditambahkan.');
+            if (failedSheets.length > 0) {
+                alert(`Sheet 1 tersimpan, tetapi sheet berikut gagal dibuat:\n${failedSheets.join('\n')}`);
+            }
         } catch (err) {
             setDrawingError(err.message || 'Failed to save isometric drawing');
         } finally {
@@ -1315,7 +1330,7 @@ export function EngineeringTab({
                                                                 className="btn btn-outline-primary btn-sm px-2 py-1"
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch(() => {});
+                                                                    api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch((err) => notify(err.message || 'Gagal membuka berkas drawing.'));
                                                                 }}
                                                             >
                                                                 <IconFile size="sm" />
@@ -1513,7 +1528,7 @@ export function EngineeringTab({
                                                 type="text"
                                                 required
                                                 className="form-control form-control-sm pcm-code"
-                                                placeholder="e.g. 2428-M-15-MPP-AB-SHT1"
+                                                placeholder="e.g. JOB-M-15-AREA-AB-SHT1"
                                                 value={drawingForm.drawing_no}
                                                 onChange={(e) => setDrawingForm({ ...drawingForm, drawing_no: e.target.value })}
                                             />
@@ -2276,7 +2291,7 @@ export function EngineeringTab({
                                             type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
                                             style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                            onClick={() => api.download(`/drawings/${selectedDrawing.id}/file`, selectedDrawing.drawing_no || `drawing-${selectedDrawing.id}`).catch(() => {})}
+                                            onClick={() => api.download(`/drawings/${selectedDrawing.id}/file`, selectedDrawing.drawing_no || `drawing-${selectedDrawing.id}`).catch((err) => notify(err.message || 'Gagal membuka berkas drawing.'))}
                                         >
                                             Open CAD/PDF File
                                         </button>

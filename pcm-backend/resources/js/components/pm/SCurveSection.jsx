@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
+import { localDate } from '../../dates';
 import { PcmSelect } from '../SearchSelect';
 
 function diffDaysInclusive(startStr, endStr) {
@@ -102,7 +103,7 @@ export function SCurveSection({
                 : raw;
             setMilestones(filtered);
         } catch (err) {
-            console.error('Failed to load milestones for scurve:', err);
+            notify(err.message || 'Gagal memuat milestone untuk Kurva S.');
             setMilestones([]);
         } finally {
             setLoadingMilestones(false);
@@ -121,7 +122,9 @@ export function SCurveSection({
         const idStr = String(projId || '');
         setSelectedProjId(idStr);
         setSelectedUserFilter('ALL');
-        if (onSelectProject) onSelectProject(idStr);
+        // Kembali ke daftar tidak boleh mengosongkan proyek aktif: induknya akan
+        // otomatis memilih proyek pertama dan langsung membukanya lagi.
+        if (idStr && onSelectProject) onSelectProject(idStr);
     };
 
     // Client options untuk filter list proyek
@@ -214,7 +217,7 @@ export function SCurveSection({
                     totalEstimatedHours += h;
                     if (a.is_done) totalDoneHours += h;
 
-                    const dateKey = a.work_date || (m.start_date && a.day_number ? new Date(new Date(`${m.start_date}T00:00:00`).getTime() + (Number(a.day_number) - 1) * 86400000).toISOString().slice(0, 10) : null);
+                    const dateKey = a.work_date || (m.start_date && a.day_number ? localDate(new Date(new Date(`${m.start_date}T00:00:00`).getTime() + (Number(a.day_number) - 1) * 86400000)) : null);
                     if (dateKey) {
                         plannedHoursByDate.set(dateKey, (plannedHoursByDate.get(dateKey) || 0) + h);
                         if (a.is_done) {
@@ -226,8 +229,12 @@ export function SCurveSection({
                 const dailyH = Number(m.work_hours_per_day) || 8;
                 const estTotalH = estDays * dailyH;
                 totalEstimatedHours += estTotalH;
-                if (m.status === 'COMPLETED') totalDoneHours += estTotalH;
-                else if (m.status === 'IN_PROGRESS') totalDoneHours += estTotalH * 0.4;
+                // Tanpa checklist kegiatan, hanya milestone selesai yang tercatat sebagai realisasi.
+                if (m.status === 'COMPLETED') {
+                    totalDoneHours += estTotalH;
+                    const doneKey = m.actual_date || String(m.updated_at || '').slice(0, 10);
+                    if (doneKey) actualHoursByDate.set(doneKey, (actualHoursByDate.get(doneKey) || 0) + estTotalH);
+                }
             }
         });
 
@@ -257,23 +264,20 @@ export function SCurveSection({
         const currentPeriodIdx = Math.max(0, Math.min(totalPeriods - 1, Math.floor((nowMs - earliestStartMs) / (7 * 86400000))));
         const overallRealizationPct = totalEstimatedHours > 0
             ? Math.min(100, Math.round((totalDoneHours / totalEstimatedHours) * 100))
-            : (activeProject.progress_pct || 0);
+            : (selectedUserFilter === 'ALL' ? (activeProject.progress_pct || 0) : 0);
 
-        let runningActualHours = 0;
         const periods = plannedSeries.map((planned, idx) => {
             const pStart = new Date(earliestStartMs + idx * 7 * 86400000);
             const pEnd = new Date(earliestStartMs + (idx + 1) * 7 * 86400000);
-            const pLabel = pStart.toISOString().slice(0, 10);
+            const pLabel = localDate(pStart);
             const periodNo = idx + 1;
 
             // Hitung jam kerja teralokasi di minggu ini dari database
             let periodPlannedHours = 0;
-            let periodActualHours = 0;
 
             for (let d = 0; d < 7; d++) {
-                const curDateStr = new Date(pStart.getTime() + d * 86400000).toISOString().slice(0, 10);
+                const curDateStr = localDate(new Date(pStart.getTime() + d * 86400000));
                 periodPlannedHours += plannedHoursByDate.get(curDateStr) || 0;
-                periodActualHours += actualHoursByDate.get(curDateStr) || 0;
             }
 
             // Fallback distribusi jam kerja jika milestone belum rinci per hari
@@ -282,18 +286,15 @@ export function SCurveSection({
                 periodPlannedHours = Math.round(totalEstimatedHours * ((planned - prevPct) / 100) * 10) / 10;
             }
 
-            runningActualHours += periodActualHours;
-
+            // Realisasi hanya dari jam yang tercatat selesai; periode berjalan memuat seluruhnya.
             let actual = null;
-            if (idx <= currentPeriodIdx) {
-                if (totalEstimatedHours > 0 && runningActualHours > 0) {
-                    actual = Math.min(100, Math.round((runningActualHours / totalEstimatedHours) * 100));
-                } else {
-                    const fraction = (idx + 1) / (currentPeriodIdx + 1);
-                    actual = idx === currentPeriodIdx
-                        ? overallRealizationPct
-                        : Math.min(overallRealizationPct, Math.round(overallRealizationPct * fraction * 0.95));
-                }
+            if (idx === currentPeriodIdx) {
+                actual = overallRealizationPct;
+            } else if (idx < currentPeriodIdx && totalEstimatedHours > 0) {
+                const endKey = localDate(pEnd);
+                let doneHours = 0;
+                actualHoursByDate.forEach((hours, dateKey) => { if (dateKey < endKey) doneHours += hours; });
+                actual = Math.min(100, Math.round((doneHours / totalEstimatedHours) * 100));
             }
 
             const plannedHourAccum = Math.round((totalEstimatedHours * (planned / 100)) * 10) / 10;
@@ -322,8 +323,8 @@ export function SCurveSection({
             totalPeriods,
             periods,
             currentPeriodIdx,
-            startDateStr: new Date(earliestStartMs).toISOString().slice(0, 10),
-            targetDateStr: new Date(latestTargetMs).toISOString().slice(0, 10),
+            startDateStr: localDate(new Date(earliestStartMs)),
+            targetDateStr: localDate(new Date(latestTargetMs)),
             milestoneCount: targetMilestones.length,
         };
     }, [activeProject, selectedUserFilter, milestones]);

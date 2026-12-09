@@ -6,6 +6,7 @@ use App\Models\BillOfMaterial;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
 use App\Models\MaterialStoring;
+use App\Support\MaterialText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -177,6 +178,7 @@ class MaterialRequirementService
             : $projectIds;
 
         return $query
+            ->withSum('returns', 'qty')
             ->where('status', '!=', 'CANCELLED')
             ->where(function (Builder $q) use ($bomIds, $drawingIds, $spoolNos): void {
                 $q->whereIn('bom_id', $bomIds);
@@ -294,7 +296,8 @@ class MaterialRequirementService
             }
 
             if ($key !== null && isset($groups[$key])) {
-                $groups[$key]['issued_qty'] = (float) $groups[$key]['issued_qty'] + (float) $issuing->qty;
+                $groups[$key]['issued_qty'] = (float) $groups[$key]['issued_qty']
+                    + (float) $issuing->qty - (float) ($issuing->returns_sum_qty ?? 0);
             }
         }
     }
@@ -375,13 +378,8 @@ class MaterialRequirementService
     private function textKey(?string $specification, ?string $size, ?string $unit): string
     {
         $normalize = fn (?string $value): string => strtolower(preg_replace('/\s+/', ' ', trim((string) $value)) ?? '');
-        $normalizedUnit = match ($normalize($unit)) {
-            'pcs', 'pc', 'buah', 'piece', 'pieces' => 'pcs',
-            'm', 'mtr', 'meter', 'meters' => 'meter',
-            default => $normalize($unit),
-        };
 
-        return $normalize($specification).'|'.$normalize($size).'|'.$normalizedUnit;
+        return $normalize($specification).'|'.implode(',', MaterialText::sizes($size)).'|'.MaterialText::unit($unit);
     }
 
     private function drawingKey(int|string|null $drawingId, ?string $drawingNo): string

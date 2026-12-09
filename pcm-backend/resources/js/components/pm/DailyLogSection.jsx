@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
-import { PcmSelect } from '../SearchSelect';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 
 export function DailyLogSection({ scopes = [], joints = [], project, user, onReload }) {
     const [logs, setLogs] = useState([]);
@@ -14,14 +14,13 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
     const [formLoading, setFormLoading] = useState(false);
     const [formError, setFormError] = useState('');
     const [form, setForm] = useState({
-        prog_date: new Date().toISOString().split('T')[0],
-        scope_id: '',
+        prog_date: localDate(),
+        scope: '',
         qty: '',
-        team: '',
-        notes: ''
+        team: ''
     });
 
-    const canEdit = can(user, 'progress.write') || can(user, 'scope.write');
+    const canEdit = can(user, 'progress.write');
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -49,13 +48,11 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
 
     const handleOpenModal = () => {
         setFormError('');
-        const firstScope = scopes[0];
         setForm({
-            prog_date: new Date().toISOString().split('T')[0],
-            scope_id: firstScope ? String(firstScope.id) : '',
+            prog_date: localDate(),
+            scope: '',
             qty: '',
-            team: user?.name || '',
-            notes: ''
+            team: ''
         });
         setShowModal(true);
     };
@@ -63,8 +60,8 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
     const handleSaveLog = async (e) => {
         e.preventDefault();
         setFormError('');
-        if (!form.scope_id || !form.qty || parseFloat(form.qty) <= 0) {
-            setFormError('Pilih lingkup scope pekerjaan dan masukkan volume progres harian valid.');
+        if (!form.scope.trim() || !form.qty || parseFloat(form.qty) <= 0) {
+            setFormError('Isi scope pekerjaan dan volume progres harian yang valid.');
             return;
         }
 
@@ -73,10 +70,9 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
             await api.post('/daily-progress', {
                 project_id: project?.id,
                 prog_date: form.prog_date,
-                scope_id: Number(form.scope_id),
+                scope: form.scope.trim(),
                 qty: parseFloat(form.qty),
-                team: form.team || user?.name || 'PMO',
-                notes: form.notes || null,
+                team: form.team.trim() || null,
             });
             setShowModal(false);
             loadData();
@@ -92,14 +88,14 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
     const jointDailyRecap = useMemo(() => {
         const map = new Map();
         (joints || []).forEach(j => {
-            const di = parseFloat(j.dia_inch) || 0;
-            if (j.fitup_date) {
-                const d = j.fitup_date;
+            const di = parseFloat(j.size_in) || 0;
+            if (j.fit_date) {
+                const d = toDateInput(j.fit_date);
                 if (!map.has(d)) map.set(d, { date: d, fitCount: 0, weldCount: 0, weldDI: 0 });
                 map.get(d).fitCount += 1;
             }
             if (j.weld_date) {
-                const d = j.weld_date;
+                const d = toDateInput(j.weld_date);
                 if (!map.has(d)) map.set(d, { date: d, fitCount: 0, weldCount: 0, weldDI: 0 });
                 map.get(d).weldCount += 1;
                 map.get(d).weldDI += di;
@@ -113,27 +109,20 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
         const totalQtyLogged = logs.reduce((acc, l) => acc + (parseFloat(l.qty) || 0), 0);
         const weldedDI = (joints || [])
             .filter(j => ['WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'].includes((j.status || '').toUpperCase()))
-            .reduce((acc, j) => acc + (parseFloat(j.dia_inch) || 0), 0);
+            .reduce((acc, j) => acc + (parseFloat(j.size_in) || 0), 0);
         return { totalLogs, totalQtyLogged, weldedDI };
     }, [logs, joints]);
 
     // Format & filter daftar jurnal progres harian
     const filteredLogs = useMemo(() => {
-        const scopeMap = new Map((scopes || []).map(s => [s.id, s.scope_description || s.item_code || `Scope #${s.id}`]));
-        const enriched = logs.map(l => ({
-            ...l,
-            scope: scopeMap.get(l.scope_id) || `Scope ID: ${l.scope_id}`,
-        }));
-
         const q = search.toLowerCase();
-        return enriched.filter(l =>
+        return logs.filter(l =>
             !q ||
             (l.prog_date || '').toLowerCase().includes(q) ||
             (l.scope || '').toLowerCase().includes(q) ||
-            (l.team || '').toLowerCase().includes(q) ||
-            (l.notes || '').toLowerCase().includes(q)
+            (l.team || '').toLowerCase().includes(q)
         );
-    }, [logs, scopes, search]);
+    }, [logs, search]);
 
     return (
         <div>
@@ -235,14 +224,14 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                             ) : (
                                 filteredLogs.map((l, idx) => (
                                     <tr key={l.id || idx}>
-                                        <td className="ps-3 font-monospace fw-bold text-dark">{l.prog_date}</td>
-                                        <td className="fw-semibold text-primary">{l.scope}</td>
+                                        <td className="ps-3 font-monospace fw-bold text-dark">{formatDateId(l.prog_date)}</td>
+                                        <td className="fw-semibold text-primary">{l.scope || '-'}</td>
                                         <td className="text-end font-monospace fw-bold text-success">
                                             +{parseFloat(l.qty).toLocaleString('id-ID')}
                                         </td>
                                         <td>
                                             <span className="badge px-2.5 py-1 text-dark border font-monospace" style={{ backgroundColor: '#f1f5f9' }}>
-                                                {l.team || 'PMO'}
+                                                {l.team || '-'}
                                             </span>
                                         </td>
                                         <td className="text-muted small">
@@ -289,7 +278,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                             ) : (
                                 jointDailyRecap.map(r => (
                                     <tr key={r.date}>
-                                        <td className="ps-3 font-monospace fw-bold text-dark">{r.date}</td>
+                                        <td className="ps-3 font-monospace fw-bold text-dark">{formatDateId(r.date)}</td>
                                         <td className="text-end font-monospace">{r.fitCount.toLocaleString('id-ID')} joints</td>
                                         <td className="text-end font-monospace text-primary fw-bold">{r.weldCount.toLocaleString('id-ID')} joints</td>
                                         <td className="pe-3 text-end font-monospace text-success fw-bold">
@@ -331,18 +320,20 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
 
                                     <div className="mb-3">
                                         <label className="form-label small fw-bold">Scope Pekerjaan *</label>
-                                        <PcmSelect
-                                            value={form.scope_id}
-                                            onChange={(e) => setForm({ ...form, scope_id: e.target.value })}
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            list="pcm-daily-scope-list"
+                                            placeholder="Pilih atau ketik scope pekerjaan"
+                                            value={form.scope}
+                                            onChange={(e) => setForm({ ...form, scope: e.target.value })}
                                             required
-                                        >
-                                            <option value="">-- Pilih Lingkup Kontrak --</option>
-                                            {scopes.map(s => (
-                                                <option key={s.id} value={s.id}>
-                                                    {s.item_code ? `[${s.item_code}] ` : ''}{s.scope_description} ({s.unit || 'DI'})
-                                                </option>
+                                        />
+                                        <datalist id="pcm-daily-scope-list">
+                                            {scopes.filter(s => s.scope).map(s => (
+                                                <option key={s.id} value={s.scope}>{s.unit || ''}</option>
                                             ))}
-                                        </PcmSelect>
+                                        </datalist>
                                     </div>
 
                                     <div className="mb-3">
@@ -368,17 +359,6 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
                                             value={form.team}
                                             onChange={(e) => setForm({ ...form, team: e.target.value })}
                                         />
-                                    </div>
-
-                                    <div className="mb-2">
-                                        <label className="form-label small fw-bold">Catatan Progres Harian</label>
-                                        <textarea
-                                            className="form-control form-control-sm"
-                                            rows="2"
-                                            placeholder="Catatan pelaksanaan pekerjaan hari ini..."
-                                            value={form.notes}
-                                            onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                                        ></textarea>
                                     </div>
                                 </div>
                                 <div className="modal-footer border-top bg-light">

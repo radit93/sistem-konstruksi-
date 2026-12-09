@@ -164,7 +164,7 @@ class SystemParameterSeeder extends Seeder
         ];
 
         foreach ($parameters as $param) {
-            SystemParameter::updateOrCreate(
+            SystemParameter::firstOrCreate(
                 ['category' => $param['category'], 'code' => $param['code'] ?? null],
                 $param
             );

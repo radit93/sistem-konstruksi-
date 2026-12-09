@@ -1,5 +1,6 @@
 import React from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
+import { localDate } from '../../dates';
 
 /* -------------------------------------------------------------------------
  * Kosakata HSE
@@ -121,12 +122,20 @@ export const fmtNumber = (value, digits = 2) => {
     });
 };
 
-/* Tanggal lokal, bukan UTC. toISOString() memakai UTC sehingga sebelum pukul
-   07:00 WITA nilai default form dan isOverdue mundur satu hari. */
-export const today = () => {
-    const now = new Date();
-    const pad = (number) => String(number).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+export const today = () => localDate();
+
+/* Nilai datetime-local tidak membawa zona waktu, sedangkan server menyimpan UTC. */
+export const fromInputDateTime = (value) => {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toISOString();
+};
+
+/* Timestamp berjam (mis. masa berlaku permit) -> tanggal lokal untuk filter. */
+export const localDateOf = (value) => {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : localDate(date);
 };
 
 /* Rentang default laporan: awal bulan berjalan sampai hari ini. */
@@ -373,12 +382,29 @@ export function DateRangeFilter({ from, to, onFromChange, onToChange, labelFrom 
     );
 }
 
-export function PhotoLink({ path, label = 'Foto' }) {
-    if (!path) return <span className="text-muted">-</span>;
+/**
+ * Berkas HSE disimpan privat, jadi dibuka lewat endpoint bertoken dan bukan
+ * lewat URL langsung. `row[field]` hanya dipakai untuk tahu berkasnya ada.
+ */
+export function PhotoLink({ resource, row, field, label = 'Foto' }) {
+    const [busy, setBusy] = React.useState(false);
+    if (!row?.id || !row[field]) return <span className="text-muted">-</span>;
+
+    const open = async () => {
+        setBusy(true);
+        try {
+            await api.openFile(`/hse-files/${resource}/${row.id}/${field}`, `${resource}-${row.id}`);
+        } catch (err) {
+            notify(err.message || 'Berkas gagal dibuka.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
-        <a href={path} target="_blank" rel="noreferrer" className="small fw-semibold">
-            {label}
-        </a>
+        <button type="button" className="btn btn-link btn-sm p-0 small fw-semibold" onClick={open} disabled={busy}>
+            {busy ? 'Membuka…' : label}
+        </button>
     );
 }
 

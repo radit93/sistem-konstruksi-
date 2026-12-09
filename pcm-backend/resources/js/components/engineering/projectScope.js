@@ -33,6 +33,23 @@ export function defaultProjectId(activeProjectId, filterProject, projects = []) 
     return projects[0]?.id != null ? String(projects[0].id) : '';
 }
 
+/** Nomor dokumen berikutnya untuk prefix tertentu, mis. MIS-JOB01-004. */
+export function nextDocumentNo(prefix, existingNumbers = []) {
+    const last = existingNumbers.reduce((max, value) => {
+        const text = String(value || '');
+        if (!text.startsWith(`${prefix}-`)) return max;
+        const number = Number(text.slice(prefix.length + 1));
+        return Number.isInteger(number) && number > max ? number : max;
+    }, 0);
+    return `${prefix}-${String(last + 1).padStart(3, '0')}`;
+}
+
+/** Job No proyek tanpa spasi, untuk prefix nomor dokumen. */
+export function projectJobNo(projects = [], projectId) {
+    const project = projects.find((item) => String(item.id) === String(projectId));
+    return String(project?.job_no || '').replace(/\s+/g, '') || `P${projectId || 0}`;
+}
+
 /**
  * filterProject tetap dipakai untuk dropdown saat belum masuk proyek.
  * Begitu activeProjectId terisi, filter dipaksa ke proyek tersebut.

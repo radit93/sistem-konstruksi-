@@ -138,7 +138,7 @@ export function ProjectManagerTab({
     const [folderLoading, setFolderLoading] = useState(false);
     const [folderError, setFormError] = useState('');
 
-    const canEdit = can(user, 'project.create') || can(user, 'scope.write');
+    const canCreateProject = can(user, 'project.create');
     const isPmOversight = Boolean(user?.is_superadmin) || can(user, 'scope.view');
 
     // Sinkronisasi penyimpanan proyek aktif ke global App & localStorage
@@ -263,7 +263,9 @@ export function ProjectManagerTab({
     const projectJoints = useMemo(() => {
         if (!activeProject) return [];
         const dwgNos = new Set(projectDrawings.map(d => d.drawing_no));
-        return (joints || []).filter(j => dwgNos.has(j.drawing_no) || (Number(activeProject.id) === 1 && !j.project_id));
+        return (joints || []).filter(j => (j.project_id
+            ? Number(j.project_id) === Number(activeProject.id)
+            : dwgNos.has(j.drawing_no)));
     }, [activeProject, projectDrawings, joints]);
 
     const projectEngBoqs = useMemo(() => {
@@ -323,7 +325,7 @@ export function ProjectManagerTab({
                                 Daftar seluruh proyek kontrak piping. Pilih proyek aktif untuk membuka Grafik, Budget, dan Laporan.
                             </p>
                         </div>
-                        {canEdit && (
+                        {canCreateProject && (
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1"
@@ -681,7 +683,7 @@ export function ProjectManagerTab({
                                             type="text"
                                             className="form-control font-monospace"
                                             required
-                                            placeholder="Contoh: 2428 / 2026-FL"
+                                            placeholder="Contoh: JOB-001 / 2026"
                                             value={folderForm.job_no}
                                             onChange={(e) => setFolderForm({ ...folderForm, job_no: e.target.value })}
                                         />

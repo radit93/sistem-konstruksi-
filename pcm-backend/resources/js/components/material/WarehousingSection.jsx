@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
@@ -29,7 +29,7 @@ export function WarehousingSection({
             );
             setStorings(warehouseItems);
         } catch (err) {
-            console.error('Failed to load warehousing data:', err);
+            notify(err.message || 'Gagal memuat data gudang.');
         } finally {
             setLoading(false);
         }

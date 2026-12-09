@@ -17,14 +17,21 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('material_receivings', function (Blueprint $table) {
-            $table->string('storage_site', 32)->default('WORKSHOP')->after('storage_type');
-            $table->string('work_location', 128)->nullable()->after('storage_location');
-        });
+        // Tiap kolom diperiksa dulu: MySQL tidak membatalkan ALTER saat migrasi
+        // gagal di tengah, jadi migrasi ini harus aman dijalankan ulang.
+        foreach (['material_receivings', 'material_storings'] as $tableName) {
+            if (! Schema::hasColumn($tableName, 'storage_site')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->string('storage_site', 32)->default('WORKSHOP')->after('storage_type');
+                });
+            }
+        }
 
-        Schema::table('material_storings', function (Blueprint $table) {
-            $table->string('storage_site', 32)->default('WORKSHOP')->after('storage_type');
-        });
+        if (! Schema::hasColumn('material_receivings', 'work_location')) {
+            Schema::table('material_receivings', function (Blueprint $table) {
+                $table->string('work_location', 128)->nullable()->after('storage_location');
+            });
+        }
 
         $sites = [
             ['code' => 'WORKSHOP', 'name' => 'Workshop Sendiri', 'sort_order' => 1],
@@ -82,16 +89,40 @@ return new class extends Migration
 
     private function upsertParameter(string $category, ?string $code, string $name, int $sortOrder): void
     {
-        DB::table('system_parameters')->updateOrInsert(
-            ['category' => $category, 'name' => $name],
-            [
-                'code' => $code ?? Str::limit(Str::upper(Str::slug($name, '_')), 64, ''),
-                'sort_order' => $sortOrder,
-                'is_active' => true,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
-        );
+        $existing = DB::table('system_parameters')
+            ->where('category', $category)
+            ->where(fn ($query) => $code !== null ? $query->where('code', $code) : $query->where('name', $name))
+            ->exists();
+
+        if ($existing) {
+            return;
+        }
+
+        DB::table('system_parameters')->insert([
+            'category' => $category,
+            'name' => $name,
+            'code' => $code ?? $this->uniqueCode($category, $name),
+            'sort_order' => $sortOrder,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * 'PT. Baja' dan 'PT Baja' menghasilkan slug yang sama, padahal kode unik
+     * per kategori.
+     */
+    private function uniqueCode(string $category, string $name): string
+    {
+        $base = Str::limit(Str::upper(Str::slug($name, '_')), 58, '') ?: 'ITEM';
+        $code = $base;
+
+        for ($suffix = 2; DB::table('system_parameters')->where('category', $category)->where('code', $code)->exists(); $suffix++) {
+            $code = "{$base}_{$suffix}";
+        }
+
+        return $code;
     }
 
     /**

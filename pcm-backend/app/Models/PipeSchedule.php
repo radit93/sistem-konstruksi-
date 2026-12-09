@@ -16,21 +16,31 @@ class PipeSchedule extends Model
     ];
 
     /**
-     * Ambil ukuran nominal dari teks bebas: '4"', '4 inch', '4"-8"' -> '4'.
+     * Ambil ukuran nominal dari teks bebas dengan format master:
+     * '4"', '4 inch', '4"-8"' -> '4'; '3/4"' -> '3/4'; '1-1/2"', '1.5' -> '1 1/2'.
      */
     public static function normalizeSize(?string $size): ?string
     {
         $size = trim((string) $size);
 
-        if ($size === '') {
-            return null;
+        if (preg_match('/^(\d+)[\s-]+(\d+\/\d+)/', $size, $matches)) {
+            return $matches[1].' '.$matches[2];
         }
 
-        if (preg_match('/^(\d+(?:\s+\d+\/\d+)?|\d+\/\d+)/', $size, $matches)) {
-            return trim($matches[1]);
+        if (preg_match('/^\d+\/\d+/', $size, $matches)) {
+            return $matches[0];
         }
 
-        return null;
+        if (preg_match('/^(\d+)\.(\d+)/', $size, $matches)) {
+            $whole = (int) $matches[1];
+            $fraction = [
+                '125' => '1/8', '25' => '1/4', '375' => '3/8', '5' => '1/2', '75' => '3/4',
+            ][rtrim($matches[2], '0')] ?? null;
+
+            return trim(($whole > 0 ? $whole : '').' '.$fraction) ?: null;
+        }
+
+        return preg_match('/^\d+/', $size, $matches) ? $matches[0] : null;
     }
 
     /**

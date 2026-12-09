@@ -343,7 +343,7 @@ export const ROLE_SIDEBAR_MENUS = [
     {
         id: 'pm_milestone',
         label: 'Project Milestone',
-        perm: 'scope.view',
+        anyOf: ['milestone.view', 'scope.view'],
         group: 'Project Management',
         desc: 'Phase Gates & Hold Point Sign-off'
     },

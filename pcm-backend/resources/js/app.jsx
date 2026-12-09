@@ -1,12 +1,12 @@
 /* Hallmark · macrostructure: Workbench · theme: Acorn-Blue · tone: utilitarian
  * disciplines: honest-copy · locked-tokens · mobile-responsive · typography-purity
  * states: default · hover · focus · active · disabled
- * metrics: PCM 2428 Job No · 8 joints · 2 welded · 3 fitup · DWG-2428-ISO-001 · TP-2428-01
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from './api';
+import { localDate } from './dates';
 import { Sidebar, ROLE_SIDEBAR_MENUS, OPERATIONAL_MENU_IDS, DEPARTMENT_MENUS } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
@@ -67,6 +67,7 @@ function App() {
     }, []);
     const [lastRefresh, setLastRefresh] = useState('');
     const [toastMessage, setToastMessage] = useState('');
+    const toastTimer = useRef(null);
     const [showGlobalLockedModal, setShowGlobalLockedModal] = useState(false);
 
     // State data proyek
@@ -116,14 +117,40 @@ function App() {
     }, [projects, activeProjectId, dataLoading]);
 
     // Notifikasi Toast
-    const showToast = (msg) => {
+    const showToast = useCallback((msg) => {
         setToastMessage(msg);
-        setTimeout(() => setToastMessage(''), 4000);
-    };
+        clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToastMessage(''), 4000);
+    }, []);
+
+    useEffect(() => {
+        const handleToast = (event) => showToast(event.detail);
+        window.addEventListener('pcm-toast', handleToast);
+        return () => window.removeEventListener('pcm-toast', handleToast);
+    }, [showToast]);
+
+    // Data milik sesi sebelumnya tidak boleh terlihat oleh akun berikutnya.
+    const clearSessionData = useCallback(() => {
+        [
+            setDrawings, setJoints, setStockMoves, setInspections, setTestPackages, setHseLogs,
+            setHsePermits, setHseHazards, setHseTbm, setHseManhours, setScopes, setProjects, setDepartments,
+        ].forEach((setter) => setter([]));
+        setOverview(null);
+        setHseSummary(null);
+        setLastRefresh('');
+        setDataError('');
+        setToastMessage('');
+        localStorage.removeItem('pcm_active_project_id');
+        localStorage.removeItem('pcm_active_pm_project_id');
+        setActiveProjectId('');
+        api.setDepartmentFilter(null);
+        setDepartmentFilter(null);
+    }, []);
 
     // Load data dari API
     const loadData = useCallback(async () => {
-        if (!api.getToken()) return;
+        const sessionToken = api.getToken();
+        if (!sessionToken) return false;
         setDataLoading(true);
 
         // Satu resource yang ditolak (403) tidak boleh mematikan dashboard.
@@ -132,11 +159,12 @@ function App() {
         const loadResource = async (endpoint, setter, emptyValue = []) => {
             try {
                 const data = await api.get(endpoint);
-                setter(data ?? emptyValue);
+                // Jawaban yang datang setelah logout atau ganti akun dibuang.
+                if (api.getToken() === sessionToken) setter(data ?? emptyValue);
                 return { endpoint, ok: true };
             } catch (err) {
                 if (err.status === 401) throw err;
-                if (err.status === 403) setter(emptyValue);
+                if (err.status === 403 && api.getToken() === sessionToken) setter(emptyValue);
                 return { endpoint, ok: false, status: err.status, message: err.message };
             }
         };
@@ -188,6 +216,8 @@ function App() {
 
             const fourth = await Promise.all(hseRequests);
 
+            if (api.getToken() !== sessionToken) return false;
+
             const failures = [...first, ...second, ...third, ...fourth]
                 .filter((result) => !result.ok && result.status !== 403);
             setLastRefresh(new Date().toLocaleTimeString('id-ID'));
@@ -196,13 +226,21 @@ function App() {
                     ? `Sebagian data gagal dimuat: ${failures.map((f) => f.endpoint.replace('/', '')).join(', ')}.`
                     : ''
             );
+            return failures.length === 0;
         } catch (err) {
             console.error('Error fetching data:', err);
             setDataError(err.message || 'Tidak dapat menghubungi server.');
+            return false;
         } finally {
             setDataLoading(false);
         }
     }, []);
+
+    // Toast sukses hanya muncul bila datanya memang berhasil dimuat ulang.
+    const reloadWithToast = async (message) => {
+        const ok = await loadData();
+        if (api.getToken()) showToast(ok ? message : 'Sebagian data gagal dimuat ulang. Coba segarkan lagi.');
+    };
 
     // Listen auth change
     useEffect(() => {
@@ -212,13 +250,14 @@ function App() {
             setUser(u);
             setToken(t);
             setPermissions(u?.permissions || []);
+            if (!t) clearSessionData();
             if (u && ROLE_DEFAULT_TABS[u.role]) {
                 setActiveTab(ROLE_DEFAULT_TABS[u.role]);
             }
         };
         window.addEventListener('pcm-auth-changed', handleAuthChange);
         return () => window.removeEventListener('pcm-auth-changed', handleAuthChange);
-    }, []);
+    }, [clearSessionData, setActiveTab]);
 
     // Izin bisa berubah dari layar Hak Akses. Ambil ulang saat sesi dimuat supaya
     // menu tidak bergantung pada salinan localStorage yang mungkin sudah basi.
@@ -380,8 +419,6 @@ function App() {
 
     const handleLogout = async () => {
         await api.logout();
-        api.setDepartmentFilter(null);
-        setDepartmentFilter(null);
         setUser(null);
         setToken('');
     };
@@ -426,10 +463,7 @@ function App() {
                         activeTab={activeTab}
                         user={user}
                         scopeCode={scopeCode}
-                        onRefresh={() => {
-                            loadData();
-                            showToast('Data diperbarui dari database');
-                        }}
+                        onRefresh={() => reloadWithToast('Data diperbarui dari database')}
                         lastRefresh={lastRefresh}
                         onSelectTab={setActiveTab}
                         onLogout={handleLogout}
@@ -441,7 +475,7 @@ function App() {
                             (hseHazards || []).some(h => (
                                 h.status !== 'CLOSED'
                                 && h.due_date
-                                && String(h.due_date).slice(0, 10) < new Date().toISOString().slice(0, 10)
+                                && String(h.due_date).slice(0, 10) < localDate()
                             )) ||
                             (overview?.ndt_reject_pct !== undefined && overview?.ndt_reject_pct !== null && overview.ndt_reject_pct > 5)
                         }
@@ -463,10 +497,8 @@ function App() {
                             scopeLabel={scopeLabel}
                             loading={dataLoading}
                             error={dataError}
-                            onReload={() => {
-                                loadData();
-                                showToast('Data Global Dashboard diperbarui');
-                            }}
+                            onSelectTab={setActiveTab}
+                            onReload={() => reloadWithToast('Data Global Dashboard diperbarui')}
                         />
                     )}
                     {['project_list', 'engineering', 'line_service', 'welding_map', 'boq', 'bom', 'material_standard', 'material_pipe', 'material_fitting', 'material_additional', 'pipe_schedule', 'pipe_table', 'fitting_table', 'document_control'].includes(activeTab) && (
@@ -481,10 +513,7 @@ function App() {
                             loading={dataLoading}
                             error={dataError}
                             user={user}
-                            onReload={() => {
-                                loadData();
-                                showToast('Data Engineering berhasil diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Data Engineering berhasil diperbarui')}
                         />
                     )}
                     {['material', 'mat_project_list', 'mat_requirement', 'mat_receiving', 'mat_inspection', 'mat_storing', 'mat_warehouse', 'mat_openyard', 'mat_issuing', 'mat_inventory'].includes(activeTab) && (
@@ -497,10 +526,7 @@ function App() {
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
                             user={user}
-                            onReload={() => {
-                                loadData();
-                                showToast('Data Material Control diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Data Material Control diperbarui')}
                         />
                     )}
                     {activeTab === 'construction_fill' && (
@@ -513,10 +539,7 @@ function App() {
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
                             allowedWorkTypes={['FILL_WELD']}
-                            onReload={() => {
-                                loadData();
-                                showToast('Status Construction Fill diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Status Construction Fill diperbarui')}
                         />
                     )}
                     {activeTab === 'erection' && (
@@ -529,10 +552,7 @@ function App() {
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
                             allowedWorkTypes={['ASSEMBLY', 'BOLTED']}
-                            onReload={() => {
-                                loadData();
-                                showToast('Status Field Erection diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Status Field Erection diperbarui')}
                         />
                     )}
                     {activeTab === 'construction_project_list' && (
@@ -554,10 +574,7 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => {
-                                loadData();
-                                showToast('Status Konstruksi diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Status Konstruksi diperbarui')}
                         />
                     )}
                     {activeTab === 'qaqc_project_list' && (
@@ -581,10 +598,7 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => {
-                                loadData();
-                                showToast('Laporan QC & Joint Status diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Laporan QC & Joint Status diperbarui')}
                         />
                     )}
                     {activeTab === 'testpackage' && (
@@ -595,10 +609,7 @@ function App() {
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
-                            onReload={() => {
-                                loadData();
-                                showToast('Test Package diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Test Package diperbarui')}
                         />
                     )}
                     {['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours'].includes(activeTab) && (
@@ -614,10 +625,7 @@ function App() {
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
-                            onReload={() => {
-                                loadData();
-                                showToast('Data HSE diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Data HSE diperbarui')}
                         />
                     )}
                     {['pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report'].includes(activeTab) && (
@@ -634,10 +642,7 @@ function App() {
                             stockMoves={stockMoves}
                             overview={overview}
                             user={user}
-                            onReload={() => {
-                                loadData();
-                                showToast('Data Project Management diperbarui');
-                            }}
+                            onReload={() => reloadWithToast('Data Project Management diperbarui')}
                         />
                     )}
                     {['project', 'users', 'roles', 'access', 'departments', 'parameters'].includes(activeTab) && (
@@ -659,7 +664,7 @@ function App() {
                         <div className="row">
                             <div className="col-12 col-sm-6">
                                 <p className="mb-0 text-muted text-medium">
-                                    &copy; 2026 PCM Piping Suite &bull; Job No. 2428 Multi-Role Unified System
+                                    &copy; 2026 PCM Piping Suite{activeProject?.job_no ? ` • Job No. ${activeProject.job_no}` : ''}
                                 </p>
                             </div>
                             <div className="col-sm-6 d-none d-sm-block text-end">

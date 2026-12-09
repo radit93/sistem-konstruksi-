@@ -205,7 +205,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                     <td style={{ minWidth: 220 }}>{row.topic}</td>
                                     <td className="text-nowrap">{fmtNumber(row.attendees_count, 0)} orang</td>
                                     <td>{row.leader_name || '-'}</td>
-                                    <td><PhotoLink path={row.photo_path} /></td>
+                                    <td><PhotoLink resource="hse-tbm" row={row} field="photo_path" /></td>
                                     {canEdit && (
                                         <td className="text-end text-nowrap">
                                             <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
@@ -323,7 +323,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                 onChange={(event) => setPhoto(event.target.files?.[0] || null)}
                             />
                             {editing?.photo_path && (
-                                <div className="mt-1"><PhotoLink path={editing.photo_path} label="Lihat foto tersimpan" /></div>
+                                <div className="mt-1"><PhotoLink resource="hse-tbm" row={editing} field="photo_path" label="Lihat foto tersimpan" /></div>
                             )}
                         </Field>
                     </form>
@@ -354,6 +354,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
     const [error, setError] = useState('');
     const [parameters, setParameters] = useState([]);
     const [areaMasterLoaded, setAreaMasterLoaded] = useState(false);
+    const [areaMasterError, setAreaMasterError] = useState('');
 
     const filters = useHseFilters();
     const visibleRows = rows.filter((row) => (
@@ -370,7 +371,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
         let alive = true;
         api.get('/system-parameters')
             .then((data) => { if (alive) setParameters(Array.isArray(data) ? data : []); })
-            .catch(() => { if (alive) setParameters([]); })
+            .catch((err) => { if (alive) setAreaMasterError(err.message || 'Master Plant Area gagal dimuat.'); })
             .finally(() => { if (alive) setAreaMasterLoaded(true); });
         return () => { alive = false; };
     }, []);
@@ -552,7 +553,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
 
                         <Field
                             label="Area"
-                            hint={areaOptions.length === 0 && areaMasterLoaded
+                            hint={areaMasterError ? areaMasterError : areaOptions.length === 0 && areaMasterLoaded
                                 ? 'Master Plant Area belum diisi. Tambahkan di Administrasi → Master Parameter (kategori Plant Area).'
                                 : 'Pilihan diambil dari master Plant Area (Administrasi → Master Parameter) yang juga dipakai Engineering.'}
                         >

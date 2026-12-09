@@ -7,6 +7,7 @@
  * source renders as a dash, never as a guessed figure (DESIGN.md section 10).
  */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { api, notify } from '../api';
 import { PcmSelect } from './SearchSelect';
 
 /* -------------------------------------------------------------------------
@@ -270,7 +271,8 @@ export function OverviewTab({
 
     // QA/QC, read from the inspection register.
     const inspectionTotal = inspectionList.length;
-    const ndtRejectPct = inspectionTotal > 0 ? (overview?.ndt_reject_pct ?? 0) : null;
+    const ndtTotal = inspectionList.filter((i) => ['RT', 'PT', 'UT'].includes((i.kind || '').toUpperCase())).length;
+    const ndtRejectPct = ndtTotal > 0 ? (overview?.ndt_reject_pct ?? 0) : null;
 
     // Contract weight model. Every milestone input is derived from the register.
     const milestones = useMemo(() => {
@@ -506,8 +508,8 @@ export function OverviewTab({
                                     {totalJoints > 0 && <span className="pcm-tile__unit">joint</span>}
                                 </span>
                                 <span className="pcm-kpi__foot">
-                                    {inspectionTotal > 0
-                                        ? <>NDT reject <strong>{fmt(ndtRejectPct)}%</strong> dari {inspectionTotal} inspeksi</>
+                                    {ndtTotal > 0
+                                        ? <>NDT reject <strong>{fmt(ndtRejectPct)}%</strong> dari {ndtTotal} inspeksi NDT</>
                                         : 'belum ada inspeksi'}
                                 </span>
                             </div>
@@ -939,7 +941,7 @@ export function OverviewTab({
                                                                 className="btn btn-outline-primary btn-sm px-2 py-1"
                                                                 aria-label={`Buka berkas isometrik ${d.drawing_no}`}
                                                                 title="Buka berkas isometrik"
-                                                                onClick={() => api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch(() => {})}
+                                                                onClick={() => api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch((err) => notify(err.message || 'Berkas isometrik gagal dibuka.'))}
                                                             >
                                                                 <IconDoc size="sm" />
                                                             </button>

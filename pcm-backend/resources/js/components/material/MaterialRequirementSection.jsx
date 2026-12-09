@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { PcmSelect } from '../SearchSelect';
 import { isProjectLocked } from '../engineering/projectScope';
 
@@ -86,7 +86,7 @@ export function MaterialRequirementSection({
                 setProjects(Array.isArray(projectData) ? projectData : []);
                 setDrawings(Array.isArray(drawingData) ? drawingData : []);
             })
-            .catch((err) => console.error('Failed to load requirement filters:', err));
+            .catch((err) => notify(err.message || 'Gagal memuat filter kebutuhan material.'));
 
         return () => {
             active = false;

@@ -39,7 +39,9 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($accounts as [$email, $name, $role, $departmentCode]) {
-            User::updateOrCreate(
+            // Akun yang sudah ada tidak disentuh: menjalankan ulang seeder tidak
+            // boleh mereset password atau mengaktifkan akun yang dinonaktifkan.
+            User::firstOrCreate(
                 ['email' => $email],
                 [
                     'name' => $name,
@@ -54,14 +56,13 @@ class DatabaseSeeder extends Seeder
         $seedFile = base_path('../web/lib/seed.json');
         $seed = file_exists($seedFile) ? json_decode(file_get_contents($seedFile), true) : ['joints' => [], 'progress' => []];
 
-        $project = Project::updateOrCreate(['job_no' => '2428'], [
+        $project = Project::firstOrCreate(['job_no' => '2428'], [
             'name' => 'PCM Piping (dari Excel)', 'client' => 'Contoh',
         ]);
 
         $drawings = collect($seed['joints'] ?? [])->pluck('drawing_no')->unique()->values();
         foreach ($drawings as $d) {
-            Drawing::updateOrCreate(['drawing_no' => $d], [
-                'project_id' => $project->id,
+            Drawing::firstOrCreate(['drawing_no' => $d, 'project_id' => $project->id], [
                 'line_no' => collect($seed['joints'])->firstWhere('drawing_no', $d)['line_no'] ?? null,
                 'area' => 'MPP', 'rev' => '0', 'status' => 'active',
                 'department_id' => $departments['ENG'] ?? null,
@@ -69,7 +70,7 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ($seed['joints'] ?? [] as $j) {
-            Joint::updateOrCreate(
+            Joint::firstOrCreate(
                 ['drawing_no' => $j['drawing_no'], 'seq' => $j['seq']],
                 array_merge($j, [
                     'fit_date' => $this->normDate($j['fit_date'] ?? null),
@@ -80,7 +81,7 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ($seed['progress'] ?? [] as $p) {
-            Scope::updateOrCreate(['scope' => $p['scope']], [
+            Scope::firstOrCreate(['scope' => $p['scope']], [
                 'unit' => $p['unit'], 'contract_qty' => $p['contract_qty'],
                 'department_id' => $departments['PMO'] ?? null,
             ]);

@@ -135,7 +135,7 @@ class MaterialDocumentController extends Controller
             'Akses ditolak: butuh izin '.$permission
         );
 
-        if ($user->isSuperAdmin()) {
+        if ($user->isSuperAdmin() || ($ability === 'view' && $user->role === 'project_manager')) {
             return;
         }
 

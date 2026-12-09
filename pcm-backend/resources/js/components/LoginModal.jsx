@@ -39,7 +39,7 @@ export function LoginModal({ onLoginSuccess }) {
                     <span className="pcm-login__mark" aria-hidden="true">P</span>
                     <span className="pcm-login__brand-text">
                         <strong>PCM Piping Suite</strong>
-                        <span>Job No. 2428</span>
+                        <span>Piping Construction Management</span>
                     </span>
                 </header>
 
@@ -95,7 +95,7 @@ export function LoginModal({ onLoginSuccess }) {
                 </form>
 
                 <p className="pcm-login__foot">
-                    &copy; 2026 PCM Piping Suite &bull; Job No. 2428
+                    &copy; 2026 PCM Piping Suite
                 </p>
             </div>
         </div>

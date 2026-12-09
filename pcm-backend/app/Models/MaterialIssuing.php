@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class MaterialIssuing extends Model
@@ -69,6 +70,11 @@ class MaterialIssuing extends Model
     public function materialStandard(): BelongsTo
     {
         return $this->belongsTo(MaterialStandard::class);
+    }
+
+    public function returns(): HasMany
+    {
+        return $this->hasMany(MaterialReturn::class, 'material_issuing_id');
     }
 
     public function documents(): MorphMany

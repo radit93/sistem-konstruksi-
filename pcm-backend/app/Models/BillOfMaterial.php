@@ -90,4 +90,10 @@ class BillOfMaterial extends Model
     {
         return $this->hasMany(MaterialIssuing::class, 'bom_id');
     }
+
+    /** Issuing yang masih berlaku; yang sudah dibatalkan tidak mengunci BOM. */
+    public function activeIssuings(): HasMany
+    {
+        return $this->issuings()->where('status', '!=', 'CANCELLED');
+    }
 }

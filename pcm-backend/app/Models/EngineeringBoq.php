@@ -21,6 +21,7 @@ class EngineeringBoq extends Model
         'welding_cost_total',
         'total_amount',
         'status',
+        'source',
         'department_id',
     ];
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
@@ -483,7 +483,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
             const data = await api.get('/material-standards');
             setStandards(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load material standards:', err);
+            notify(err.message || 'Gagal memuat master material.');
         } finally {
             setLoading(false);
         }
@@ -494,7 +494,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
             const data = await api.get('/fitting-standards');
             setFittingStandards(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load fitting standards:', err);
+            notify(err.message || 'Gagal memuat master fitting.');
         }
     }, []);
 
@@ -504,7 +504,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
             const data = await api.get('/pipe-standards');
             setPipeStandards(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load pipe standards:', err);
+            notify(err.message || 'Gagal memuat master pipa.');
         } finally {
             setPipeLoading(false);
         }

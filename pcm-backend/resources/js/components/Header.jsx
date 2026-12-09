@@ -15,6 +15,7 @@ export function Header({
     onSelectTab,
     onLogout,
     onGlobalDashboardLocked,
+    activeProject = null,
     isAtRisk = false
 }) {
     /* Menu bisa berada di dalam sub-menu (children). Tanpa resolusi ini,
@@ -52,7 +53,7 @@ export function Header({
                                         if (onSelectTab) onSelectTab('overview');
                                     }}
                                 >
-                                    PCM Piping 2428
+                                    PCM Piping{activeProject?.job_no ? ` ${activeProject.job_no}` : ''}
                                 </a>
                             </li>
                             {parentMenu && (

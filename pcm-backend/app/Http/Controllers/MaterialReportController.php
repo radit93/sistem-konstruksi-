@@ -122,6 +122,11 @@ class MaterialReportController extends Controller
             return $query;
         }
 
+        // Project Manager mengawasi seluruh departemen (hanya baca).
+        if ($user->role === 'project_manager') {
+            return $query;
+        }
+
         if (! $user->department_id) {
             return $query->whereRaw('1 = 0');
         }

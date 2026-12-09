@@ -47,7 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/roles/{role}/permissions', [PermissionController::class, 'sync'])->middleware('permission:access.update');
     });
 
-    $resRegex = 'projects|drawings|joints|stock|inspections|test-packages|hse-permits|hse-hazards|hse-tbm|hse-manhours|hse|scopes|progress|daily-progress|line-services|material-standards|fitting-standards|fitting-catalogs|pipe-standards|system-parameters|piping-class-templates|pipe-schedules|welding-maps|bill-of-materials|engineering-boqs|document-controls|project-milestones|budget-items|material-receivings|material-inspections|material-storings|material-issuings';
+    $resRegex = 'projects|drawings|joints|stock|inspections|test-packages|hse-permits|hse-hazards|hse-tbm|hse-manhours|hse|scopes|progress|daily-progress|line-services|material-standards|fitting-standards|fitting-catalogs|pipe-standards|system-parameters|piping-class-templates|pipe-schedules|welding-maps|bill-of-materials|engineering-boqs|document-controls|project-milestones|project-members|budget-items|material-receivings|material-inspections|material-storings|material-issuings';
     Route::get('/overview', [CrudController::class, 'overview']);
     Route::get('/hse-summary', [CrudController::class, 'hseSummary']);
     Route::get('/hse-pic-options', [CrudController::class, 'hsePicOptions']);
@@ -69,6 +69,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Priority C: Auto-generate BOM/MTO dari isometrik drawing & piping class.
     Route::get('/drawings/{id}/file', [CrudController::class, 'downloadDrawingFile'])->whereNumber('id');
+    Route::get('/hse-files/{res}/{id}/{field}', [CrudController::class, 'downloadHseFile'])->whereNumber('id');
     Route::post('/drawings/{drawing}/generate-bom', [BomGenerationController::class, 'store']);
     Route::post('/engineering-boqs/sync-from-welding-map', [BoqGenerationController::class, 'sync']);
 

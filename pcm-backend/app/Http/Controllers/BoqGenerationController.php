@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Drawing;
-use App\Models\Project;
 use App\Services\BoqSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,8 +23,8 @@ class BoqGenerationController extends Controller
         );
 
         $request->validate([
-            'project_id' => 'required',
-            'drawing_id' => 'nullable',
+            'project_id' => ['required', 'integer', 'exists:projects,id'],
+            'drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
         ]);
 
         $projectId = (int) $request->input('project_id');

@@ -101,8 +101,13 @@ return new class extends Migration
                 ->max();
 
             foreach ($rows->slice(1) as $row) {
-                $sameComponent = $row->component_type === $keep->component_type
-                    && (string) ($row->material_standard_id ?? '') === (string) ($keep->material_standard_id ?? '');
+                // Pipa 2" dan 4", atau spool berbeda, adalah kebutuhan terpisah
+                // walau nomor itemnya sama; hanya salinan persis yang dihapus.
+                $sameComponent = collect([
+                    'component_type', 'material_standard_id', 'spool_no', 'size', 'rating_sch',
+                    'material_spec', 'description', 'unit',
+                ])->every(fn (string $field): bool => (string) $row->{$field} === (string) $keep->{$field})
+                    && DB::table('material_issuings')->where('bom_id', $row->id)->doesntExist();
 
                 if ($sameComponent) {
                     DB::table('bill_of_materials')->where('id', $row->id)->delete();

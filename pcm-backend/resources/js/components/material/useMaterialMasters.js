@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 
 /* Pilihan master untuk form Material Control (lihat /material-masters/{type}). */
 export const EMPTY_MASTERS = {
@@ -69,12 +69,12 @@ export function useMaterialMasters() {
         const keys = Object.keys(MASTER_TYPES);
 
         Promise.all(keys.map((key) => api.get(`/material-masters/${MASTER_TYPES[key]}`).catch((err) => {
-            console.error(`Failed to load material master ${MASTER_TYPES[key]}:`, err);
+            notify(err.message || `Gagal memuat master ${MASTER_TYPES[key]}.`);
             return [];
         }))).then(async (results) => {
             const loaded = Object.fromEntries(keys.map((key, index) => [key, asList(results[index])]));
             const areaLists = await Promise.all(loaded.storageSites.map((site) => (
-                api.get(`/material-masters/storage-areas?site=${encodeURIComponent(site.code)}`).catch(() => [])
+                api.get(`/material-masters/storage-areas?site=${encodeURIComponent(site.code)}`).catch((err) => { notify(err.message || 'Gagal memuat area penyimpanan.'); return []; })
             )));
             if (!active) return;
             setMasters({

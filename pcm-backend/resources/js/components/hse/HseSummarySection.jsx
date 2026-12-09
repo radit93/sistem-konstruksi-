@@ -1,5 +1,5 @@
 import React from 'react';
-import { fmtDate, fmtNumber, isOverdue } from './HseShared';
+import { fmtDate, fmtDateTime, fmtNumber, isOverdue } from './HseShared';
 
 function KpiCard({ label, value, unit, note, tone = 'text-dark' }) {
     return (
@@ -213,7 +213,7 @@ export function HseSummarySection({
                                     {expiringRows.slice(0, 8).map((row) => (
                                         <li key={row.id} className="d-flex justify-content-between border-bottom py-1">
                                             <span className="fw-semibold">{row.permit_no}</span>
-                                            <span className="text-muted">{fmtDate(row.valid_to)}</span>
+                                            <span className="text-muted">{fmtDateTime(row.valid_to)}</span>
                                         </li>
                                     ))}
                                 </ul>

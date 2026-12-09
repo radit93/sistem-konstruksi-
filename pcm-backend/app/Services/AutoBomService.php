@@ -9,6 +9,7 @@ use App\Models\LineService;
 use App\Models\MaterialStandard;
 use App\Models\PipeSchedule;
 use App\Models\PipingClassTemplate;
+use App\Support\MaterialText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -137,7 +138,7 @@ class AutoBomService
             ->whereIn('source', ['GENERATED', 'FITUP_AUTO'])
             ->get();
 
-        if ($autoRows->contains(fn (BillOfMaterial $bom): bool => $bom->issuings()->exists())) {
+        if ($autoRows->contains(fn (BillOfMaterial $bom): bool => $bom->activeIssuings()->exists())) {
             throw ValidationException::withMessages([
                 'drawing' => 'BOM hasil generate pada drawing ini sudah dipakai untuk pengeluaran material. Batalkan pengeluaran terkait sebelum generate ulang.',
             ]);
@@ -165,7 +166,7 @@ class AutoBomService
         $templates = $this->templatesFor($pipingClass);
         $diaInch = max(1.0, (float) ($drawing->total_dia_inch ?? 0));
         $joints = max(1, (int) ($drawing->total_joints ?? 0));
-        $size = $drawing->size_range ?: '4"';
+        $size = MaterialText::bomSize($drawing->size_range) ?: '4"';
         $standards = MaterialStandard::query()->get();
         $itemNo = $startItemNo;
         $rows = [];
@@ -204,7 +205,7 @@ class AutoBomService
                 'rating_sch' => $template->default_rating_sch,
                 'material_spec' => $template->material_spec,
                 'qty' => $qty,
-                'unit' => $template->unit,
+                'unit' => MaterialText::unit($template->unit),
                 'unit_price' => $unitPrice,
                 'total_price' => $totalPrice,
                 'tag_number' => $this->tagNumber($template->component_type, $itemNo),
@@ -226,10 +227,13 @@ class AutoBomService
         $lineNo = trim((string) $drawing->line_no);
 
         if ($lineNo !== '') {
+            // Nomor line yang sama bisa dipakai project lain dengan class yang
+            // berbeda; line tanpa project adalah master umum.
             $lineService = LineService::query()
                 ->where('line_no', $lineNo)
-                ->first()
-                ?? LineService::query()->where('line_no', 'like', "%{$lineNo}%")->first();
+                ->where(fn ($query) => $query->where('project_id', $drawing->project_id)->orWhereNull('project_id'))
+                ->orderByRaw('project_id IS NULL')
+                ->first();
 
             if ($lineService?->piping_class) {
                 return $lineService->piping_class;
@@ -253,6 +257,14 @@ class AutoBomService
 
         if ($templates->isNotEmpty()) {
             return $templates;
+        }
+
+        // Template bawaan hanya untuk A1A (carbon steel). Class lain harus
+        // punya master sendiri; menebak materialnya berbahaya.
+        if ($classKey !== 'A1A') {
+            throw ValidationException::withMessages([
+                'piping_class' => "Piping class {$classKey} belum punya template komponen. Isi dulu di menu Piping Class Template.",
+            ]);
         }
 
         return collect(self::DEFAULT_TEMPLATES)->map(

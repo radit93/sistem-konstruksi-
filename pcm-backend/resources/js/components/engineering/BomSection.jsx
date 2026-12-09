@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
+import { localDate } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
@@ -98,7 +99,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
             const data = await api.get(url);
             setBomList(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load BOM:', err);
+            notify(err.message || 'Gagal memuat BOM.');
         } finally {
             setLoading(false);
         }
@@ -125,7 +126,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
             .then((data) => {
                 if (active) setStandards(Array.isArray(data) ? data : []);
             })
-            .catch((err) => console.error('Failed to load material standards:', err));
+            .catch((err) => notify(err.message || 'Gagal memuat master material.'));
 
         return () => {
             active = false;
@@ -266,7 +267,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.setAttribute('href', url);
-        link.setAttribute('download', `MTO_BOM_${activeProjectId || 'ALL'}_${new Date().toISOString().slice(0, 10)}.csv`);
+        link.setAttribute('download', `MTO_BOM_${activeProjectId || 'ALL'}_${localDate()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -362,6 +363,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
 
         const payload = {
             ...form,
+            total_price: form.total_price || Math.round((form.qty || 0) * (form.unit_price || 0)),
             material_standard_id: form.material_standard_id || null,
             drawing_id: form.drawing_id || null,
             project_id: form.project_id || null,
@@ -430,7 +432,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
             const data = await api.get('/piping-class-templates');
             setTemplates(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load piping class templates:', err);
+            notify(err.message || 'Gagal memuat template piping class.');
         } finally {
             setTemplateLoading(false);
         }
@@ -1205,7 +1207,16 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 step="0.01"
                                                 className="form-control"
                                                 value={form.qty}
-                                                onChange={(e) => setForm({ ...form, qty: parseFloat(e.target.value) || 0 })}
+                                                onChange={(e) => {
+                                                    const qty = parseFloat(e.target.value) || 0;
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        qty,
+                                                        total_price: Number(prev.unit_price) > 0
+                                                            ? Math.round(qty * prev.unit_price)
+                                                            : prev.total_price
+                                                    }));
+                                                }}
                                                 required
                                             />
                                         </div>

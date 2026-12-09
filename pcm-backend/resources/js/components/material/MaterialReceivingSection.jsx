@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
@@ -33,7 +34,7 @@ export function MaterialReceivingSection({
     const [reportOpen, setReportOpen] = useState(false);
 
     const [form, setForm] = useState({
-        arrival_date: new Date().toISOString().split('T')[0],
+        arrival_date: localDate(),
         shipment_no: '',
         line_no: '',
         po_no: '',
@@ -42,9 +43,9 @@ export function MaterialReceivingSection({
         category: 'PIPE',
         material_standard_id: '',
         description: '',
-        specification: 'ASTM A106 Gr. B',
-        size: '4"',
-        schedule_rating: 'Sch 40',
+        specification: '',
+        size: '',
+        schedule_rating: '',
         heat_no: '',
         mtc_no: '',
         qty: 1,
@@ -52,7 +53,7 @@ export function MaterialReceivingSection({
         packing_type: '',
         storage_site: 'WORKSHOP',
         storage_type: 'OPEN_YARD',
-        storage_location: 'Laydown Yard Bay 01',
+        storage_location: '',
         work_location: '',
         remarks: ''
     });
@@ -65,7 +66,7 @@ export function MaterialReceivingSection({
             const data = await api.get('/material-receivings');
             setReceivings(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load material receivings:', err);
+            notify(err.message || 'Gagal memuat penerimaan material.');
         } finally {
             setLoading(false);
         }
@@ -82,7 +83,7 @@ export function MaterialReceivingSection({
             .then((standardData) => {
                 if (active) setStandards(asList(standardData));
             })
-            .catch((err) => console.error('Failed to load material standards:', err));
+            .catch((err) => notify(err.message || 'Gagal memuat master material.'));
 
         return () => {
             active = false;
@@ -98,7 +99,7 @@ export function MaterialReceivingSection({
         const query = formProjectId ? `?project_id=${encodeURIComponent(formProjectId)}` : '';
         api.get(`/material-masters/line-numbers${query}`)
             .then((data) => { if (active) setLineNumbers(asList(data)); })
-            .catch((err) => console.error('Failed to load line numbers:', err));
+            .catch((err) => notify(err.message || 'Gagal memuat nomor line.'));
         return () => {
             active = false;
         };
@@ -146,14 +147,14 @@ export function MaterialReceivingSection({
             const matchStorage = filterStorage === 'ALL' || r.storage_type === filterStorage;
             return matchSearch && matchStatus && matchStorage;
         });
-    }, [receivings, search, filterStatus, filterStorage]);
+    }, [scoped, search, filterStatus, filterStorage]);
 
     const handleOpenModal = (item = null) => {
         setFormError('');
         if (item) {
             setEditingItem(item);
             setForm({
-                arrival_date: item.arrival_date || '',
+                arrival_date: toDateInput(item.arrival_date),
                 shipment_no: item.shipment_no || '',
                 line_no: item.line_no || '',
                 po_no: item.po_no || '',
@@ -179,18 +180,18 @@ export function MaterialReceivingSection({
         } else {
             setEditingItem(null);
             setForm({
-                arrival_date: new Date().toISOString().split('T')[0],
-                shipment_no: `SJ-${Date.now().toString().slice(-4)}`,
+                arrival_date: localDate(),
+                shipment_no: '',
                 line_no: '',
-                po_no: 'PO-2428-MAT-001',
+                po_no: '',
                 vendor: '',
                 item_name: '',
                 category: 'PIPE',
                 material_standard_id: '',
                 description: '',
-                specification: 'ASTM A106 Gr. B',
-                size: '4"',
-                schedule_rating: 'Sch 40',
+                specification: '',
+                size: '',
+                schedule_rating: '',
                 heat_no: '',
                 mtc_no: '',
                 qty: 1,
@@ -198,7 +199,7 @@ export function MaterialReceivingSection({
                 packing_type: '',
                 storage_site: 'WORKSHOP',
                 storage_type: 'OPEN_YARD',
-                storage_location: 'Laydown Yard Bay 01',
+                storage_location: '',
                 work_location: '',
                 remarks: ''
             });
@@ -450,7 +451,7 @@ export function MaterialReceivingSection({
                                     filtered.map((item) => (
                                         <tr key={item.id}>
                                             <td className="px-3 text-nowrap fw-semibold text-secondary">
-                                                {item.arrival_date}
+                                                {formatDateId(item.arrival_date)}
                                             </td>
                                             <td>
                                                 <div className="fw-bold text-dark">{item.shipment_no}</div>
@@ -626,7 +627,7 @@ export function MaterialReceivingSection({
                                                 type="text"
                                                 className="form-control"
                                                 required
-                                                placeholder="PO-2428-MAT-XXX"
+                                                placeholder="Contoh: PO-MAT-001"
                                                 value={form.po_no}
                                                 onChange={(e) => setForm({ ...form, po_no: e.target.value })}
                                             />

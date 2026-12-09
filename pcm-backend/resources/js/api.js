@@ -1,4 +1,10 @@
 // API Client Helper untuk PCM Piping Dashboard
+
+/** Tampilkan toast global dari komponen mana pun tanpa meneruskan prop. */
+export function notify(message) {
+    window.dispatchEvent(new CustomEvent('pcm-toast', { detail: message }));
+}
+
 const API_BASE = '/api';
 const DEPT_KEY = 'pcm_department_filter';
 
@@ -116,7 +122,8 @@ export const api = {
     upload(endpoint, formData) {
         return this.request(endpoint, { method: 'POST', body: formData });
     },
-    async download(endpoint, fallbackName = 'dokumen') {
+    /** Ambil berkas privat (butuh token), lalu kembalikan blob dan nama filenya. */
+    async fetchFile(endpoint, fallbackName = 'dokumen') {
         const token = this.getToken();
         const department = this.getDepartmentFilter();
         const res = await fetch(`${API_BASE}${endpoint}`, {
@@ -136,7 +143,9 @@ export const api = {
 
         if (!res.ok) {
             const data = await res.json().catch(() => ({}));
-            throw new Error(data.message || `Gagal mengunduh dokumen (HTTP ${res.status})`);
+            throw new Error(res.status === 404
+                ? 'Berkas tidak ditemukan di server.'
+                : (data.message || `Gagal mengunduh dokumen (HTTP ${res.status})`));
         }
 
         const disposition = res.headers.get('Content-Disposition') || '';
@@ -154,7 +163,13 @@ export const api = {
             filename = plain[1];
         }
 
-        const blob = await res.blob();
+        return { blob: await res.blob(), filename };
+    },
+    async download(endpoint, fallbackName = 'dokumen') {
+        const { blob, filename } = await this.fetchFile(endpoint, fallbackName);
+        this.saveBlob(blob, filename);
+    },
+    saveBlob(blob, filename) {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -163,6 +178,31 @@ export const api = {
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    /**
+     * Buka berkas privat di tab baru. Hanya gambar dan PDF yang ditampilkan;
+     * tipe lain diunduh supaya isinya tidak pernah dijalankan di origin ini.
+     */
+    async openFile(endpoint, fallbackName = 'dokumen') {
+        // Tab dibuka sebelum await; setelahnya pemblokir pop-up akan menolak.
+        const tab = window.open('', '_blank');
+        try {
+            const { blob, filename } = await this.fetchFile(endpoint, fallbackName);
+            const type = (blob.type || '').split(';')[0];
+            const viewable = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(type);
+            if (!tab || !viewable) {
+                if (tab) tab.close();
+                this.saveBlob(blob, filename);
+                return;
+            }
+            const url = URL.createObjectURL(blob);
+            tab.opener = null;
+            tab.location.href = url;
+            window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+            if (tab) tab.close();
+            throw err;
+        }
     },
     async login(email, password) {
         const res = await this.request('/login', {

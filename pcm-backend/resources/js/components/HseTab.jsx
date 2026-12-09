@@ -5,7 +5,7 @@ import { ProjectGuard } from './ProjectGuard';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePrintStyles,
     LOG_KINDS, PERMIT_TYPES, PERMIT_STATUS, PrintSheet, SHIFTS,
-    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, monthRange,
+    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, localDateOf, monthRange,
 } from './hse/HseShared';
 import { HseSummarySection } from './hse/HseSummarySection';
 import { HseLogSection } from './hse/HseLogSection';
@@ -74,7 +74,7 @@ export function HseTab({
         const inRange = (value) => inDateRange(value, period?.from, period?.to);
         return {
             logs: logs.filter((row) => inRange(row.log_date)),
-            permits: permits.filter((row) => inRange(row.valid_from)),
+            permits: permits.filter((row) => inRange(localDateOf(row.valid_from))),
             hazards: hazards.filter((row) => inRange(row.found_date)),
             tbm: tbm.filter((row) => inRange(row.tbm_date)),
             manhours: manhours.filter((row) => inRange(row.work_date)),

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../../api';
+import { localDate } from '../../dates';
 import { can } from '../../auth';
 import { PcmSelect } from '../SearchSelect';
 
@@ -232,6 +233,8 @@ export function MilestoneSection({
                 const rawMem = memRes.status === 'fulfilled' && Array.isArray(memRes.value) ? memRes.value : [];
                 setMilestones(rawMs);
                 setProjectMembers(rawMem);
+                const failed = [msRes, memRes].find((result) => result.status === 'rejected');
+                if (failed) setActionError(failed.reason?.message || 'Gagal memuat data milestone proyek.');
             } else {
                 const url = project?.id ? `/project-milestones?project_id=${project.id}` : '/project-milestones';
                 const data = await api.get(url);
@@ -260,7 +263,7 @@ export function MilestoneSection({
             .then((rows) => {
                 if (alive && Array.isArray(rows)) setUserList(rows);
             })
-            .catch(() => {});
+            .catch((err) => { if (alive) setActionError(err.message || 'Gagal memuat daftar akun.'); });
         return () => { alive = false; };
     }, [isManager, user]);
 
@@ -532,7 +535,7 @@ export function MilestoneSection({
     const handleOpenModal = (item = null) => {
         setFormError('');
         setSelectedDay(1);
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDate();
         const targetOwner = (isPmAccountFlow && selectedAccount) ? selectedAccount : user;
 
         if (item) {
@@ -793,7 +796,7 @@ export function MilestoneSection({
     };
 
     const handleMarkComplete = async (item) => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDate();
         setActionError('');
         try {
             await api.put(`/project-milestones/${item.id}`, {

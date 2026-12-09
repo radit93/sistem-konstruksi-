@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
-import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
+import { defaultProjectId, isProjectLocked, nextDocumentNo, projectJobNo, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
 
 export function DocumentControlSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
@@ -23,9 +24,9 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
         title: '',
         rev_no: '0',
         status_doc: 'IFC',
-        incoming_date: new Date().toISOString().split('T')[0],
-        issued_date: new Date().toISOString().split('T')[0],
-        distributed_to: 'Workshop Spool Fabrication',
+        incoming_date: localDate(),
+        issued_date: localDate(),
+        distributed_to: '',
         receiver_name: '',
         transmittal_no: '',
         remarks: '',
@@ -41,7 +42,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
             const data = await api.get('/document-controls');
             setDocs(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load document controls:', err);
+            notify(err.message || 'Gagal memuat document control.');
         } finally {
             setLoading(false);
         }
@@ -86,7 +87,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
 
     const handleOpenModal = (item = null) => {
         setFormError('');
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDate();
         if (item) {
             setEditingItem(item);
             setForm({
@@ -95,9 +96,9 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                 title: item.title || '',
                 rev_no: item.rev_no || '0',
                 status_doc: item.status_doc || 'IFC',
-                incoming_date: item.incoming_date || today,
-                issued_date: item.issued_date || today,
-                distributed_to: item.distributed_to || 'Workshop Spool Fabrication',
+                incoming_date: toDateInput(item.incoming_date),
+                issued_date: toDateInput(item.issued_date),
+                distributed_to: item.distributed_to || '',
                 receiver_name: item.receiver_name || '',
                 transmittal_no: item.transmittal_no || '',
                 remarks: item.remarks || '',
@@ -105,21 +106,23 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                 project_id: item.project_id || ''
             });
         } else {
+            const projectId = defaultProjectId(activeProjectId, filterProject, projects);
+            const jobNo = projectJobNo(projects, projectId);
             setEditingItem(null);
             setForm({
-                document_no: `DOC-2428-ISO-${String(docs.length + 1).padStart(3, '0')}`,
-                drawing_no: scopedDrawings[0]?.drawing_no || '2428-M-15-MPP-AB-SHT1',
-                title: scopedDrawings[0]?.title || 'Main Process Piping Sheet 1',
+                document_no: nextDocumentNo(`DOC-${jobNo}-ISO`, docs.map((doc) => doc.document_no)),
+                drawing_no: scopedDrawings[0]?.drawing_no || '',
+                title: scopedDrawings[0]?.title || '',
                 rev_no: '0',
                 status_doc: 'IFC',
                 incoming_date: today,
                 issued_date: today,
-                distributed_to: 'Workshop Spool Fabrication',
-                receiver_name: 'Bpk. Sutrisno (QC Lead)',
-                transmittal_no: `TRANS-2428-ENG-${String(docs.length + 1).padStart(3, '0')}`,
-                remarks: 'Issued for Construction resmi untuk fabrikasi spool shop.',
+                distributed_to: '',
+                receiver_name: '',
+                transmittal_no: nextDocumentNo(`TRANS-${jobNo}-ENG`, docs.map((doc) => doc.transmittal_no)),
+                remarks: '',
                 drawing_id: scopedDrawings[0]?.id || '',
-                project_id: defaultProjectId(activeProjectId, filterProject, projects)
+                project_id: projectId
             });
         }
         setShowModal(true);
@@ -301,7 +304,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                                 {d.status_doc}
                                             </span>
                                         </td>
-                                        <td className="pcm-cell-sub">{d.issued_date || '—'}</td>
+                                        <td className="pcm-cell-sub">{formatDateId(d.issued_date)}</td>
                                         <td className="small pcm-cell-sub">{d.distributed_to || '—'}</td>
                                         <td className="small pcm-cell-sub">{d.receiver_name || '—'}</td>
                                         <td className="pcm-code small">{d.transmittal_no || '—'}</td>
@@ -424,7 +427,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                             <input
                                                 type="text"
                                                 className="form-control"
-                                                placeholder="e.g. Bpk. Sutrisno (QC Lead)"
+                                                placeholder="e.g. QC Lead"
                                                 value={form.receiver_name}
                                                 onChange={(e) => setForm({ ...form, receiver_name: e.target.value })}
                                             />
@@ -434,7 +437,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                             <input
                                                 type="text"
                                                 className="form-control"
-                                                placeholder="e.g. TRANS-2428-ENG-001"
+                                                placeholder="e.g. TRANS-ENG-001"
                                                 value={form.transmittal_no}
                                                 onChange={(e) => setForm({ ...form, transmittal_no: e.target.value })}
                                             />

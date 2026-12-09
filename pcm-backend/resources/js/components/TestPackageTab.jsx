@@ -674,7 +674,7 @@ export function TestPackageTab({
                             <input
                                 className="form-control form-control-sm"
                                 value={form.line_no}
-                                placeholder="mis. CW-2428-01"
+                                placeholder="mis. CW-01"
                                 onChange={(event) => setForm({ ...form, line_no: event.target.value })}
                             />
                         </Field>

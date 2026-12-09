@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
+import { formatDateId, toDateInput } from '../dates';
 import { PcmSelect } from './SearchSelect';
 import {
     ConstructionChecklistSection,
@@ -23,10 +24,10 @@ export function FabricationTab({ joints, user, onReload }) {
     const [search, setSearch] = useState('');
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
-        status: 'WELDED',
-        welder: 'W-005',
-        fit_date: new Date().toISOString().split('T')[0],
-        weld_date: new Date().toISOString().split('T')[0],
+        status: '',
+        welder: '',
+        fit_date: '',
+        weld_date: '',
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -47,10 +48,10 @@ export function FabricationTab({ joints, user, onReload }) {
     const openEdit = (j) => {
         setSelectedJoint(j);
         setEditData({
-            status: j.status || 'WELDED',
-            welder: j.welder || 'W-005',
-            fit_date: j.fit_date || new Date().toISOString().split('T')[0],
-            weld_date: j.weld_date || new Date().toISOString().split('T')[0],
+            status: j.status || '',
+            welder: j.welder || '',
+            fit_date: toDateInput(j.fit_date),
+            weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
             ...pickConstructionFields(j)
         });
@@ -170,10 +171,10 @@ export function FabricationTab({ joints, user, onReload }) {
                                     <td>
                                         <span className="badge bg-light text-dark border fw-bold">{j.welder || '-'}</span>
                                     </td>
-                                    <td className="text-muted">{j.fit_date || '-'}</td>
-                                    <td className="text-muted">{j.weld_date || '-'}</td>
+                                    <td className="text-muted">{formatDateId(j.fit_date)}</td>
+                                    <td className="text-muted">{formatDateId(j.weld_date)}</td>
                                     <td>{statusBadge(j.status)}</td>
-                                    <td>{j.repair_no ? <span className={`badge ${j.repair_status === 'CLOSED' ? 'bg-success' : 'bg-warning text-dark'}`}>{j.repair_no} · {j.repair_status || 'OPEN'}</span> : <span className="text-muted">-</span>}</td>
+                                    <td>{j.repair_no ? <span className={`badge ${j.repair_status === 'CLOSED' ? 'bg-success' : j.repair_status === 'CUT_OUT' ? 'bg-danger' : 'bg-warning text-dark'}`}>{j.repair_no} · {j.repair_status || 'OPEN'}</span> : <span className="text-muted">-</span>}</td>
                                     <td className="text-end">
                                         {canEdit ? (
                                             <button

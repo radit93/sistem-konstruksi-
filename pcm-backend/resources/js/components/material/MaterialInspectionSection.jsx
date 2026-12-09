@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { PcmSelect } from '../SearchSelect';
 import { scopeRows } from '../engineering/projectScope';
@@ -27,8 +28,8 @@ export function MaterialInspectionSection({
     const [form, setForm] = useState({
         material_receiving_id: '',
         report_no: '',
-        inspection_date: new Date().toISOString().split('T')[0],
-        inspector_name: 'Budi Santoso (QC Inspector)',
+        inspection_date: localDate(),
+        inspector_name: user?.name || '',
         item_name: '',
         heat_no: '',
         visual_check: 'PASS',
@@ -51,7 +52,7 @@ export function MaterialInspectionSection({
             setInspections(Array.isArray(inspData) ? inspData : []);
             setReceivings(Array.isArray(recData) ? recData : []);
         } catch (err) {
-            console.error('Failed to load inspection data:', err);
+            notify(err.message || 'Gagal memuat inspeksi material.');
         } finally {
             setLoading(false);
         }
@@ -115,7 +116,7 @@ export function MaterialInspectionSection({
             setForm({
                 material_receiving_id: item.material_receiving_id || '',
                 report_no: item.report_no || '',
-                inspection_date: item.inspection_date || '',
+                inspection_date: toDateInput(item.inspection_date),
                 inspector_name: item.inspector_name || '',
                 item_name: item.item_name || '',
                 heat_no: item.heat_no || '',
@@ -130,9 +131,9 @@ export function MaterialInspectionSection({
             setEditingItem(null);
             setForm({
                 material_receiving_id: inspectableReceivings[0]?.id || '',
-                report_no: `MIR-2428-${(inspections.length + 1).toString().padStart(3, '0')}`,
-                inspection_date: new Date().toISOString().split('T')[0],
-                inspector_name: 'Budi Santoso (QC Inspector)',
+                report_no: '',
+                inspection_date: localDate(),
+                inspector_name: user?.name || '',
                 item_name: inspectableReceivings[0] ? `${inspectableReceivings[0].item_name} ${inspectableReceivings[0].size}` : '',
                 heat_no: inspectableReceivings[0]?.heat_no || '',
                 visual_check: 'PASS',
@@ -211,13 +212,11 @@ export function MaterialInspectionSection({
     const handleQuickAccept = async (receiving) => {
         setQuickQcLoading((prev) => ({ ...prev, [receiving.id]: true }));
         try {
-            const reportNo = `MIR-AUTO-${receiving.shipment_no || receiving.id}`;
             const payload = {
                 material_receiving_id: receiving.id,
-                report_no: reportNo,
-                inspection_date: new Date().toISOString().split('T')[0],
-                inspector_name: user?.name || 'QC Inspector',
-                item_name: `${receiving.item_name} ${receiving.size}`.trim(),
+                inspection_date: localDate(),
+                inspector_name: user?.name || '',
+                item_name: [receiving.item_name, receiving.size].filter(Boolean).join(' '),
                 heat_no: receiving.heat_no || '-',
                 visual_check: 'PASS',
                 dimension_check: 'PASS',
@@ -239,10 +238,10 @@ export function MaterialInspectionSection({
     /** Receiving yang menunggu inspeksi (belum ada laporan QC sama sekali) */
     const pendingQueue = useMemo(() => {
         const inspectedIds = new Set(inspections.map((i) => i.material_receiving_id));
-        return receivings.filter(
+        return scopedReceivings.filter(
             (r) => r.status === 'REQUESTED' && !inspectedIds.has(r.id)
         );
-    }, [receivings, inspections]);
+    }, [scopedReceivings, inspections]);
 
     return (
         <div className="section-material-inspection">
@@ -487,7 +486,7 @@ export function MaterialInspectionSection({
                                             <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                 {item.report_no}
                                             </td>
-                                            <td className="text-nowrap text-secondary">{item.inspection_date}</td>
+                                            <td className="text-nowrap text-secondary">{formatDateId(item.inspection_date)}</td>
                                             <td className="text-nowrap fw-semibold">{item.inspector_name}</td>
                                             <td>
                                                 <div className="fw-semibold text-dark">{item.item_name}</div>
@@ -601,8 +600,8 @@ export function MaterialInspectionSection({
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
-                                                required
-                                                placeholder="MIR-2428-XXX"
+                                                required={Boolean(editingItem)}
+                                                placeholder="Kosongkan untuk nomor otomatis"
                                                 value={form.report_no}
                                                 onChange={(e) => setForm({ ...form, report_no: e.target.value })}
                                             />
@@ -701,7 +700,7 @@ export function MaterialInspectionSection({
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
-                                                placeholder="NCR-2428-MAT-XXX"
+                                                placeholder="Contoh: NCR-MAT-001"
                                                 value={form.ncr_no}
                                                 onChange={(e) => setForm({ ...form, ncr_no: e.target.value })}
                                             />

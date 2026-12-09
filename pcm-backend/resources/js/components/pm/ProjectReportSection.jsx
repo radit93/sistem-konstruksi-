@@ -2,13 +2,15 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { api } from '../../api';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
+import { downloadCsv } from '../../csv';
+import { formatDateId, localDate, toDateInput } from '../../dates';
 
 const MILESTONE_ROLE_OPTIONS = [
     { code: 'ALL', label: 'Semua Role' },
     { code: 'project_manager', label: 'Project Manager' },
     { code: 'engineer', label: 'Engineer' },
     { code: 'material', label: 'Material Control' },
-    { code: 'construction', label: 'Construction' },
+    { code: 'fabrication', label: 'Fabrication' },
     { code: 'qaqc', label: 'QA/QC' },
     { code: 'testpackage', label: 'Test Package' },
     { code: 'hse', label: 'HSE' },
@@ -22,9 +24,9 @@ const MILESTONE_STATUS_LABEL = {
 };
 
 function accountRoleOf(milestone) {
-    if (milestone?.user?.role) return milestone.user.role;
+    if (milestone?.user?.role) return milestone.user.role === 'construction' ? 'fabrication' : milestone.user.role;
     const role = (milestone?.project_role || '').toLowerCase();
-    if (role.includes('welder') || role.includes('fitter')) return 'construction';
+    if (role.includes('welder') || role.includes('fitter')) return 'fabrication';
     if (role.includes('piping engineer')) return 'engineer';
     if (role.includes('material')) return 'material';
     if (role.includes('qa') || role.includes('qc')) return 'qaqc';
@@ -44,8 +46,8 @@ function ReportPrintHeader({ project, title, subtitle, extraMeta }) {
             <h1 className="pcm-doc-title">{title}</h1>
             {subtitle && <div className="pcm-doc-subtitle">{subtitle}</div>}
             <div className="pcm-doc-meta">
-                <div><span>Nama Proyek</span><strong>{project?.name || 'PCM Piping 2428'}</strong></div>
-                <div><span>Job No</span><strong>{project?.job_no || '2428'}</strong></div>
+                <div><span>Nama Proyek</span><strong>{project?.name || '-'}</strong></div>
+                <div><span>Job No</span><strong>{project?.job_no || '-'}</strong></div>
                 <div><span>Client</span><strong>{project?.client || '-'}</strong></div>
                 <div><span>Tanggal Cetak</span><strong>{new Date().toLocaleString('id-ID')}</strong></div>
                 {extraMeta}
@@ -101,6 +103,14 @@ export function ProjectReportSection({
         approvedRole: 'Client Project Director',
     });
 
+    // Nama penyetuju mengikuti client proyek yang sedang dibuka.
+    useEffect(() => {
+        setSigners((prev) => ({
+            ...prev,
+            approvedName: project?.client ? `Representative — ${project.client}` : 'Owner / Client Representative',
+        }));
+    }, [project?.id, project?.client]);
+
     const [printMode, setPrintMode] = useState(null);
     const [milestoneRole, setMilestoneRole] = useState('ALL');
     const [dailyLogs, setDailyLogs] = useState([]);
@@ -150,11 +160,6 @@ export function ProjectReportSection({
             document.body.classList.remove('pcm-printing');
         };
     }, [printMode]);
-
-    const scopeMap = useMemo(
-        () => new Map((scopes || []).map(s => [s.id, s.scope_description || s.item_code || `Scope #${s.id}`])),
-        [scopes]
-    );
 
     const milestoneRows = useMemo(() => {
         if (milestoneRole === 'ALL') return milestones;
@@ -228,72 +233,51 @@ export function ProjectReportSection({
 
     const exportJointsCsv = () => {
         const headers = ['Seq', 'Spool No', 'Line No', 'Shop/Field', 'Joint Type', 'Item A', 'Item B', 'Spec', 'Size_in', 'Welder', 'Fit-Up Date', 'Weld Date', 'Status'];
-        const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const rows = (joints || []).map(j => [
             j.seq,
-            q(j.spool_no || `#${j.seq ?? j.id}`),
-            q(j.line_no || ''),
+            j.spool_no || `#${j.seq ?? j.id}`,
+            j.line_no,
             j.shop_field,
             j.joint_type,
-            q(j.item_a),
-            q(j.item_b),
-            q([j.spec_a, j.spec_b].filter(Boolean).join(' / ')),
+            j.item_a,
+            j.item_b,
+            [j.spec_a, j.spec_b].filter(Boolean).join(' / '),
             j.size_in,
-            q(j.welder || ''),
-            j.fit_date || '',
-            j.weld_date || '',
+            j.welder,
+            toDateInput(j.fit_date),
+            toDateInput(j.weld_date),
             j.status
         ]);
-        const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-        const link = document.createElement('a');
-        link.setAttribute('href', encodeURI(csvContent));
-        link.setAttribute('download', `PCM_Piping_Joints_Report_${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        downloadCsv(`PCM_Piping_Joints_Report_${localDate()}.csv`, [headers, ...rows]);
     };
 
     const exportMaterialCsv = () => {
         const headers = ['Date', 'Type', 'Item Description', 'Spec', 'Size', 'Qty', 'Unit', 'Heat No', 'PO No', 'Location', 'Requestor'];
-        const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const rows = (stockMoves || []).map(m => [
-            m.move_date || '',
+            toDateInput(m.move_date),
             m.kind,
-            q(m.description),
-            q(m.spec),
-            q(m.size),
+            m.description,
+            m.spec,
+            m.size,
             m.qty,
             m.unit,
-            q(m.heat_no || ''),
-            q(m.po_no || ''),
-            q(m.location || ''),
-            q(m.requestor || '')
+            m.heat_no,
+            m.po_no,
+            m.location,
+            m.requestor
         ]);
-        const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-        const link = document.createElement('a');
-        link.setAttribute('href', encodeURI(csvContent));
-        link.setAttribute('download', `PCM_Material_Traceability_${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        downloadCsv(`PCM_Material_Traceability_${localDate()}.csv`, [headers, ...rows]);
     };
 
     const exportScopesCsv = () => {
         const headers = ['No', 'Scope Description', 'Unit', 'Contract Qty', 'Actual Cumulative Qty', 'Progress Pct'];
-        const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const rows = (scopes || []).map((s, idx) => {
             const contract = parseFloat(s.contract_qty) || 0;
             const cum = parseFloat(s.cumulative_qty) || 0;
             const pct = contract > 0 ? ((cum / contract) * 100).toFixed(1) : '0.0';
-            return [idx + 1, q(s.scope), s.unit, contract, cum, `${pct}%`];
+            return [idx + 1, s.scope, s.unit, contract, cum, `${pct}%`];
         });
-        const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-        const link = document.createElement('a');
-        link.setAttribute('href', encodeURI(csvContent));
-        link.setAttribute('download', `PCM_BOQ_Contract_Progress_${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        downloadCsv(`PCM_BOQ_Contract_Progress_${localDate()}.csv`, [headers, ...rows]);
     };
 
     return (
@@ -651,23 +635,21 @@ export function ProjectReportSection({
                                 <th>Scope Pekerjaan</th>
                                 <th className="text-end" style={{ width: '90px' }}>Qty</th>
                                 <th style={{ width: '140px' }}>Team</th>
-                                <th>Catatan</th>
                             </tr>
                         </thead>
                         <tbody>
                             {dailyLogs.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} className="text-center text-muted py-3">Belum ada catatan progres harian.</td>
+                                    <td colSpan={5} className="text-center text-muted py-3">Belum ada catatan progres harian.</td>
                                 </tr>
                             ) : (
                                 dailyLogs.map((l, idx) => (
                                     <tr key={l.id || idx}>
                                         <td>{idx + 1}</td>
-                                        <td className="font-monospace">{l.prog_date || '-'}</td>
-                                        <td>{scopeMap.get(l.scope_id) || `Scope #${l.scope_id}`}</td>
+                                        <td className="font-monospace">{formatDateId(l.prog_date)}</td>
+                                        <td>{l.scope || '-'}</td>
                                         <td className="text-end font-monospace">{(parseFloat(l.qty) || 0).toLocaleString('id-ID')}</td>
                                         <td>{l.team || '-'}</td>
-                                        <td>{l.notes || '-'}</td>
                                     </tr>
                                 ))
                             )}
@@ -711,8 +693,8 @@ export function ProjectReportSection({
                                         <td>{m.name || '-'}</td>
                                         <td>{m.project_role || '-'}</td>
                                         <td>{m.user?.name || m.pic_lead || '-'}</td>
-                                        <td className="font-monospace">{m.start_date || '-'}</td>
-                                        <td className="font-monospace">{m.target_date || '-'}</td>
+                                        <td className="font-monospace">{formatDateId(m.start_date)}</td>
+                                        <td className="font-monospace">{formatDateId(m.target_date)}</td>
                                         <td>{MILESTONE_STATUS_LABEL[m.status] || m.status || '-'}</td>
                                     </tr>
                                 ))

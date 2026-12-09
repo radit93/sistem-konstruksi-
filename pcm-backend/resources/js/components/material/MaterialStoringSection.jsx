@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
@@ -74,7 +74,7 @@ export function MaterialStoringSection({
             const data = await api.get('/material-storings');
             setStorings(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load material storing data:', err);
+            notify(err.message || 'Gagal memuat stok material.');
         } finally {
             setLoading(false);
         }
@@ -91,7 +91,7 @@ export function MaterialStoringSection({
             .then((data) => {
                 if (active) setStandards(Array.isArray(data) ? data : []);
             })
-            .catch((err) => console.error('Failed to load material standards:', err));
+            .catch((err) => notify(err.message || 'Gagal memuat master material.'));
 
         return () => {
             active = false;

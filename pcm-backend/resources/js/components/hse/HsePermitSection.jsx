@@ -3,8 +3,8 @@ import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
     DateRangeFilter, EmptyState, Field, HseFilters, HseModal, PhotoLink, PERMIT_STATUS, PERMIT_TYPES,
-    SectionToolbar, StatusBadge, StatusFilter, fmtDateTime, inDateRange, labelOf,
-    matchesSearch, submitHseForm, toInputDateTime, useHseFilters,
+    SectionToolbar, StatusBadge, StatusFilter, fmtDateTime, fromInputDateTime, inDateRange, labelOf,
+    localDateOf, matchesSearch, submitHseForm, toInputDateTime, useHseFilters,
 } from './HseShared';
 
 const emptyForm = () => ({
@@ -39,7 +39,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
     const filters = useHseFilters();
     const visibleRows = rows.filter((row) => (
         (!filters.status || row.status === filters.status)
-        && inDateRange(row.valid_from, filters.from, filters.to)
+        && inDateRange(localDateOf(row.valid_from), filters.from, filters.to)
         && matchesSearch(filters.search, [
             row.permit_no, row.work_location, row.line_no, row.applicant_name,
             row.applicant_company, row.work_scope, row.jsa_ref,
@@ -78,8 +78,8 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
         event.preventDefault();
         setError('');
 
-        if (form.valid_from && form.valid_to && form.valid_to < form.valid_from) {
-            setError('Masa berlaku selesai tidak boleh lebih awal dari mulai.');
+        if (form.valid_from && form.valid_to && new Date(form.valid_to) <= new Date(form.valid_from)) {
+            setError('Masa berlaku selesai harus setelah waktu mulai.');
             return;
         }
 
@@ -87,7 +87,12 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
         try {
             await submitHseForm(
                 editing ? `/hse-permits/${editing.id}` : '/hse-permits',
-                { ...form, project_id: project?.id },
+                {
+                    ...form,
+                    valid_from: fromInputDateTime(form.valid_from),
+                    valid_to: fromInputDateTime(form.valid_to),
+                    project_id: project?.id,
+                },
                 { attachment_file: attachment },
                 editing ? 'PUT' : 'POST'
             );
@@ -101,20 +106,30 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
     };
 
     const changeStatus = async (row, status) => {
+        if (busy) return;
+        setBusy(true);
+        setError('');
         try {
             await api.put(`/hse-permits/${row.id}`, { status });
-            if (onReload) onReload();
+            if (onReload) await onReload();
         } catch (err) {
             setError(err.message || 'Gagal mengubah status permit.');
+        } finally {
+            setBusy(false);
         }
     };
 
     const approve = async (row) => {
+        if (busy) return;
+        setBusy(true);
+        setError('');
         try {
             await api.post(`/hse-permits/${row.id}/approve`, {});
-            if (onReload) onReload();
+            if (onReload) await onReload();
         } catch (err) {
             setError(err.message || 'Gagal menyetujui permit.');
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -235,12 +250,12 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                                 <div className="text-danger small mt-1">{row.rejection_reason}</div>
                                             )}
                                         </td>
-                                        <td><PhotoLink path={row.attachment_path} label="Dokumen" /></td>
+                                        <td><PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Dokumen" /></td>
                                         {(canEdit || canApprove) && (
                                             <td className="text-end text-nowrap">
                                                 {canApprove && row.status === 'PENDING' && (
                                                     <>
-                                                        <button type="button" className="btn btn-sm btn-success me-1" onClick={() => approve(row)}>
+                                                        <button type="button" className="btn btn-sm btn-success me-1" disabled={busy} onClick={() => approve(row)}>
                                                             Setujui
                                                         </button>
                                                         <button
@@ -258,7 +273,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                                             Edit
                                                         </button>
                                                         {row.status === 'APPROVED' && (
-                                                            <button type="button" className="btn btn-sm btn-outline-secondary me-1" onClick={() => changeStatus(row, 'CLOSED')}>
+                                                            <button type="button" className="btn btn-sm btn-outline-secondary me-1" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
                                                                 Tutup
                                                             </button>
                                                         )}
@@ -397,7 +412,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                 onChange={(event) => setAttachment(event.target.files?.[0] || null)}
                             />
                             {editing?.attachment_path && (
-                                <div className="mt-1"><PhotoLink path={editing.attachment_path} label="Lihat lampiran tersimpan" /></div>
+                                <div className="mt-1"><PhotoLink resource="hse-permits" row={editing} field="attachment_path" label="Lihat lampiran tersimpan" /></div>
                             )}
                         </Field>
                     </form>

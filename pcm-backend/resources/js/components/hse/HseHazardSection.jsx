@@ -339,8 +339,8 @@ export function HseHazardSection({
                                         </td>
                                         <td><StatusBadge value={row.status} list={HAZARD_STATUS} /></td>
                                         <td className="text-nowrap">
-                                            <div><PhotoLink path={row.photo_before} label="Before" /></div>
-                                            <div><PhotoLink path={row.photo_after} label="After" /></div>
+                                            <div><PhotoLink resource="hse-hazards" row={row} field="photo_before" label="Before" /></div>
+                                            <div><PhotoLink resource="hse-hazards" row={row} field="photo_after" label="After" /></div>
                                         </td>
                                         <td className="text-end text-nowrap">
                                             {(isPic(row) || canManage) && row.status !== 'CLOSED' && (
@@ -646,7 +646,7 @@ export function HseHazardSection({
                                         onChange={(event) => setPhotoAfter(event.target.files?.[0] || null)}
                                     />
                                     {selected?.photo_after && (
-                                        <div className="mt-1"><PhotoLink path={selected.photo_after} label="Lihat foto after" /></div>
+                                        <div className="mt-1"><PhotoLink resource="hse-hazards" row={selected} field="photo_after" label="Lihat foto after" /></div>
                                     )}
                                 </Field>
 
@@ -663,7 +663,7 @@ export function HseHazardSection({
 
                                 {selected?.photo_before && mode === 'edit' && (
                                     <div className="col-12 small">
-                                        Foto before: <PhotoLink path={selected.photo_before} label="Lihat" />
+                                        Foto before: <PhotoLink resource="hse-hazards" row={selected} field="photo_before" label="Lihat" />
                                     </div>
                                 )}
                             </>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
+import { localDate } from '../../dates';
 import { PcmSelect } from '../SearchSelect';
 
 const REPORT_TABS = [
@@ -181,13 +182,13 @@ function SummaryCards({ reportType, report }) {
     );
 }
 
-function ReportHeader({ config, meta, projectName, filterSummary }) {
+function ReportHeader({ config, meta, projectName, jobNo, filterSummary }) {
     return (
         <div className="border-bottom pb-3 mb-3">
             <div className="d-flex justify-content-between align-items-start gap-3">
                 <div>
                     <div className="fw-bold text-dark" style={{ letterSpacing: '0.08em' }}>PCM PIPING SUITE</div>
-                    <div className="text-muted small">Material Control Department · Job No. 2428</div>
+                    <div className="text-muted small">Material Control Department · Job No. {jobNo || '-'}</div>
                 </div>
                 <div className="text-end">
                     <div className="text-muted small text-uppercase">No. Dokumen</div>
@@ -573,7 +574,7 @@ export function MaterialReportsSection({
             .then((data) => {
                 if (!cancelled) setProjects(Array.isArray(data) ? data : []);
             })
-            .catch(() => {});
+            .catch((err) => notify(err.message || 'Gagal memuat daftar project.'));
 
         return () => { cancelled = true; };
     }, []);
@@ -685,7 +686,7 @@ export function MaterialReportsSection({
 
     const handleExportCsv = () => {
         const rows = report.rows || [];
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = localDate();
 
         if (activeReport === 'receiving') {
             downloadCsv(
@@ -993,6 +994,7 @@ export function MaterialReportsSection({
                         config={config}
                         meta={meta}
                         projectName={project?.name}
+                        jobNo={project?.job_no}
                         filterSummary={filterSummary}
                     />
 

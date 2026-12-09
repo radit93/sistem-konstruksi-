@@ -207,7 +207,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                     </td>
                                     <td className="text-nowrap">{fmtDate(row.due_date)}</td>
                                     <td><StatusBadge value={row.status} list={LOG_STATUS} /></td>
-                                    <td><PhotoLink path={row.photo_path} /></td>
+                                    <td><PhotoLink resource="hse" row={row} field="photo_path" /></td>
                                     {canEdit && (
                                         <td className="text-end text-nowrap">
                                             <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
@@ -341,7 +341,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                 onChange={(event) => setPhoto(event.target.files?.[0] || null)}
                             />
                             {editing?.photo_path && (
-                                <div className="mt-1"><PhotoLink path={editing.photo_path} label="Lihat foto tersimpan" /></div>
+                                <div className="mt-1"><PhotoLink resource="hse" row={editing} field="photo_path" label="Lihat foto tersimpan" /></div>
                             )}
                         </Field>
                     </form>

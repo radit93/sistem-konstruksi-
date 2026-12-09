@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { api } from '../../api';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
@@ -48,7 +48,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
             const data = await api.get(url);
             setBoqList(Array.isArray(data) ? data : []);
         } catch (err) {
-            console.error('Failed to load engineering BOQ:', err);
+            notify(err.message || 'Gagal memuat BOQ engineering.');
         } finally {
             setLoading(false);
         }

@@ -23,11 +23,11 @@ class InterimMasterDataSeeder extends Seeder
         $engId = Department::where('code', 'ENG')->value('id');
         $source = 'ASME B36.10M · VAN LEEUWEN 2015';
 
-        // PDF Van Leeuwen 2015 replaces the earlier interim dimension list.
-        PipeStandard::query()->delete();
+        // Baris yang ditambahkan atau sudah disunting pengguna dipertahankan:
+        // seeder hanya mengisi data master yang belum ada.
 
         foreach ($this->pipeRows() as $row) {
-            PipeStandard::updateOrCreate(
+            PipeStandard::firstOrCreate(
                 ['nps' => $row['nps'], 'schedule' => $row['schedule']],
                 array_merge($row, [
                     'source' => $source,
@@ -40,7 +40,7 @@ class InterimMasterDataSeeder extends Seeder
         // ASME B36.19M Stainless Steel & Duplex Schedules (Sch 5S, 10S, 40S, 80S)
         $stainlessSource = 'ASME B36.19M · STAINLESS & DUPLEX';
         foreach ($this->stainlessPipeRows() as $row) {
-            PipeStandard::updateOrCreate(
+            PipeStandard::firstOrCreate(
                 ['nps' => $row['nps'], 'schedule' => $row['schedule']],
                 array_merge($row, [
                     'source' => $stainlessSource,
@@ -54,7 +54,7 @@ class InterimMasterDataSeeder extends Seeder
             $ratingClass = $row['rating_class'] ?? '';
             $rating = $row['rating'] ?? ($ratingClass === 'Class 150# / 300#' ? '150# / 300#' : 'N/A');
             $class = $row['class'] ?? ($ratingClass === 'Class 150# / 300#' ? 'Class 150 / 300' : 'N/A');
-            MaterialStandard::updateOrCreate(
+            MaterialStandard::firstOrCreate(
                 ['code' => $row['code']],
                 array_merge($row, [
                     'rating' => $rating,
@@ -68,7 +68,7 @@ class InterimMasterDataSeeder extends Seeder
 
         // Standard Industrial Line Services Master
         foreach ($this->lineServiceRows() as $row) {
-            LineService::updateOrCreate(
+            LineService::firstOrCreate(
                 ['line_no' => $row['line_no']],
                 array_merge($row, [
                     'department_id' => $engId,
@@ -88,6 +88,7 @@ class InterimMasterDataSeeder extends Seeder
         }
 
         $rows = json_decode(file_get_contents($path), true);
+
         return is_array($rows) ? $rows : [];
     }
 
@@ -120,6 +121,7 @@ class InterimMasterDataSeeder extends Seeder
         }
 
         $rows = json_decode(file_get_contents($path), true);
+
         return is_array($rows) ? $rows : [];
     }
 

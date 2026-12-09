@@ -41,15 +41,12 @@ class FittingStandardSeeder extends Seeder
         }
 
         /*
-         * Truncate dulu supaya hasil seeding selalu persis sama dengan dataset
-         * canonical (tidak menyisakan baris lama), lalu insert per 250 baris.
-         * Jangan memakai upsert dengan daftar kolom berbentuk asosiatif: Laravel
-         * membacanya sebagai nilai konstanta sehingga semua baris tertimpa.
+         * Baris canonical diperbarui berdasarkan item_code, sedangkan fitting
+         * yang ditambahkan pengguna tetap ada. Daftar kolom upsert harus list
+         * biasa: bentuk asosiatif dibaca Laravel sebagai nilai konstanta.
          */
-        FittingStandard::query()->truncate();
-
         foreach (array_chunk($rows, 250) as $chunk) {
-            FittingStandard::insert($this->toInsertRows($chunk));
+            FittingStandard::query()->upsert($this->toInsertRows($chunk), ['item_code'], self::COLUMNS);
         }
     }
 

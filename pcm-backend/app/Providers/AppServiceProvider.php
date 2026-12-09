@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -30,6 +31,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(function (User $user) {
             return $user->isSuperAdmin() ? true : null;
         });
+
+        // Akun yang dinonaktifkan kehilangan akses saat itu juga, bukan baru
+        // pada login berikutnya.
+        Sanctum::authenticateAccessTokensUsing(
+            fn ($token, bool $isValid): bool => $isValid && (bool) $token->tokenable?->is_active
+        );
 
         RateLimiter::for('login', function (Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));

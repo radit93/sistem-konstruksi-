@@ -7,6 +7,7 @@ use App\Models\BudgetItem;
 use App\Models\DailyProgress;
 use App\Models\Department;
 use App\Models\Drawing;
+use App\Models\EngineeringBoq;
 use App\Models\HseHazard;
 use App\Models\HseLog;
 use App\Models\HseManhour;
@@ -24,11 +25,13 @@ use App\Models\MaterialReturn;
 use App\Models\MaterialStandard;
 use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
+use App\Models\Permission;
 use App\Models\PipeSchedule;
 use App\Models\PipeStandard;
 use App\Models\PipingClassTemplate;
 use App\Models\Project;
 use App\Models\ProjectMilestone;
+use App\Models\Role;
 use App\Models\Scope;
 use App\Models\StockMove;
 use App\Models\SystemParameter;
@@ -36,8 +39,10 @@ use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
 use App\Services\MaterialFlowService;
+use App\Support\MaterialText;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -2394,6 +2399,11 @@ class PcmContractTest extends TestCase
         $this->putJson("/api/joints/{$joint->id}", ['welder' => 'HACK'],
             ['Authorization' => "Bearer {$tp}"])->assertForbidden();
 
+        // Joint yang baru dilas belum punya bukti QC, jadi belum boleh TESTED.
+        $this->putJson("/api/joints/{$joint->id}", ['status' => 'TESTED'],
+            ['Authorization' => "Bearer {$tp}"])->assertStatus(422);
+
+        $joint->update(['status' => 'NDT_OK']);
         $tested = $this->putJson("/api/joints/{$joint->id}", ['status' => 'TESTED'],
             ['Authorization' => "Bearer {$tp}"])->assertOk()->json();
         $this->assertSame('TESTED', $tested['status']);
@@ -2788,7 +2798,7 @@ class PcmContractTest extends TestCase
         $this->post('/api/drawings', [
             'project_id' => $projectId,
             'drawing_no' => 'SEC-PHP-01',
-            'file' => UploadedFile::fake()->create('shell.php', 10, 'application/x-php'),
+            'file' => UploadedFile::fake()->create('shell.html', 10, 'application/x-php'),
         ], [
             'Authorization' => "Bearer {$eng}",
             'Accept' => 'application/json',
@@ -2863,5 +2873,701 @@ class PcmContractTest extends TestCase
         $res->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $this->assertNotEmpty($res->headers->get('Content-Security-Policy'));
         $this->assertNull($res->headers->get('X-Powered-By'));
+    }
+
+    // ---------------------------------------------------------------------
+    // Audit 2026-12-02: gate mutu, isolasi project, stok, HSE, dan hak akses.
+    // Tiap kasus berjalan dalam transaksi supaya database demo tetap bersih.
+    // ---------------------------------------------------------------------
+
+    private function rolledBack(\Closure $scenario): void
+    {
+        DB::beginTransaction();
+
+        try {
+            $scenario();
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    private function actAs(string $role): User
+    {
+        $email = $role === 'project_manager' ? 'manager@pcm.local' : "{$role}@pcm.local";
+        $user = User::query()->where('email', $email)->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($user, 'sanctum');
+
+        return $user;
+    }
+
+    /**
+     * @return array{0: Project, 1: Drawing}
+     */
+    private function auditProject(string $drawingNo = 'AUD-DWG-1'): array
+    {
+        $project = Project::create(['name' => 'Audit Project', 'job_no' => 'AUD'.random_int(1000, 9999)]);
+        $drawing = Drawing::create([
+            'project_id' => $project->id,
+            'drawing_no' => $drawingNo,
+            'department_id' => Department::query()->where('code', 'ENG')->value('id'),
+        ]);
+
+        return [$project, $drawing];
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function auditJoint(Drawing $drawing, array $attributes = []): Joint
+    {
+        return Joint::create($attributes + [
+            'project_id' => $drawing->project_id,
+            'drawing_no' => $drawing->drawing_no,
+            'spool_no' => 'SP-01',
+            'seq' => 1,
+            'joint_type' => 'BW',
+            'status' => 'WELDED',
+            'department_id' => Department::query()->where('code', 'CONS')->value('id'),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function auditLot(Project $project, array $attributes = []): MaterialStoring
+    {
+        return MaterialStoring::create($attributes + [
+            'project_id' => $project->id,
+            'item_code' => 'LOT-AUD-'.uniqid(),
+            'heat_no' => 'HT-AUD',
+            'item_name' => 'Elbow 90 LR',
+            'category' => 'FITTING',
+            'specification' => 'ASTM A234 WPB',
+            'size' => '4',
+            'unit' => 'pcs',
+            'storage_type' => 'WAREHOUSE',
+            'storage_site' => 'WORKSHOP',
+            'location_detail' => 'Flow Warehouse',
+            'stock_in' => 10,
+            'stock_out' => 0,
+            'balance' => 10,
+            'status' => 'AVAILABLE',
+            'department_id' => Department::query()->where('code', 'MAT')->value('id'),
+        ]);
+    }
+
+    public function test_hse_upload_is_private_and_extension_follows_content(): void
+    {
+        $this->rolledBack(function () {
+            Storage::fake('local');
+            Storage::fake('public');
+            [$project] = $this->auditProject();
+            $this->actAs('hse');
+
+            // PNG asli yang diberi nama .html tidak boleh tersimpan sebagai .html.
+            $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+            $pngPath = tempnam(sys_get_temp_dir(), 'hse');
+            file_put_contents($pngPath, $png);
+            $hazard = $this->post('/api/hse-hazards', [
+                'project_id' => $project->id,
+                'location' => 'Shop',
+                'description' => 'Uji unggah',
+                'photo_after' => '/storage/hse/../../.env',
+                'photo_before_file' => new UploadedFile($pngPath, 'shell.html', null, null, true),
+            ], ['Accept' => 'application/json'])->assertCreated()->json();
+
+            $this->assertMatchesRegularExpression('#^hse/\d{4}/\d{2}/[0-9a-f-]+\.png$#', $hazard['photo_before']);
+            $this->assertNull($hazard['photo_after'] ?? null);
+            Storage::disk('local')->assertExists($hazard['photo_before']);
+            $this->assertSame([], Storage::disk('public')->allFiles());
+
+            $this->get("/api/hse-files/hse-hazards/{$hazard['id']}/photo_before")
+                ->assertOk()->assertHeader('Content-Type', 'image/png');
+            $this->getJson("/api/hse-files/hse-hazards/{$hazard['id']}/description")->assertNotFound();
+
+            // Berkas lama di disk publik tetap terbuka lewat jalur yang sama.
+            Storage::disk('public')->put('hse/2026/11/lama.jpg', 'lama');
+            HseHazard::whereKey($hazard['id'])->update(['photo_after' => '/storage/hse/2026/11/lama.jpg']);
+            $this->get("/api/hse-files/hse-hazards/{$hazard['id']}/photo_after")->assertOk();
+        });
+    }
+
+    public function test_joint_quality_status_only_comes_from_inspections(): void
+    {
+        $this->rolledBack(function () {
+            [, $drawing] = $this->auditProject();
+            $this->actAs('qaqc');
+
+            $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 9, 'status' => 'NDT_OK',
+            ])->assertStatus(422)->assertJsonValidationErrors('status');
+
+            $created = $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 9,
+            ])->assertCreated()->json();
+            $this->assertSame('PLANNED', $created['status']);
+
+            $joint = $this->auditJoint($drawing);
+            $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertStatus(422);
+
+            $this->actAs('fabrication');
+            $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'welder' => 'W-1'])->assertOk()->assertJsonPath('welder', 'W-1');
+            $this->assertNull($joint->fresh()->visual);
+            $this->actAs('qaqc');
+
+            // NDT tidak boleh mendahului visual.
+            $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'PASS'])->assertStatus(422);
+
+            $inspect = fn (string $kind, string $result) => $this->postJson('/api/inspections', [
+                'joint_id' => $joint->id, 'kind' => $kind, 'result' => $result,
+            ])->assertCreated()->json('id');
+
+            $inspect('VISUAL', 'PASS');
+            $inspect('RT', 'FAIL');
+            $this->assertSame(['REPAIR', 'R-001', 1], [$joint->fresh()->status, $joint->fresh()->repair_no, (int) $joint->fresh()->repair_cycle]);
+
+            // Setelah gagal, sambungan wajib dilas ulang lalu visual diulang.
+            $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'PASS'])->assertStatus(422);
+            $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertOk()->assertJsonPath('repair_status', 'CLOSED');
+            $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'PASS'])->assertStatus(422);
+
+            $inspect('VISUAL', 'FAIL');
+            $this->assertSame(2, (int) $joint->fresh()->repair_cycle);
+            $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertOk();
+
+            // Kegagalan ketiga tetap tercatat, tetapi sambungan harus dipotong.
+            $inspect('VISUAL', 'FAIL');
+            $this->assertSame('CUT_OUT', $joint->fresh()->repair_status);
+            $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertStatus(422);
+        });
+    }
+
+    public function test_changing_or_deleting_inspection_recomputes_joint_status(): void
+    {
+        $this->rolledBack(function () {
+            [, $drawing] = $this->auditProject();
+            $this->actAs('qaqc');
+            $joint = $this->auditJoint($drawing);
+            $other = $this->auditJoint($drawing, ['seq' => 2]);
+            $inspect = fn (string $kind) => $this->postJson('/api/inspections', [
+                'joint_id' => $joint->id, 'kind' => $kind, 'result' => 'PASS',
+            ])->assertCreated()->json();
+
+            $visual = $inspect('VISUAL');
+            $ndt = $inspect('UT');
+            $this->assertSame('NDT_OK', $joint->fresh()->status);
+
+            $this->putJson("/api/inspections/{$ndt['id']}", ['joint_id' => $other->id])->assertStatus(422);
+            $this->putJson("/api/inspections/{$ndt['id']}", ['report_no' => 'PALSU', 'remarks' => 'ok'])
+                ->assertOk()->assertJsonPath('report_no', $ndt['report_no']);
+            $this->assertSame('NDT_OK', $joint->fresh()->status);
+
+            $this->deleteJson("/api/inspections/{$ndt['id']}")->assertOk();
+            $this->assertSame('VISUAL_OK', $joint->fresh()->status);
+
+            $this->putJson("/api/inspections/{$visual['id']}", ['result' => 'FAIL'])->assertOk();
+            $this->assertSame('REPAIR', $joint->fresh()->status);
+
+            $this->putJson("/api/inspections/{$visual['id']}", ['result' => 'PASS'])->assertOk();
+            $this->assertSame('VISUAL_OK', $joint->fresh()->status);
+
+            $this->deleteJson("/api/joints/{$joint->id}")->assertStatus(422);
+            $this->deleteJson("/api/joints/{$other->id}")->assertOk();
+        });
+    }
+
+    public function test_tested_package_is_locked_and_completes_its_joints(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $this->actAs('testpackage');
+            $welded = $this->auditJoint($drawing, ['status' => 'NDT_OK']);
+            $bolted = $this->auditJoint($drawing, ['seq' => 2, 'joint_type' => 'BOLTED', 'status' => 'VISUAL_OK']);
+
+            $this->postJson('/api/test-packages', [
+                'project_id' => $project->id, 'system_name' => 'Langsung lulus', 'status' => 'PASSED',
+            ])->assertStatus(422);
+
+            $pkg = $this->postJson('/api/test-packages', [
+                'project_id' => $project->id, 'system_name' => 'Audit System', 'test_pressure_bar' => 15,
+                'blinds_installed' => true, 'joint_ids' => [$welded->id, $bolted->id],
+            ])->assertCreated()->json();
+
+            foreach (['READY_FOR_TEST', 'TEST_IN_PROGRESS', 'PASSED'] as $status) {
+                $this->putJson("/api/test-packages/{$pkg['id']}", ['status' => $status])
+                    ->assertOk()->assertJsonPath('pkg_no', $pkg['pkg_no']);
+            }
+
+            $this->assertSame(['TESTED', 'TESTED'], [$welded->fresh()->status, $bolted->fresh()->status]);
+
+            $this->putJson("/api/test-packages/{$pkg['id']}", ['test_pressure_bar' => 99])->assertStatus(422);
+            $this->putJson("/api/test-packages/{$pkg['id']}", ['joint_ids' => [$welded->id]])->assertStatus(422);
+
+            // Form mengirim seluruh isi paket; nilai yang sama tidak ditolak.
+            $this->putJson("/api/test-packages/{$pkg['id']}", [
+                'status' => 'REINSTATED', 'system_name' => 'Audit System', 'test_pressure_bar' => '15',
+                'joint_ids' => [$bolted->id, $welded->id],
+            ])->assertOk()->assertJsonPath('status', 'REINSTATED');
+        });
+    }
+
+    public function test_welding_map_sync_stays_inside_its_project(): void
+    {
+        $this->rolledBack(function () {
+            [$projectA, $drawingA] = $this->auditProject('AUD-SAMA');
+            [, $drawingB] = $this->auditProject('AUD-SAMA');
+            $foreign = $this->auditJoint($drawingB, ['status' => 'PLANNED']);
+            $this->actAs('engineer');
+
+            $payload = [
+                'project_id' => $projectA->id, 'drawing_id' => $drawingA->id, 'iso_drawing_no' => 'AUD-SAMA',
+                'spool_no' => 'SP-01', 'joint_no' => 'J-01', 'size' => '4"', 'dia_inch' => 4, 'joint_type' => 'BW',
+            ];
+            $map = $this->postJson('/api/welding-maps', $payload)->assertCreated()->json();
+            $joint = Joint::query()->where('project_id', $projectA->id)->sole();
+            $this->assertSame(1, (int) $joint->seq);
+
+            $this->postJson('/api/welding-maps', ['joint_no' => 'J-1'] + $payload)->assertStatus(422);
+            $this->postJson('/api/welding-maps', ['joint_no' => 'TIE-IN'] + $payload)->assertStatus(422);
+
+            // Ganti nomor memindahkan joint yang sama, bukan meninggalkan yatim.
+            $this->putJson("/api/welding-maps/{$map['id']}", ['joint_no' => 'J-07'])->assertOk();
+            $this->assertSame([$joint->id, 7], [
+                Joint::query()->where('project_id', $projectA->id)->sole()->id, (int) $joint->fresh()->seq,
+            ]);
+
+            // Progres dan parameter las aktual tidak ditimpa rencana.
+            $joint->update(['status' => 'WELDED', 'wps' => 'WPS-AKTUAL']);
+            $this->putJson("/api/welding-maps/{$map['id']}", ['dia_inch' => 6, 'wps_no' => 'WPS-RENCANA'])->assertOk();
+            $this->assertSame(['WELDED', 'WPS-AKTUAL', 6.0], [
+                $joint->fresh()->status, $joint->fresh()->wps, (float) $joint->fresh()->size_in,
+            ]);
+
+            $this->deleteJson("/api/welding-maps/{$map['id']}")->assertStatus(422);
+            $joint->update(['status' => 'PLANNED']);
+            $this->deleteJson("/api/welding-maps/{$map['id']}")->assertOk();
+            $this->assertNull($joint->fresh());
+            $this->assertNotNull($foreign->fresh(), 'Joint project lain dengan nomor drawing sama tidak boleh ikut terhapus.');
+        });
+    }
+
+    public function test_issuing_matches_equivalent_units_and_returns_free_bom_capacity(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $lot = $this->auditLot($project);
+            $wrongSize = $this->auditLot($project, ['size' => '6"']);
+            $bom = BillOfMaterial::create([
+                'project_id' => $project->id, 'drawing_id' => $drawing->id, 'component_type' => 'Elbow 90 LR',
+                'description' => 'Elbow', 'size' => '4", 4"', 'material_spec' => 'ASTM A234 WPB', 'qty' => 5, 'unit' => 'buah',
+            ]);
+            $this->actAs('material');
+            $issue = fn (MaterialStoring $stock, int $qty) => $this->postJson('/api/material-issuings', [
+                'project_id' => $project->id, 'issue_no' => 'MI-AUD-'.uniqid(), 'issue_date' => '2026-12-02',
+                'material_storing_id' => $stock->id, 'bom_id' => $bom->id, 'requestor' => 'Audit', 'qty' => $qty,
+            ]);
+
+            $issue($wrongSize, 1)->assertStatus(422);
+            $issuing = $issue($lot, 5)->assertCreated()->assertJsonPath('unit', 'pcs')->json();
+            $issue($lot, 1)->assertStatus(422);
+
+            $this->postJson('/api/material-returns', [
+                'project_id' => $project->id, 'material_issuing_id' => $issuing['id'], 'qty' => 2, 'condition' => 'DAMAGED',
+            ])->assertCreated();
+
+            $row = collect($this->getJson("/api/material-requirements?project_id={$project->id}")->assertOk()->json('rows'))->sole();
+            $this->assertEquals([3, 2], [$row['issued_qty'], $row['remaining_qty']]);
+
+            $issue($lot, 2)->assertCreated();
+            $issue($lot, 1)->assertStatus(422);
+        });
+    }
+
+    public function test_old_material_inspection_cannot_wipe_stock_or_move_lot(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $receiving = MaterialReceiving::create([
+                'project_id' => $project->id, 'arrival_date' => '2026-12-01', 'shipment_no' => 'SJ-AUD', 'po_no' => 'PO-AUD',
+                'vendor' => 'Test Vendor', 'item_name' => 'Pipe', 'description' => 'Pipe', 'category' => 'PIPE',
+                'specification' => 'A106-B', 'size' => '4"', 'heat_no' => 'HT-1', 'mtc_no' => 'MTC-1', 'qty' => 10, 'unit' => 'pcs',
+                'storage_type' => 'OPEN_YARD', 'storage_site' => 'WORKSHOP', 'storage_location' => 'Flow Yard', 'status' => 'REQUESTED',
+                'department_id' => Department::query()->where('code', 'MAT')->value('id'),
+            ]);
+            $this->actAs('qaqc');
+            $inspect = fn (array $data) => $this->postJson('/api/material-inspections', $data + [
+                'material_receiving_id' => $receiving->id, 'inspection_date' => '2026-12-02',
+            ])->assertCreated()->json();
+
+            $hold = $inspect(['result' => 'HOLD']);
+            $this->assertStringStartsWith("MIR-{$project->job_no}-", $hold['report_no']);
+            $receiving->refresh()->update(['status' => 'REQUESTED']);
+            $accepted = $inspect(['result' => 'ACCEPTED', 'accepted_qty' => 10]);
+            $this->assertNotSame($hold['report_no'], $accepted['report_no']);
+
+            $lot = MaterialStoring::query()->where('receiving_id', $receiving->id)->sole();
+            $lot->update(['location_detail' => 'Flow Warehouse', 'storage_type' => 'WAREHOUSE']);
+
+            $this->putJson("/api/material-inspections/{$hold['id']}", ['result' => 'REJECTED'])->assertStatus(422);
+            $this->putJson("/api/material-inspections/{$hold['id']}", ['notes' => 'riwayat'])->assertOk();
+            $this->putJson("/api/material-inspections/{$accepted['id']}", ['accepted_qty' => 8])->assertOk();
+
+            $lot->refresh();
+            $this->assertSame([8.0, 'AVAILABLE', 'Flow Warehouse'], [(float) $lot->balance, $lot->status, $lot->location_detail]);
+
+            // Lot yang ditolak QC tidak bisa dihidupkan lagi lewat koreksi stok.
+            $this->putJson("/api/material-inspections/{$accepted['id']}", ['result' => 'REJECTED'])->assertOk();
+            $this->assertSame('VOID', $lot->fresh()->status);
+            $this->actAs('material');
+            $this->postJson('/api/material-adjustments', [
+                'project_id' => $project->id, 'material_storing_id' => $lot->id, 'qty_delta' => 5, 'reason' => 'Hidupkan lagi',
+            ])->assertStatus(422);
+        });
+    }
+
+    public function test_size_normalisation_keeps_fractions(): void
+    {
+        $expected = [
+            '3/4"' => '3/4', '1/2"' => '1/2', '1-1/2"' => '1 1/2', '1 1/2"' => '1 1/2', '1.5' => '1 1/2',
+            '4"' => '4', '4"-8"' => '4', '10 inch' => '10', '' => null,
+        ];
+
+        foreach ($expected as $input => $normalized) {
+            $this->assertSame($normalized, PipeSchedule::normalizeSize((string) $input), "Ukuran {$input}");
+        }
+
+        $this->assertTrue(MaterialText::sizeMatches('2"-8"', '4'));
+        $this->assertFalse(MaterialText::sizeMatches('2"-8"', '10"'));
+        $this->assertFalse(MaterialText::sizeMatches('4"', '4"x2"'));
+        $this->assertLessThanOrEqual(32, mb_strlen(MaterialText::bomSize('1/2", 3/4", 1", 1-1/2", 2", 3", 4", 6", 8"')));
+    }
+
+    public function test_boq_sync_keeps_manual_rows_and_prices_each_material(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            [, $second] = [null, Drawing::create(['project_id' => $project->id, 'drawing_no' => 'AUD-DWG-2'])];
+            $map = fn (Drawing $iso, string $no, string $group, int $dia) => WeldingMap::create([
+                'project_id' => $project->id, 'drawing_id' => $iso->id, 'iso_drawing_no' => $iso->drawing_no,
+                'spool_no' => 'SP-01', 'joint_no' => $no, 'size' => '99"', 'dia_inch' => $dia, 'location' => 'Shop', 'mat_a_group' => $group,
+            ]);
+            $map($drawing, 'J-1', 'Carbon Steel', 10);
+            $map($drawing, 'J-2', 'Stainless Steel', 2);
+            $map($second, 'J-1', 'Carbon Steel', 5);
+            $this->actAs('engineer');
+
+            $manual = $this->postJson('/api/engineering-boqs', [
+                'project_id' => $project->id, 'item_code' => 'BOQ-MANUAL', 'work_scope' => 'Painting', 'total_amount' => 1000,
+            ])->assertCreated()->json();
+            $sync = fn (?int $drawingId = null) => $this->postJson('/api/engineering-boqs/sync-from-welding-map', [
+                'project_id' => $project->id, 'drawing_id' => $drawingId,
+            ]);
+
+            $sync()->assertOk()->assertJsonPath('count', 2);
+            $rows = EngineeringBoq::query()->where('project_id', $project->id)->where('source', 'AUTO');
+            $this->assertEquals([15 * 55000, 2 * 110000], (clone $rows)->orderBy('item_code')->pluck('total_amount')->all());
+
+            // Sinkron per drawing tidak menghitung joint yang sama dua kali.
+            $sync($drawing->id)->assertOk();
+            $this->assertEquals(17, (clone $rows)->sum('dia_inch_total'));
+            $this->assertDatabaseHas('engineering_boqs', ['id' => $manual['id'], 'source' => 'MANUAL']);
+
+            (clone $rows)->first()->update(['status' => 'APPROVED']);
+            $sync()->assertStatus(422);
+        });
+    }
+
+    public function test_auto_bom_refuses_class_without_template_and_other_project_line(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            [$otherProject] = $this->auditProject('AUD-LAIN');
+            $drawing->update(['line_no' => 'AUD-LINE', 'size_range' => '4", 4"']);
+            LineService::create(['project_id' => $otherProject->id, 'line_no' => 'AUD-LINE', 'service_name' => 'Audit', 'piping_class' => 'Z9Z']);
+            $this->actAs('engineer');
+
+            $items = $this->postJson("/api/drawings/{$drawing->id}/generate-bom")->assertOk()->json('items');
+            $this->assertNotContains('buah', array_column($items, 'unit'));
+
+            // Fit-up dengan komponen yang sama tidak menambah baris kembar.
+            $pipe = collect($items)->firstWhere('component_type', 'Pipe');
+            $this->putJson("/api/drawings/{$drawing->id}", [
+                'fitup_specs' => [['component_type' => 'Pipe', 'size' => '4', 'schedule' => str_replace('Sch ', 'SCH', $pipe['rating_sch'])]],
+            ])->assertOk();
+            $this->assertSame(count($items), BillOfMaterial::query()->where('drawing_id', $drawing->id)->count());
+
+            LineService::create(['project_id' => $project->id, 'line_no' => 'AUD-LINE', 'service_name' => 'Audit', 'piping_class' => 'Z9Z']);
+            $this->postJson("/api/drawings/{$drawing->id}/generate-bom")->assertStatus(422)->assertJsonValidationErrors('piping_class');
+        });
+    }
+
+    public function test_bom_totals_follow_qty_and_cancelled_issuing_does_not_lock(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $bom = BillOfMaterial::create([
+                'project_id' => $project->id, 'drawing_id' => $drawing->id, 'component_type' => 'Valve', 'description' => 'Gate',
+                'size' => '4"', 'material_spec' => 'A216', 'qty' => 2, 'unit' => 'pcs', 'unit_price' => 100, 'weight_kg' => 50, 'department_id' => $drawing->department_id,
+            ]);
+            $issuing = MaterialIssuing::create([
+                'project_id' => $project->id, 'issue_no' => 'MI-AUD-'.uniqid(), 'issue_date' => '2026-12-02', 'requestor' => 'Audit',
+                'item_name' => 'Valve', 'specification' => 'A216', 'size' => '4"', 'heat_no' => '-', 'qty' => 1, 'unit' => 'pcs', 'bom_id' => $bom->id, 'status' => 'ISSUED',
+            ]);
+            $this->actAs('engineer');
+
+            $this->putJson("/api/bill-of-materials/{$bom->id}", ['qty' => 4])->assertStatus(422);
+            $issuing->update(['status' => 'CANCELLED']);
+            $updated = $this->putJson("/api/bill-of-materials/{$bom->id}", ['qty' => 4])->assertOk()->json();
+            $this->assertEquals([400, 100], [$updated['total_price'], $updated['weight_kg']]);
+        });
+    }
+
+    public function test_drawing_rename_and_delete_respect_dependents(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject('AUD-LAMA');
+            [$otherProject, $otherDrawing] = $this->auditProject('AUD-LAMA');
+            $joint = $this->auditJoint($drawing);
+            $otherJoint = $this->auditJoint($otherDrawing);
+            $this->actAs('engineer');
+
+            $this->putJson("/api/drawings/{$drawing->id}", ['drawing_no' => 'AUD-BARU', 'title' => '', 'total_spools' => ''])->assertOk();
+            $this->assertSame(['AUD-BARU', 'AUD-LAMA'], [$joint->fresh()->drawing_no, $otherJoint->fresh()->drawing_no]);
+
+            $this->putJson("/api/drawings/{$drawing->id}", ['project_id' => $otherProject->id])->assertStatus(422);
+            $this->deleteJson("/api/drawings/{$drawing->id}")->assertStatus(422);
+
+            $this->actAs('superadmin');
+            $this->deleteJson("/api/projects/{$project->id}")->assertStatus(422)->assertJsonValidationErrors('project');
+            $joint->delete();
+            $this->deleteJson("/api/drawings/{$drawing->id}")->assertOk();
+            $this->deleteJson("/api/projects/{$project->id}")->assertOk();
+        });
+    }
+
+    public function test_drawing_file_opens_for_roles_that_list_drawings(): void
+    {
+        $this->rolledBack(function () {
+            Storage::fake('local');
+            Storage::disk('local')->put('drawings/audit.pdf', '%PDF-1.4');
+            [, $drawing] = $this->auditProject();
+            $drawing->update(['scan_path' => 'drawings/audit.pdf']);
+
+            foreach (['qaqc', 'fabrication', 'testpackage', 'material', 'project_manager'] as $role) {
+                $this->actAs($role);
+                $this->get("/api/drawings/{$drawing->id}/file")->assertOk();
+                $this->getJson('/api/pipe-standards')->assertOk();
+            }
+            $this->actAs('hse');
+            $this->getJson('/api/system-parameters')->assertOk();
+        });
+    }
+
+    public function test_hse_permit_terms_and_closure_are_protected(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $permitData = [
+                'project_id' => $project->id, 'permit_type' => 'HOT_WORK', 'work_location' => 'Shop', 'work_scope' => 'Las',
+                'applicant_name' => 'Mandor', 'valid_from' => '2026-12-02T01:00:00.000Z', 'valid_to' => '2026-12-02T10:00:00.000Z',
+            ];
+
+            // Petugas dengan hse.write saja tidak bisa menyetujui diri sendiri.
+            $writer = $this->actAs('hse');
+            $role = Role::query()->where('code', $writer->role)->firstOrFail();
+            $approveId = Permission::query()->where('code', 'hse.approve')->value('id');
+            $role->permissions()->detach($approveId);
+            $this->actAs('hse');
+
+            $permit = $this->postJson('/api/hse-permits', ['status' => 'APPROVED'] + $permitData)
+                ->assertCreated()->assertJsonPath('status', 'PENDING')->json();
+            $this->putJson("/api/hse-permits/{$permit['id']}", ['status' => 'APPROVED'])->assertForbidden();
+            $this->putJson("/api/hse-permits/{$permit['id']}", ['valid_to' => '2026-12-01T00:00:00Z'])->assertStatus(422);
+
+            HsePermit::whereKey($permit['id'])->update(['status' => 'APPROVED', 'approved_by' => $writer->id]);
+            $this->putJson("/api/hse-permits/{$permit['id']}", ['status' => 'APPROVED', 'notes' => 'catatan'])
+                ->assertOk()->assertJsonPath('status', 'APPROVED');
+            $this->putJson("/api/hse-permits/{$permit['id']}", ['status' => 'APPROVED', 'work_scope' => 'Las di ketinggian'])
+                ->assertOk()->assertJsonPath('status', 'PENDING')->assertJsonPath('approved_by', null);
+
+            $role->permissions()->attach($approveId);
+            $this->actAs('hse');
+            HsePermit::whereKey($permit['id'])->update(['status' => 'CLOSED']);
+            $this->putJson("/api/hse-permits/{$permit['id']}", ['status' => 'APPROVED'])->assertStatus(422);
+            $this->postJson("/api/hse-permits/{$permit['id']}/approve")->assertStatus(422);
+            $this->postJson("/api/hse-permits/{$permit['id']}/reject", ['rejection_reason' => 'x'])->assertStatus(422);
+        });
+    }
+
+    public function test_hazard_closure_and_anonymous_reporter_are_protected(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $pic = User::query()->where('email', 'fabrication@pcm.local')->firstOrFail();
+            $hazard = HseHazard::create([
+                'project_id' => $project->id, 'hazard_no' => 'HZD-AUD-'.uniqid(), 'found_date' => '2026-12-02', 'location' => 'Shop',
+                'category' => 'UNSAFE_ACT', 'severity' => 'LOW', 'description' => 'Audit', 'status' => 'OPEN', 'pic_user_id' => $pic->id,
+                'is_anonymous' => true, 'reporter_name' => 'Nama Asli', 'reported_by' => $pic->id,
+                'department_id' => Department::query()->where('code', 'HSE')->value('id'),
+            ]);
+
+            $this->actAs('hse');
+            $this->getJson("/api/hse-hazards/{$hazard->id}")->assertJsonPath('reporter_name', 'Nama Asli');
+            $this->putJson("/api/hse-hazards/{$hazard->id}", ['status' => 'CLOSED'])->assertStatus(422);
+
+            $this->actAs('fabrication');
+            $this->getJson("/api/hse-hazards/{$hazard->id}")->assertOk()->assertJsonPath('reporter_name', 'Anonim')->assertJsonPath('reported_by', null);
+            $this->putJson("/api/hse-hazards/{$hazard->id}", ['status' => 'RESOLVED', 'corrective_action' => 'Diperbaiki'])
+                ->assertOk()->assertJsonPath('reporter_name', 'Anonim');
+
+            $hazard->refresh()->update(['status' => 'CLOSED']);
+            $this->putJson("/api/hse-hazards/{$hazard->id}", ['status' => 'IN_PROGRESS'])->assertStatus(422);
+        });
+    }
+
+    public function test_deactivated_user_loses_access_immediately(): void
+    {
+        $this->rolledBack(function () {
+            $token = $this->token('material');
+            $user = User::query()->where('email', 'material@pcm.local')->firstOrFail();
+            $this->getJson('/api/me', ['Authorization' => "Bearer {$token}"])->assertOk();
+
+            // Nonaktif langsung dari database pun harus memutus token lama.
+            $user->update(['is_active' => false]);
+            $this->app['auth']->forgetGuards();
+            $this->getJson('/api/me', ['Authorization' => "Bearer {$token}"])->assertUnauthorized();
+
+            $user->update(['is_active' => true]);
+            $this->actAs('superadmin');
+            $this->putJson("/api/admin/users/{$user->id}", ['is_active' => false])->assertOk();
+            $this->assertSame(0, $user->tokens()->count());
+        });
+    }
+
+    public function test_user_admin_cannot_escalate_privileges(): void
+    {
+        $this->rolledBack(function () {
+            $admin = User::query()->where('email', 'engineer@pcm.local')->firstOrFail();
+            $role = Role::query()->where('code', $admin->role)->firstOrFail();
+            $grant = fn (array $codes) => $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('code', $codes)->pluck('id'));
+            $grant(['user.create', 'user.update', 'user.delete', 'user.reset-password', 'access.update']);
+            $superadmin = User::query()->where('role', 'superadmin')->firstOrFail();
+            $target = User::query()->where('email', 'material@pcm.local')->firstOrFail();
+            $this->actAs('engineer');
+
+            $newUser = ['name' => 'Baru', 'email' => 'audit-baru@pcm.local', 'password' => 'rahasia123'];
+            $this->postJson('/api/admin/users', ['role' => 'superadmin'] + $newUser)->assertForbidden();
+            $this->postJson('/api/admin/users', ['role' => 'material'] + $newUser)->assertCreated();
+            $this->postJson("/api/admin/users/{$superadmin->id}/password", ['password' => 'diambilalih'])->assertForbidden();
+            $this->putJson("/api/admin/users/{$superadmin->id}", ['email' => 'curi@pcm.local'])->assertForbidden();
+            $this->deleteJson("/api/admin/users/{$superadmin->id}")->assertForbidden();
+            $this->putJson("/api/admin/users/{$target->id}", ['role' => 'fabrication'])->assertForbidden();
+            $this->putJson("/api/admin/users/{$target->id}", ['name' => 'Nama Baru', 'role' => $target->role])->assertOk();
+
+            $grant(['role.assign']);
+            $this->actAs('engineer');
+            $this->putJson("/api/admin/users/{$admin->id}/role", ['role' => 'material'])->assertForbidden();
+            $this->putJson("/api/admin/users/{$target->id}/role", ['role' => 'project_manager'])->assertForbidden();
+            $this->putJson("/api/admin/roles/{$role->id}/permissions", ['permissions' => ['user.view']])->assertForbidden();
+
+            $materialRole = Role::query()->where('code', 'material')->firstOrFail();
+            $this->putJson("/api/admin/roles/{$materialRole->id}/permissions", ['permissions' => ['project.delete']])->assertForbidden();
+        });
+    }
+
+    public function test_reseeding_keeps_admin_changes(): void
+    {
+        $this->rolledBack(function () {
+            $role = Role::query()->where('code', 'material')->firstOrFail();
+            $role->permissions()->detach(Permission::query()->where('code', 'stock.write')->value('id'));
+            $role->update(['name' => 'Gudang']);
+            Permission::query()->where('code', 'hse.hazard.report')->delete();
+            $user = User::query()->where('email', 'material@pcm.local')->firstOrFail();
+            $user->update(['password' => 'sandi-baru-aman', 'is_active' => false]);
+            $customPipe = PipeStandard::query()->create([
+                'nps' => '99"', 'schedule' => 'Sch 99', 'outer_diameter_mm' => 1, 'wall_thickness_mm' => 1, 'weight_kg_m' => 1,
+            ]);
+
+            $this->seed();
+
+            $codes = $role->fresh()->permissions()->pluck('code');
+            $this->assertNotContains('stock.write', $codes, 'Izin yang dicabut admin tidak boleh kembali.');
+            $this->assertContains('hse.hazard.report', $codes, 'Izin baru tetap dibagikan.');
+            $this->assertSame('Gudang', $role->fresh()->name);
+            $this->assertFalse($user->fresh()->is_active);
+            $this->assertTrue(Hash::check('sandi-baru-aman', $user->fresh()->password));
+            $this->assertNotNull($customPipe->fresh());
+        });
+    }
+
+    public function test_project_manager_reads_material_data_of_every_department(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $lot = $this->auditLot($project);
+            $adjustment = MaterialAdjustment::create([
+                'project_id' => $project->id, 'material_storing_id' => $lot->id, 'adjustment_no' => 'ADJ-AUD-'.uniqid(),
+                'qty_delta' => 1, 'balance_before' => 10, 'reason' => 'Audit', 'status' => 'PENDING',
+                'requested_by' => User::query()->where('email', 'material@pcm.local')->value('id'),
+            ]);
+            $this->actAs('project_manager');
+
+            $this->getJson("/api/material-reports/stock?project_id={$project->id}")->assertOk()->assertSee($lot->item_code);
+            $this->getJson("/api/material-documents?documentable_type=storing&documentable_id={$lot->id}")->assertOk();
+            $this->getJson("/api/material-adjustments?project_id={$project->id}")->assertOk()->assertJsonPath('0.id', $adjustment->id);
+            $this->getJson('/api/project-members')->assertOk();
+
+            // Lot yang punya koreksi stok adalah riwayat, tidak bisa dihapus.
+            $this->actAs('material');
+            $this->deleteJson("/api/material-storings/{$lot->id}")->assertForbidden();
+            $this->actAs('superadmin');
+            $this->deleteJson("/api/material-storings/{$lot->id}")->assertStatus(422);
+        });
+    }
+
+    public function test_overview_is_project_scoped_and_counts_ndt_only(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $joint = $this->auditJoint($drawing);
+            foreach ([['VISUAL', 'FAIL'], ['RT', 'PASS'], ['RT', 'FAIL']] as $index => [$kind, $result]) {
+                Inspection::create(['joint_id' => $joint->id, 'kind' => $kind, 'result' => $result, 'report_no' => 'AUD-'.uniqid().$index]);
+            }
+            $this->auditLot($project, ['item_name' => 'Gasket', 'stock_in' => 3, 'balance' => 3, 'min_stock_alert' => 5]);
+            $this->actAs('project_manager');
+
+            $overview = $this->getJson("/api/overview?project_id={$project->id}")->assertOk()->json();
+            $this->assertEquals([1, 50], [$overview['joints_total'], $overview['ndt_reject_pct']]);
+            $this->assertSame(['Gasket'], array_column($overview['stock_alerts'], 'description'));
+            $this->assertSame([$joint->id], array_column($this->getJson("/api/joints?project_id={$project->id}")->json(), 'id'));
+        });
+    }
+
+    public function test_pmo_numbers_are_validated_and_milestone_reopens(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $user = $this->actAs('project_manager');
+
+            $this->postJson('/api/daily-progress', [
+                'project_id' => $project->id, 'prog_date' => '2026-12-02', 'scope' => 'Las', 'qty' => -1,
+            ])->assertStatus(422);
+            $this->postJson('/api/daily-progress', [
+                'project_id' => $project->id, 'prog_date' => '2026-12-02', 'scope' => 'Las', 'qty' => 5, 'team' => '',
+            ])->assertCreated();
+            $this->postJson('/api/budget-items', [
+                'project_id' => $project->id, 'item_code' => 'B-1', 'scope_description' => 'X', 'unit_price' => -5,
+            ])->assertStatus(422);
+
+            $milestone = ProjectMilestone::create([
+                'project_id' => $project->id, 'user_id' => $user->id, 'code' => 'M-AUD', 'name' => 'Audit', 'status' => 'PENDING',
+            ]);
+            $activity = $milestone->activities()->create(['day_number' => 1, 'activity' => 'Kerja', 'time_start' => '08:00', 'time_end' => '17:00']);
+            $toggle = fn (bool $done) => $this->patchJson("/api/milestone-activities/{$activity->id}/toggle", ['is_done' => $done])->assertOk();
+
+            $toggle(true)->assertJsonPath('status', 'COMPLETED');
+            $toggle(false)->assertJsonPath('status', 'PENDING')->assertJsonPath('actual_date', null);
+        });
     }
 }

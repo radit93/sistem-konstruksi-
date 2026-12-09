@@ -3358,6 +3358,42 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_bom_and_boq_totals_are_server_side_and_approved_boq_is_locked(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject('AUD-DWG-PRICE');
+            $this->actAs('engineer');
+
+            // [M-7] Total BOM = qty x harga satuan, nilai klien diabaikan.
+            $bom = $this->postJson('/api/bill-of-materials', [
+                'project_id' => $project->id, 'drawing_id' => $drawing->id, 'component_type' => 'Gasket',
+                'description' => 'Gasket SW', 'size' => '2"', 'material_spec' => 'ASTM A105', 'qty' => 4, 'unit' => 'pcs', 'unit_price' => 1000, 'total_price' => 999999,
+            ])->assertCreated()->json();
+            $this->assertEquals(4000, BillOfMaterial::find($bom['id'])->total_price);
+            $this->putJson("/api/bill-of-materials/{$bom['id']}", ['unit_price' => 1500, 'total_price' => 1])->assertOk();
+            $this->assertEquals(6000, BillOfMaterial::find($bom['id'])->total_price);
+
+            // Total BOQ bertarif = DI x tarif + biaya las; lump sum tanpa tarif tetap dari isian.
+            $boq = $this->postJson('/api/engineering-boqs', [
+                'project_id' => $project->id, 'item_code' => 'BOQ-AUD-1', 'work_scope' => 'Fabrikasi',
+                'dia_inch_total' => 10, 'rate_per_di' => 50000, 'total_amount' => 1,
+            ])->assertCreated()->json();
+            $this->assertEquals(500000, EngineeringBoq::find($boq['id'])->total_amount);
+            $lumpSum = $this->postJson('/api/engineering-boqs', [
+                'project_id' => $project->id, 'item_code' => 'BOQ-AUD-2', 'work_scope' => 'Painting', 'total_amount' => 1000,
+            ])->assertCreated()->json();
+            $this->assertEquals(1000, EngineeringBoq::find($lumpSum['id'])->total_amount);
+
+            // Baris APPROVED terkunci: isi tidak bisa diubah, tidak bisa dihapus.
+            $this->putJson("/api/engineering-boqs/{$boq['id']}", ['status' => 'APPROVED'])->assertOk();
+            $this->putJson("/api/engineering-boqs/{$boq['id']}", ['rate_per_di' => 1])->assertStatus(422);
+            $this->deleteJson("/api/engineering-boqs/{$boq['id']}")->assertStatus(422);
+            $this->putJson("/api/engineering-boqs/{$boq['id']}", ['status' => 'ESTIMATED', 'rate_per_di' => 50000])->assertOk();
+            $this->putJson("/api/engineering-boqs/{$boq['id']}", ['rate_per_di' => 40000])->assertOk();
+            $this->assertEquals(400000, EngineeringBoq::find($boq['id'])->total_amount);
+        });
+    }
+
     public function test_old_material_inspection_cannot_wipe_stock_or_move_lot(): void
     {
         $this->rolledBack(function () {

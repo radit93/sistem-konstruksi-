@@ -544,8 +544,12 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                 type="number"
                                                 step="100"
                                                 className="form-control pcm-code fw-bold text-primary"
-                                                value={form.total_amount || Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))}
+                                                value={Number(form.rate_per_di) > 0
+                                                    ? Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))
+                                                    : (form.total_amount || 0)}
                                                 onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
+                                                readOnly={Number(form.rate_per_di) > 0}
+                                                title={Number(form.rate_per_di) > 0 ? 'Dihitung server: DI × tarif + biaya las' : 'Lump sum tanpa tarif per DI'}
                                             />
                                         </div>
                                         <div className="col-12">

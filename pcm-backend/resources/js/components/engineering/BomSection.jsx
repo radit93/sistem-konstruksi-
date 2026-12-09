@@ -1266,8 +1266,9 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 type="number"
                                                 step="100"
                                                 className="form-control pcm-code fw-bold text-primary"
-                                                value={form.total_price || Math.round((form.qty || 0) * (form.unit_price || 0))}
-                                                onChange={(e) => setForm({ ...form, total_price: parseFloat(e.target.value) || 0 })}
+                                                value={Math.round((form.qty || 0) * (form.unit_price || 0))}
+                                                readOnly
+                                                title="Dihitung server: qty × harga satuan"
                                             />
                                         </div>
                                         {Number(form.unit_price) > 0 && (

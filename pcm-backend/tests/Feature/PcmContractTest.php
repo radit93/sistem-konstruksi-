@@ -3908,4 +3908,141 @@ class PcmContractTest extends TestCase
             $toggle(false)->assertJsonPath('status', 'PENDING')->assertJsonPath('actual_date', null);
         });
     }
+
+    public function test_project_report_endpoints_filter_per_project_and_count_passed_test_packages(): void
+    {
+        $this->rolledBack(function () {
+            [$projectA, $drawingA] = $this->auditProject();
+            [$projectB, $drawingB] = $this->auditProject();
+            $jointA = $this->auditJoint($drawingA, ['seq' => 1]);
+            $jointB = $this->auditJoint($drawingB, ['seq' => 1]);
+
+            $inspA = Inspection::create([
+                'joint_id' => $jointA->id,
+                'kind' => 'RT',
+                'result' => 'PASS',
+                'report_no' => 'QC-A-'.uniqid(),
+            ]);
+            $inspB = Inspection::create([
+                'joint_id' => $jointB->id,
+                'kind' => 'RT',
+                'result' => 'FAIL',
+                'report_no' => 'QC-B-'.uniqid(),
+            ]);
+
+            $qaqcDeptId = Department::query()->where('code', 'QAQC')->value('id');
+            $hseDeptId = Department::query()->where('code', 'HSE')->value('id');
+            $matDeptId = Department::query()->where('code', 'MAT')->value('id');
+
+            foreach (['DRAFT', 'PASSED', 'REINSTATED', 'CLOSED', 'FAILED'] as $idx => $status) {
+                TestPackage::create([
+                    'project_id' => $projectA->id,
+                    'pkg_no' => "TP-A-{$idx}-".uniqid(),
+                    'system_name' => 'Sys A',
+                    'line_no' => 'L-A',
+                    'status' => $status,
+                    'department_id' => $qaqcDeptId,
+                ]);
+            }
+            TestPackage::create([
+                'project_id' => $projectB->id,
+                'pkg_no' => 'TP-B-'.uniqid(),
+                'system_name' => 'Sys B',
+                'line_no' => 'L-B',
+                'status' => 'PASSED',
+                'department_id' => $qaqcDeptId,
+            ]);
+
+            HseLog::create([
+                'project_id' => $projectA->id,
+                'log_no' => 'HSE-A-1-'.uniqid(),
+                'log_date' => '2026-12-01',
+                'kind' => 'tbm',
+                'description' => 'Log A1',
+                'status' => 'open',
+                'department_id' => $hseDeptId,
+            ]);
+            HseLog::create([
+                'project_id' => $projectA->id,
+                'log_no' => 'HSE-A-2-'.uniqid(),
+                'log_date' => '2026-12-02',
+                'kind' => 'tbm',
+                'description' => 'Log A2',
+                'status' => 'closed',
+                'department_id' => $hseDeptId,
+            ]);
+            HseLog::create([
+                'project_id' => $projectB->id,
+                'log_no' => 'HSE-B-1-'.uniqid(),
+                'log_date' => '2026-12-01',
+                'kind' => 'tbm',
+                'description' => 'Log B1',
+                'status' => 'open',
+                'department_id' => $hseDeptId,
+            ]);
+
+            $lotA = $this->auditLot($projectA, ['item_name' => 'Pipe Project A', 'department_id' => $matDeptId]);
+            $lotB = $this->auditLot($projectB, ['item_name' => 'Pipe Project B', 'department_id' => $matDeptId]);
+
+            MaterialReceiving::create([
+                'project_id' => $projectA->id,
+                'arrival_date' => '2026-12-01',
+                'shipment_no' => 'SHP-A-'.uniqid(),
+                'po_no' => 'PO-A-1',
+                'vendor' => 'Vendor A',
+                'item_name' => 'Pipe Project A',
+                'description' => 'Pipe Project A',
+                'specification' => 'A106-B',
+                'size' => '4"',
+                'qty' => 10,
+                'unit' => 'm',
+                'heat_no' => 'HT-A-1',
+                'status' => 'ACCEPTED',
+                'department_id' => $matDeptId,
+            ]);
+            MaterialReceiving::create([
+                'project_id' => $projectB->id,
+                'arrival_date' => '2026-12-01',
+                'shipment_no' => 'SHP-B-'.uniqid(),
+                'po_no' => 'PO-B-1',
+                'vendor' => 'Vendor B',
+                'item_name' => 'Pipe Project B',
+                'description' => 'Pipe Project B',
+                'specification' => 'A106-B',
+                'size' => '4"',
+                'qty' => 20,
+                'unit' => 'm',
+                'heat_no' => 'HT-B-1',
+                'status' => 'ACCEPTED',
+                'department_id' => $matDeptId,
+            ]);
+
+            $this->actAs('project_manager');
+
+            $inspIds = array_column($this->getJson("/api/inspections?project_id={$projectA->id}")->assertOk()->json(), 'id');
+            $this->assertContains($inspA->id, $inspIds);
+            $this->assertNotContains($inspB->id, $inspIds);
+
+            $tpRows = $this->getJson("/api/test-packages?project_id={$projectA->id}")->assertOk()->json();
+            $this->assertCount(5, $tpRows);
+            $this->assertSame([$projectA->id], array_values(array_unique(array_column($tpRows, 'project_id'))));
+
+            $hseRows = $this->getJson("/api/hse?project_id={$projectA->id}")->assertOk()->json();
+            $this->assertCount(2, $hseRows);
+            $this->assertSame([$projectA->id], array_values(array_unique(array_column($hseRows, 'project_id'))));
+
+            $recA = $this->getJson("/api/material-reports/receiving?project_id={$projectA->id}")->assertOk()->json('rows');
+            $this->assertSame(['Pipe Project A'], array_column($recA, 'item_name'));
+
+            $stockA = $this->getJson("/api/material-reports/stock?project_id={$projectA->id}")->assertOk()->json('rows');
+            $this->assertSame([$lotA->item_code], array_column($stockA, 'item_code'));
+            $this->assertNotContains($lotB->item_code, array_column($stockA, 'item_code'));
+
+            $overviewA = $this->getJson("/api/overview?project_id={$projectA->id}")->assertOk()->json();
+            $this->assertSame(5, $overviewA['test_packages_total']);
+            $this->assertSame(3, $overviewA['test_packages_passed']);
+            $this->assertSame(2, $overviewA['hse_total']);
+            $this->assertSame(1, $overviewA['hse_open']);
+        });
+    }
 }

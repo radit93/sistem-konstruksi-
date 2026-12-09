@@ -755,7 +755,10 @@ class CrudController extends Controller
             $q->where($col, 'like', "%{$s}%");
         }
 
-        if ($res !== 'joints' && $request->filled('project_id') && Schema::hasColumn($q->getModel()->getTable(), 'project_id')) {
+        if ($res === 'inspections' && $request->filled('project_id')) {
+            $projectId = (int) $request->input('project_id');
+            $q->whereHas('joint', fn (Builder $query) => $query->where('project_id', $projectId));
+        } elseif ($res !== 'joints' && $request->filled('project_id') && Schema::hasColumn($q->getModel()->getTable(), 'project_id')) {
             $q->where($q->getModel()->getTable().'.project_id', $request->project_id);
         }
 
@@ -4144,6 +4147,9 @@ class CrudController extends Controller
                 ->groupBy('item_name', 'specification')
                 ->havingRaw('SUM(balance) < 1 OR SUM(balance) < MAX(min_stock_alert)')->get(),
             'test_ready' => (clone $testPackages)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status'),
+            'test_packages_total' => (clone $testPackages)->count(),
+            'test_packages_passed' => (clone $testPackages)->whereIn('status', self::TESTED_PACKAGE_STATUSES)->count(),
+            'hse_total' => (clone $hse)->count(),
             'hse_open' => (clone $hse)->where('status', 'open')->count(),
         ]);
     }

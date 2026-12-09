@@ -274,7 +274,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
 
 **Track P (PM, Laporan, Overview, Akses)**
-- [ ] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
+- [x] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
 - [ ] P-2 Hapus semua fallback `!row.project_id && project.id === 1` (sekitar 10 tempat). Backfill `project_id` lewat migrasi kalau perlu.
 - [ ] P-3 Overview mengirim `project_id` ke `/overview` dan `/joints`. Joint REPAIR tetap terhitung di tahap sebelumnya.
 - [ ] P-4 Polling 30 detik: lewati siklus kalau siklus sebelumnya belum selesai, berhenti saat tab tersembunyi, dan muat data per project.

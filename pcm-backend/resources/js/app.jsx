@@ -105,6 +105,8 @@ function App() {
     // Status pemuatan data global, dipakai modul untuk state loading dan error (R-27)
     const [dataLoading, setDataLoading] = useState(false);
     const [dataError, setDataError] = useState('');
+    const inFlightRef = useRef(false);
+    const loadSeqRef = useRef(0);
 
     // Bersihkan stale active project di localStorage bila project sudah tidak ada di database setelah load selesai
     useEffect(() => {
@@ -148,11 +150,18 @@ function App() {
         setDepartmentFilter(null);
     }, []);
 
-    // Load data dari API
-    const loadData = useCallback(async () => {
+    // Load data dari API (per project aktif jika dipilih, lewati polling saat in-flight atau tab tersembunyi)
+    const loadData = useCallback(async ({ background = false } = {}) => {
         const sessionToken = api.getToken();
         if (!sessionToken) return false;
-        setDataLoading(true);
+        if (background && (inFlightRef.current || (typeof document !== 'undefined' && document.hidden))) {
+            return false;
+        }
+
+        const seq = ++loadSeqRef.current;
+        const pq = activeProjectId ? `?project_id=${encodeURIComponent(activeProjectId)}` : '';
+        inFlightRef.current = true;
+        if (!background) setDataLoading(true);
 
         // Satu resource yang ditolak (403) tidak boleh mematikan dashboard.
         // Resource yang diizinkan tetap dimuat; data lama dipertahankan saat
@@ -160,12 +169,16 @@ function App() {
         const loadResource = async (endpoint, setter, emptyValue = []) => {
             try {
                 const data = await api.get(endpoint);
-                // Jawaban yang datang setelah logout atau ganti akun dibuang.
-                if (api.getToken() === sessionToken) setter(data ?? emptyValue);
+                // Jawaban yang datang setelah logout, ganti akun, atau ganti proyek dibuang.
+                if (api.getToken() === sessionToken && loadSeqRef.current === seq) {
+                    setter(data ?? emptyValue);
+                }
                 return { endpoint, ok: true };
             } catch (err) {
                 if (err.status === 401) throw err;
-                if (err.status === 403 && api.getToken() === sessionToken) setter(emptyValue);
+                if (err.status === 403 && api.getToken() === sessionToken && loadSeqRef.current === seq) {
+                    setter(emptyValue);
+                }
                 return { endpoint, ok: false, status: err.status, message: err.message };
             }
         };
@@ -173,15 +186,15 @@ function App() {
         try {
             // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
             const first = await Promise.all([
-                loadResource('/overview', setOverview, null),
-                loadResource('/drawings', setDrawings),
-                loadResource('/joints', setJoints),
+                loadResource(`/overview${pq}`, setOverview, null),
+                loadResource(`/drawings${pq}`, setDrawings),
+                loadResource(`/joints${pq}`, setJoints),
             ]);
             const second = await Promise.all([
                 // Ledger material (bukan tabel legacy stock), M-9.
-                loadResource('/material-stock-movements', setStockMoves),
-                loadResource('/inspections', setInspections),
-                loadResource('/test-packages', setTestPackages),
+                loadResource(`/material-stock-movements${pq}`, setStockMoves),
+                loadResource(`/inspections${pq}`, setInspections),
+                loadResource(`/test-packages${pq}`, setTestPackages),
             ]);
 
             const currentUser = api.getUser();
@@ -203,22 +216,22 @@ function App() {
                menoleransi 403 per endpoint. */
             const hseRequests = canViewHse
                 ? [
-                    loadResource('/hse', setHseLogs),
-                    loadResource('/hse-permits', setHsePermits),
-                    loadResource('/hse-tbm', setHseTbm),
-                    loadResource('/hse-manhours', setHseManhours),
-                    loadResource('/hse-summary', setHseSummary, null),
-                    loadResource('/hse-hazards', setHseHazards),
+                    loadResource(`/hse${pq}`, setHseLogs),
+                    loadResource(`/hse-permits${pq}`, setHsePermits),
+                    loadResource(`/hse-tbm${pq}`, setHseTbm),
+                    loadResource(`/hse-manhours${pq}`, setHseManhours),
+                    loadResource(`/hse-summary${pq}`, setHseSummary, null),
+                    loadResource(`/hse-hazards${pq}`, setHseHazards),
                 ]
                 : canReportHazard
                     // Role pelapor tidak punya akses modul HSE lengkap, jadi
                     // cukup register hazard; KPI penuh tidak perlu diambil.
-                    ? [loadResource('/hse-hazards', setHseHazards)]
+                    ? [loadResource(`/hse-hazards${pq}`, setHseHazards)]
                     : [];
 
             const fourth = await Promise.all(hseRequests);
 
-            if (api.getToken() !== sessionToken) return false;
+            if (api.getToken() !== sessionToken || loadSeqRef.current !== seq) return false;
 
             const failures = [...first, ...second, ...third, ...fourth]
                 .filter((result) => !result.ok && result.status !== 403);
@@ -231,12 +244,17 @@ function App() {
             return failures.length === 0;
         } catch (err) {
             console.error('Error fetching data:', err);
-            setDataError(err.message || 'Tidak dapat menghubungi server.');
+            if (loadSeqRef.current === seq) {
+                setDataError(err.message || 'Tidak dapat menghubungi server.');
+            }
             return false;
         } finally {
-            setDataLoading(false);
+            inFlightRef.current = false;
+            if (!background || loadSeqRef.current === seq) {
+                setDataLoading(false);
+            }
         }
-    }, []);
+    }, [activeProjectId]);
 
     // Toast sukses hanya muncul bila datanya memang berhasil dimuat ulang.
     const reloadWithToast = async (message) => {
@@ -409,14 +427,45 @@ function App() {
     // `window.Nav` are always undefined. The menu ownership fix lives in
     // /js/base/pcm-menu.js.
 
-    // Initial load & Polling tiap 30 detik. Cakupan departemen ikut jadi
-    // pemicu: mengganti departemen harus langsung memuat ulang angkanya.
+    // Initial load & Polling tiap 30 detik (P-4): berhenti saat tab tersembunyi,
+    // lewati jika siklus sebelumnya belum selesai, dan muat ulang saat proyek/departemen berubah.
     useEffect(() => {
-        if (token) {
-            loadData();
-            const interval = setInterval(loadData, 30000);
-            return () => clearInterval(interval);
+        if (!token) return undefined;
+
+        loadData();
+        let interval = null;
+
+        const startPolling = () => {
+            if (interval) clearInterval(interval);
+            if (typeof document !== 'undefined' && document.hidden) return;
+            interval = setInterval(() => {
+                loadData({ background: true });
+            }, 30000);
+        };
+
+        const handleVisibility = () => {
+            if (document.hidden) {
+                if (interval) {
+                    clearInterval(interval);
+                    interval = null;
+                }
+            } else {
+                loadData({ background: true });
+                startPolling();
+            }
+        };
+
+        startPolling();
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', handleVisibility);
         }
+
+        return () => {
+            if (interval) clearInterval(interval);
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', handleVisibility);
+            }
+        };
     }, [token, loadData, departmentFilter]);
 
     const handleLogout = async () => {
@@ -495,6 +544,8 @@ function App() {
                             testPackages={testPackages}
                             hseLogs={hseLogs}
                             projects={projects}
+                            activeProjectId={activeProjectId}
+                            onSetActiveProject={handleSetActiveProject}
                             user={user}
                             scopeLabel={scopeLabel}
                             loading={dataLoading}

@@ -154,6 +154,21 @@ const FLOW = [
 
 const stageIndex = (status) => FLOW.findIndex((s) => s.key === status);
 
+const reachedStageIndex = (joint) => {
+    const idx = stageIndex(joint?.status);
+    if (idx >= 0) return idx;
+    if (joint?.status !== 'REPAIR') return -1;
+
+    const isBolted = String(joint?.joint_type || '').toUpperCase() === 'BOLTED';
+    const insps = Array.isArray(joint?.inspections) ? joint.inspections : [];
+    const passedVisual = insps.some((i) => i.kind === 'VISUAL' && i.result === 'PASS')
+        || String(joint?.visual || '').toUpperCase() === 'PASS';
+    const failedNdt = insps.some((i) => ['RT', 'PT', 'UT', 'PMI'].includes(String(i.kind || '').toUpperCase()) && i.result === 'FAIL');
+
+    if (passedVisual || failedNdt) return stageIndex('VISUAL_OK');
+    return stageIndex(isBolted ? 'FITUP_OK' : 'WELDED');
+};
+
 const fmt = (value, digits = 1) => (
     Number(value || 0).toLocaleString('id-ID', {
         minimumFractionDigits: digits,
@@ -173,6 +188,8 @@ export function OverviewTab({
     testPackages = [],
     hseLogs = [],
     projects = [],
+    activeProjectId = '',
+    onSetActiveProject,
     user,
     scopeLabel,
     loading,
@@ -202,19 +219,32 @@ export function OverviewTab({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [selectedDrawing]);
 
-    const jointList = joints || [];
-    const scopeList = scopes || [];
-    const drawingList = drawings || [];
-    const tpList = testPackages || [];
-    const smList = stockMoves || [];
-    const hseList = hseLogs || [];
-    const inspectionList = inspections || [];
+    const activePid = activeProjectId ? Number(activeProjectId) : null;
+    const byProject = (rows) => (activePid ? (rows || []).filter((r) => Number(r.project_id) === activePid) : (rows || []));
+
+    const drawingList = byProject(drawings);
+    const drawingNos = useMemo(() => new Set(drawingList.map((d) => d.drawing_no).filter(Boolean)), [drawingList]);
+    const jointList = useMemo(() => {
+        if (!activePid) return joints || [];
+        return (joints || []).filter((j) => (j.project_id ? Number(j.project_id) === activePid : drawingNos.has(j.drawing_no)));
+    }, [joints, activePid, drawingNos]);
+    const jointIdSet = useMemo(() => new Set(jointList.map((j) => Number(j.id))), [jointList]);
+
+    const scopeList = byProject(scopes);
+    const tpList = byProject(testPackages);
+    const smList = byProject(stockMoves);
+    const hseList = byProject(hseLogs);
+    const inspectionList = useMemo(() => {
+        if (!activePid) return inspections || [];
+        return (inspections || []).filter((i) => jointIdSet.has(Number(i.joint_id)));
+    }, [inspections, activePid, jointIdSet]);
 
     const totalJoints = jointList.length;
 
-    // Joints that reached a stage or went past it.
-    const reachedAt = (index) => jointList.filter((j) => stageIndex(j.status) >= index).length;
+    // Joints that reached a stage or went past it (including REPAIR at its prior stage).
+    const reachedAt = (index) => jointList.filter((j) => reachedStageIndex(j) >= index).length;
     const stageCount = (key) => jointList.filter((j) => j.status === key).length;
+    const repairCount = stageCount('REPAIR');
 
     const shopJoints = jointList.filter((j) => (j.shop_field || '').toLowerCase() === 'shop');
     const fieldJoints = jointList.filter((j) => (j.shop_field || '').toLowerCase() === 'field');
@@ -224,8 +254,8 @@ export function OverviewTab({
     // menangani assembly dan bolted connection.
     const fillWeldCount = fieldJoints.filter((j) => j.erection_type === 'FILL_WELD').length;
     const erectionCount = fieldJoints.filter((j) => ['ASSEMBLY', 'BOLTED'].includes(j.erection_type)).length;
-    const shopReachedAt = (index) => shopJoints.filter((j) => stageIndex(j.status) >= index).length;
-    const fieldReachedAt = (index) => fieldJoints.filter((j) => stageIndex(j.status) >= index).length;
+    const shopReachedAt = (index) => shopJoints.filter((j) => reachedStageIndex(j) >= index).length;
+    const fieldReachedAt = (index) => fieldJoints.filter((j) => reachedStageIndex(j) >= index).length;
 
     const weldedReached = reachedAt(3);
     const visualReached = reachedAt(4);
@@ -250,7 +280,7 @@ export function OverviewTab({
         [jointList]
     );
     const weldedDiaInch = useMemo(
-        () => jointList.filter((j) => stageIndex(j.status) >= 3)
+        () => jointList.filter((j) => reachedStageIndex(j) >= 3)
             .reduce((sum, j) => sum + (parseFloat(j.size_in) || 0), 0),
         [jointList]
     );
@@ -294,9 +324,12 @@ export function OverviewTab({
     // The API returns projects newest first, so projects[0] can be an empty
     // demo folder. Summarise the project the register actually belongs to.
     const projectList = projects || [];
-    // Dashboard ini menghitung seluruh project; job number hanya ditampilkan
-    // bila memang hanya ada satu project, supaya judul tidak menyesatkan.
-    const primaryProject = projectList.length === 1 ? projectList[0] : null;
+    const primaryProject = useMemo(() => {
+        if (activePid) {
+            return projectList.find((p) => Number(p.id) === activePid) || null;
+        }
+        return projectList.length === 1 ? projectList[0] : null;
+    }, [projectList, activePid]);
 
     const jobNo = primaryProject?.job_no || null;
     const clientName = primaryProject?.client || null;
@@ -376,8 +409,24 @@ export function OverviewTab({
                                 ? 'Semua departemen'
                                 : `Dept. ${user?.department?.code || '-'}`)}
                         </span>
-                        {projectList.length > 1 && (
-                            <span className="pcm-note">{projectList.length} proyek terdaftar</span>
+                        {projectList.length > 0 && onSetActiveProject ? (
+                            <PcmSelect
+                                aria-label="Pilih proyek di Overview"
+                                value={activeProjectId ? String(activeProjectId) : ''}
+                                onChange={(e) => onSetActiveProject(e.target.value)}
+                                style={{ minWidth: '13rem' }}
+                            >
+                                <option value="">Semua proyek ({projectList.length})</option>
+                                {projectList.map((p) => (
+                                    <option key={p.id} value={String(p.id)}>
+                                        {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
+                                    </option>
+                                ))}
+                            </PcmSelect>
+                        ) : (
+                            projectList.length > 1 && (
+                                <span className="pcm-note">{projectList.length} proyek terdaftar</span>
+                            )
                         )}
                     </div>
                 </div>
@@ -532,7 +581,7 @@ export function OverviewTab({
                                 </small>
                             </div>
                             <span className="pcm-chip pcm-chip--neutral">
-                                {totalJoints} joint di register
+                                {totalJoints} joint di register{repairCount > 0 ? ` · ${repairCount} repair` : ''}
                             </span>
                         </div>
                         <div className="pcm-card__body">

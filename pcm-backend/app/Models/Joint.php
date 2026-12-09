@@ -19,6 +19,9 @@ class Joint extends Model
         'repair_cycle', 'repair_remarks',
     ];
 
+    /** Kolom turunan untuk unique index; bukan data yang dibaca layar. */
+    protected $hidden = ['spool_key'];
+
     public function project()
     {
         return $this->belongsTo(Project::class);

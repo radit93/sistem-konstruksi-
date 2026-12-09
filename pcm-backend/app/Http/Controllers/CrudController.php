@@ -92,6 +92,17 @@ class CrudController extends Controller
 
     private const NDT_KINDS = ['RT', 'PT', 'UT'];
 
+    /** Kolom identitas joint yang terkunci setelah diinspeksi atau diuji. */
+    private const JOINT_IDENTITY_FIELDS = [
+        'project_id' => 'project',
+        'drawing_no' => 'drawing',
+        'spool_no' => 'spool',
+        'seq' => 'nomor joint',
+        'size_in' => 'size',
+        'welder' => 'welder',
+        'wps' => 'WPS',
+    ];
+
     /**
      * Kolom berkas HSE yang boleh diunduh lewat downloadHseFile().
      *
@@ -882,11 +893,11 @@ class CrudController extends Controller
             $data = $this->prepareJointPayload($data);
             $data['status'] = strtoupper((string) ($data['status'] ?? '')) ?: 'PLANNED';
 
-            // Status mutu (Visual/NDT/Tested/Repair) hanya lahir dari Inspection
-            // dan Test Package, tidak bisa diketik saat joint dibuat.
-            if (! in_array($data['status'], ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED'], true)) {
+            // Joint selalu lahir PLANNED. Progres lapangan maju lewat edit joint,
+            // status mutu lewat Inspection dan Test Package.
+            if ($data['status'] !== 'PLANNED') {
                 throw ValidationException::withMessages([
-                    'status' => "Joint baru tidak boleh langsung berstatus {$data['status']}.",
+                    'status' => "Joint baru selalu berstatus PLANNED, tidak bisa langsung {$data['status']}.",
                 ]);
             }
         }
@@ -1504,6 +1515,14 @@ class CrudController extends Controller
         if ($res === 'joints') {
             $joint = DB::transaction(function () use ($obj, $data, $request) {
                 $payload = $this->prepareJointPayload($data, $obj);
+
+                if ($this->isJointIdentityLocked($obj)) {
+                    $this->assertJointIdentityUnchanged(
+                        $obj,
+                        $payload,
+                        'Joint sudah masuk uji tekan atau berstatus TESTED.'
+                    );
+                }
 
                 if (array_key_exists('status', $payload)) {
                     $payload['status'] = strtoupper((string) $payload['status']) ?: $obj->status;
@@ -2944,9 +2963,14 @@ class CrudController extends Controller
         // repair_cycle ditentukan server saat nomor repair dibuat.
         unset($data['repair_cycle']);
 
-        // Seq unik per drawing + spool. Hanya diperiksa saat seq ikut dikirim.
-        if ($joint === null || array_key_exists('seq', $data)) {
-            $seq = $data['seq'] ?? null;
+        // Seq unik per project + drawing + spool (dijaga juga oleh unique index
+        // joints_identity_unique). Diperiksa setiap kali salah satunya berubah.
+        $identityTouched = array_key_exists('seq', $data)
+            || array_key_exists('spool_no', $data)
+            || $drawingProvided
+            || $projectProvided;
+        if ($joint === null || $identityTouched) {
+            $seq = array_key_exists('seq', $data) ? $data['seq'] : $joint?->seq;
             if ($seq !== null && $seq !== '') {
                 $spool = $data['spool_no'] ?? $joint?->spool_no;
                 $projectIdForSeq = $data['project_id'] ?? $joint?->project_id;
@@ -3315,6 +3339,12 @@ class CrudController extends Controller
     private function throwDuplicateException(QueryException $exception): never
     {
         if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
+            if (str_contains($exception->getMessage(), 'joints_identity_unique')) {
+                throw ValidationException::withMessages([
+                    'seq' => 'Joint dengan drawing, spool, dan nomor yang sama sudah terdaftar pada project ini.',
+                ]);
+            }
+
             throw ValidationException::withMessages([
                 'data' => 'Data duplikat: nilai unik sudah dipakai. Periksa nomor dokumen atau item.',
             ]);
@@ -3446,9 +3476,21 @@ class CrudController extends Controller
         if (! $joint) {
             Joint::create($attributes + $fabrication + [
                 'method' => 'GTAW+SMAW',
-                'status' => in_array($map->status, ['RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED'], true) ? $map->status : 'PLANNED',
+                'status' => 'PLANNED',
                 'department_id' => Department::where('code', 'CONS')->value('id') ?? $map->department_id,
             ]);
+
+            return;
+        }
+
+        // Joint yang sudah diinspeksi atau diuji adalah rekaman mutu: rencana
+        // Engineering tidak boleh mengubah identitasnya diam-diam.
+        if ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) {
+            $this->assertJointIdentityUnchanged(
+                $joint,
+                $attributes,
+                "Joint {$map->joint_no} sudah diinspeksi atau diuji; welding map tidak bisa mengubahnya."
+            );
 
             return;
         }
@@ -3461,6 +3503,59 @@ class CrudController extends Controller
     private function isJointUntouched(Joint $joint): bool
     {
         return in_array($joint->status, ['PLANNED', 'RECEIVED', 'ISSUED'], true);
+    }
+
+    /**
+     * Joint yang sudah TESTED atau berada di paket yang mulai diuji adalah
+     * rekaman uji tekan: identitasnya tidak boleh berubah lagi.
+     */
+    private function isJointIdentityLocked(Joint $joint): bool
+    {
+        if ($joint->status === 'TESTED') {
+            return true;
+        }
+
+        return $joint->testPackages()
+            ->pluck('test_packages.status')
+            ->contains(fn ($status): bool => in_array(
+                $this->normaliseTestPackageStatus($status),
+                ['TEST_IN_PROGRESS', ...self::TESTED_PACKAGE_STATUSES],
+                true
+            ));
+    }
+
+    /**
+     * Tolak perubahan kolom identitas (drawing, seq, spool, project, size,
+     * welder, WPS) pada joint yang terkunci.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function assertJointIdentityUnchanged(Joint $joint, array $changes, string $reason): void
+    {
+        $changed = [];
+
+        foreach (self::JOINT_IDENTITY_FIELDS as $field => $label) {
+            if (! array_key_exists($field, $changes)) {
+                continue;
+            }
+
+            $before = $joint->getOriginal($field);
+            $after = $changes[$field];
+            $isNumeric = in_array($field, ['seq', 'project_id', 'size_in'], true);
+            $same = $isNumeric
+                ? ($before === null && ($after === null || $after === '')) || ($before !== null && $after !== null && $after !== '' && (float) $before === (float) $after)
+                : trim((string) $before) === trim((string) $after);
+
+            if (! $same) {
+                $changed[] = $label;
+            }
+        }
+
+        if ($changed !== []) {
+            throw ValidationException::withMessages([
+                'joint' => "{$reason} Kolom ".implode(', ', $changed).' tidak bisa diubah.',
+            ]);
+        }
     }
 
     private function deleteJointOfWeldingMap(WeldingMap $map): void

@@ -1,0 +1,292 @@
+# STAGE.md: Panduan Kerja Tim PCM Piping Dashboard
+
+> **Untuk AI agent:** baca file ini sampai habis sebelum menulis kode. Kerjakan **hanya** track milik user-mu (lihat bagian 8). Kalau tugas menyentuh hal di bagian 7 (Keputusan Terbuka) yang belum diputuskan, **berhenti dan tanya user**, jangan menebak.
+>
+> **Untuk manusia:** berikan file ini ke agent kalian di awal sesi, contohnya: "Baca STAGE.md, saya pemilik track X, kerjakan tugas X-1".
+
+Versi dokumen: 9 Des 2026. Basis kode: `main` = `bangil` @ `95fd22d`. Sumber temuan: audit 9 Des 2026 (empat area) ditambah `AUDIT_HASIL_LENGKAP.md`.
+
+---
+
+## 1. Sistem ini apa
+
+PCM Piping Dashboard adalah sistem kontrol proyek pemipaan untuk 7 role operasional ditambah superadmin. Satu joint (sambungan las) bergerak dari drawing Engineering, material dari gudang, fabrikasi dan las, inspeksi QA/QC, uji tekan (test package), sampai reinstatement. HSE dan Project Management berjalan paralel.
+
+- Stack: Laravel 11 (PHP 8.4) API dengan Sanctum, React yang di-bundle esbuild, MySQL/MariaDB.
+- Kode aplikasi ada di `pcm-backend/`. Dokumen domain ada di `ANALISIS.txt` dan `KESIMPULAN_SIAP_EKSEKUSI.txt`. Aturan UI ada di `pcm-backend/DESIGN.md`. Aturan Laravel ada di `pcm-backend/CLAUDE.md` (sama dengan `AGENTS.md`).
+- Target deploy: cPanel shared hosting (tanpa Node di server, tanpa websocket). Realtime memakai polling 30 detik.
+
+---
+
+## 2. Aturan git (wajib)
+
+| Aturan | Detail |
+|---|---|
+| Satu orang, satu branch | `bangil`, `neil`, `radit`, `stya`, `gabby`. Jangan buat branch `fix/*` atau `feature/*` tambahan. |
+| `main` = integrasi | Hanya **integrator** (bagian 8) yang merge ke `main`. Jangan push langsung ke `main` atau ke branch orang lain. |
+| Sinkron sebelum mulai | `git fetch origin && git merge origin/main` ke branch sendiri **setiap kali mulai sesi**. |
+| Commit kecil | Satu tugas (ID di bagian 8) = satu commit atau beberapa commit kecil. Format: `fix(material): <apa> [M-1]`, `feat(hse): ... [H-2]`. Bahasa Indonesia. |
+| Jangan commit `pcm-backend/public/build/app.js` | File hasil build ini selalu konflik. Build hanya untuk tes lokal. Integrator yang mem-build dan commit setelah merge ke `main`. Kalau sudah terlanjur berubah: `git checkout -- pcm-backend/public/build/app.js`. |
+| Jangan reformat file yang tidak kamu ubah | Jangan jalankan Pint atau Prettier ke seluruh file atau repo. Cukup `vendor/bin/pint --dirty`. Reformat massal membuat merge kacau. |
+| Jangan ubah migrasi lama | Perubahan skema selalu lewat migrasi **baru** `YYYY_MM_DD_HHMMSS_<nama>.php` dengan `down()` yang benar. |
+
+---
+
+## 3. Setup lokal
+
+```bash
+cd pcm-backend
+composer install && npm install
+cp .env.example .env   # lalu set DB_* sesuai mesinmu; APP_DEBUG=true hanya di lokal
+php artisan key:generate
+php artisan migrate --seed
+npm run build          # BUKAN "vite build" / "npm run dev": vite mengosongkan public/build
+php artisan serve
+```
+
+- Database dev: `pcm_dashboard`. Database test: `pcm_dashboard_test` (wajib terpisah, karena test bisa menghapus data).
+- `phpunit.xml` memakai port 3307. Kalau MySQL-mu di 3306 (XAMPP), jalankan test dengan:
+  `DB_PORT=3306 DB_DATABASE=pcm_dashboard_test php artisan test`
+- **Jangan pernah** menjalankan test dengan `DB_DATABASE=pcm_dashboard`.
+- Setelah migrasi yang menambah permission: `php artisan db:seed --class=RolePermissionSeeder`.
+
+---
+
+## 4. Sumber kebenaran domain
+
+### 4.1 Role, departemen, dan wilayah kerja
+
+Sumber kode: `app/Support/AccessCatalog.php` (role, permission, matriks) dan `resources/js/components/Sidebar.jsx` (menu).
+
+| Role | Dept | Pemilik modul | Catatan |
+|---|---|---|---|
+| `superadmin` | semua | Administrasi (Project, User, Role, Hak Akses, Departemen, Master Parameter) | Satu-satunya yang membuat project dan stok awal (opening) |
+| `project_manager` | PMO | PM: Project List, Grafik (S-curve), Budget, Daily Progress, Milestone, Laporan | Status "hanya baca" masih **keputusan terbuka D-1** |
+| `engineer` | ENG | Isometric Drawing, Welding Map, Line Service, BOQ, BOM, Material Standard, Document Control | Welding map membuat joint secara otomatis |
+| `material` | MAT | Kebutuhan Material, Receiving, Storing, Warehouse, Open Yard, Return & Adjustment, Issuing | Hanya **melihat** Material Inspection |
+| `fabrication` | CONS | Construction Shop, Construction Fill, Field Erection | Pemilik status joint sampai WELDED |
+| `qaqc` | QAQC | QA-QC Inspection, Material Inspection (tulis) | VISUAL_OK dan NDT_OK **hanya** lahir dari laporan inspeksi |
+| `testpackage` | QAQC | Test Package | Satu departemen dengan qaqc |
+| `hse` | HSE | Ringkasan, Log Harian, Permit (PTW), Hazard, TBM, Safe Man-hours | |
+
+Semua role: lapor hazard, tanggapi hazard yang ditugaskan, milestone pribadi.
+
+### 4.2 Alur joint (status resmi)
+
+```
+PLANNED → RECEIVED → ISSUED → FITUP_OK → WELDED → VISUAL_OK → NDT_OK → TESTED → REINSTATED
+                                           ↑          │ FAIL       │ FAIL
+                                           └── REPAIR ←┴────────────┘   (repair ke-2 → CUT_OUT, joint baru)
+Joint BOLTED: FITUP_OK → VISUAL_OK → TESTED (tanpa WELDED dan NDT)
+```
+
+| Transisi | Siapa | Lewat apa |
+|---|---|---|
+| PLANNED → RECEIVED → ISSUED | Fabrication (saat ini) | Edit joint. **D-2**: rencananya otomatis dari Receiving/Issuing material |
+| ISSUED → FITUP_OK → WELDED, REPAIR → WELDED | Fabrication | Edit joint |
+| WELDED → VISUAL_OK → NDT_OK, → REPAIR | QA/QC | **Hanya** lewat laporan inspeksi (VT, RT/UT/PT, PMI) |
+| NDT_OK → TESTED | Test Package | **D-3**: seharusnya hanya saat paket PASSED |
+| TESTED → REINSTATED | (belum ada) | Belum diimplementasi, lihat Q-6 |
+
+Kode: `jointTransitionMap()` dan `allowedJointTransitions()` di `CrudController.php`. Frontend **wajib** memakai `allowed_transitions` dari API untuk dropdown status. Jangan membuat daftar status sendiri.
+
+### 4.3 Status modul lain (jangan menambah atau mengubah nama tanpa bagian 6)
+
+| Entitas | Status |
+|---|---|
+| Test package | `DRAFT, READY_FOR_TEST, TEST_IN_PROGRESS, PASSED, FAILED, REINSTATED, CLOSED` (dianggap lulus: `PASSED, REINSTATED, CLOSED`) |
+| Inspeksi joint | hasil `PASS / FAIL`; jenis `VISUAL, RT, UT, PT, PMI` |
+| Inspeksi material | `ACCEPTED, REJECTED, HOLD` |
+| Issuing material | `ISSUED, CANCELLED` |
+| Adjustment stok | `PENDING, APPROVED, REJECTED` |
+| Permit (PTW) | `PENDING, APPROVED, REJECTED, CLOSED` |
+| Hazard | `OPEN, IN_PROGRESS, RESOLVED, CLOSED, REOPENED` (RESOLVED/CLOSED wajib ada tindakan perbaikan) |
+
+### 4.4 Alur material
+
+`Receiving → Inspeksi material (QA/QC) → Storing (stok masuk) → Issuing ke drawing/spool sesuai BOM → Return / Adjustment (perlu approval)`.
+Semua perubahan saldo lewat `app/Services/MaterialFlowService.php` di dalam `DB::transaction` dengan `lockForUpdate`. **Jangan** mengubah `stock_in`/`stock_out`/`balance` di tempat lain.
+
+---
+
+## 5. Konvensi teknis
+
+### Backend
+- CRUD generik: `/api/{resource}` → `CrudController` (`index/show/store/update/destroy`). Akses selalu lewat `checkRead()`/`checkWrite()` lalu `scope()`.
+- **Field milik server** tidak boleh diterima dari client: `department_id`, `status` awal, `approved_*`, `verified_*`, nomor dokumen (report_no, pkg_no, issue_no, PTW), path file, total harga. Buang field ini di awal `store`/`update`.
+- **Nomor dokumen dibuat di server**, di dalam transaksi, dan dijaga unique index. Jangan pernah dibuat di browser.
+- Logika baru yang besar **ditaruh di Service baru** (`app/Services/<Modul>Service.php`), bukan ditambahkan ke `CrudController.php` (sudah 4000+ baris dan dipakai semua orang). Di controller cukup memanggil service.
+- Setiap data per proyek wajib punya `project_id` dan wajib difilter `project_id` kalau request membawanya.
+- Pesan error untuk user: Bahasa Indonesia, tanpa kode permission, nama model, atau SQLSTATE.
+- Setiap perbaikan bug **wajib** disertai test di `tests/Feature/`. Test membuat datanya sendiri (project, drawing, joint) dan tidak bergantung pada data seed.
+
+### Frontend
+- Ikuti `pcm-backend/DESIGN.md`. Pakai kelas yang sudah ada: `pcm-card`, `pcm-tile`, `pcm-chip`, `pcm-btn`, `pcm-state`, `pcm-form-section`, `pcm-modal`.
+- Pakai helper yang ada, jangan buat ulang:
+  - `api` (`api.js`)
+  - `can()` (`auth.js`)
+  - `formatDateId`, `toDateInput`, `localDate` (`dates.js`)
+  - `formatRupiah` (`currency.js`)
+  - `downloadCsv` (`csv.js`)
+  - `confirmDelete`, `notify` (`confirm.jsx`)
+  - `SearchSelect` / `PcmSelect`
+  - `ProjectGuard`
+- Setiap layar punya 3 state: loading (spinner), kosong (penjelasan dan tombol aksi), error (pesan dari API).
+- **Setiap layar mengikuti project yang sedang dipilih.** Kirim `project_id` ke API. Dilarang menulis fallback `project.id === 1`, `jobCode = '2428'`, atau `|| 28`.
+- Form baru **kosong**. Dilarang mengisi angka atau kalimat contoh yang bisa tersimpan (budget Rp 20 juta, "APD lengkap").
+- Tanggal tampil format Indonesia (`formatDateId`). Tanggal tanpa jam jangan dilewatkan ke `toISOString()`.
+- Teks UI: Bahasa Indonesia yang jelas, tanpa em dash, dan tanpa angka yang tidak berasal dari API.
+- Menu dan tombol tampil berdasarkan permission (`can('x.write')`). Jangan tampilkan aksi yang pasti ditolak backend.
+
+---
+
+## 6. Kontrak bersama (wajib diumumkan dulu)
+
+Hal-hal di bawah ini dipakai banyak track. **Sebelum mengubahnya, umumkan di grup dan catat di Log Kontrak (bagian 10).**
+
+1. Nama status dan transisi (bagian 4.2 dan 4.3).
+2. Kode permission dan matriks role di `AccessCatalog.php`. Hanya track **P** yang mengedit file ini (lihat bagian 8). Track lain mengajukan ke P.
+3. Skema tabel yang dipakai lintas modul: `projects`, `joints`, `drawings`, `inspections`, `test_packages`, `material_storings`, `material_issuings`, `bill_of_materials`.
+4. Bentuk respons API yang dipakai layar lain (misalnya `/overview`, `/joints`, `allowed_transitions`).
+5. `app.jsx` (loader data global dan polling) serta `Sidebar.jsx`. Ubah seminimal mungkin dan beri tahu integrator.
+
+**File panas:** `CrudController.php`, `AccessCatalog.php`, `app.jsx`, `Sidebar.jsx`, `api.js`, `PcmContractTest.php`. Edit hanya fungsi milik track-mu, jangan memindahkan atau mengurutkan ulang fungsi, lalu merge `origin/main` sesering mungkin.
+
+---
+
+## 7. Keputusan terbuka (jangan diimplementasi sebelum diisi)
+
+| ID | Pertanyaan | Opsi | Keputusan |
+|---|---|---|---|
+| D-1 | Project Manager itu "hanya baca" atau juga input? Saat ini PM bisa input BOQ kontrak, budget, progres harian, milestone, approve permit, tutup hazard | a) Read-only murni (cabut izin tulis); b) PM = admin proyek (ubah deskripsi role) | _belum_ |
+| D-2 | Status joint RECEIVED/ISSUED otomatis dari material atau manual Fabrication? | a) Otomatis dari Receiving/Issuing; b) Tetap manual | _belum_ |
+| D-3 | TESTED hanya lewat paket uji PASSED? Saat ini role Test Package bisa set TESTED langsung | a) Hanya lewat paket PASSED; b) Boleh manual | _belum_ |
+| D-4 | Siapa yang mengajukan Permit (PTW)? Saat ini hanya HSE yang membuat | a) Pelaksana (Fabrication dan lain-lain) mengajukan, HSE menyetujui; b) Tetap HSE | _belum_ |
+| D-5 | Siapa yang mengisi Daily Progress? Saat ini hanya PM | a) Fabrication/lapangan; b) PM | _belum_ |
+| D-6 | Apakah QA/QC tetap perlu izin `joint.write` (edit semua kolom joint lintas departemen)? | a) Cabut, cukup `joint.view` + inspeksi; b) Tetap | _belum_ |
+| D-7 | Menu Laporan untuk siapa saja? Saat ini hanya PM dan superadmin | a) Tiap kepala departemen melihat bagiannya; b) Tetap | _belum_ |
+
+---
+
+## 8. Stage dan pembagian track
+
+> Pembagian di bawah ini **usulan** berdasarkan riwayat commit. Sesuaikan di grup, lalu edit tabel ini.
+
+| Track | Pemilik (branch) | Wilayah | File utama |
+|---|---|---|---|
+| **J**: Joint & Fabrikasi | `neil` | Status joint, welding map ke joint, Fabrication/Erection UI | `FabricationTab.jsx`, `FieldErectionTab.jsx`, `components/construction/*`; fungsi joint/welding-map di `CrudController` |
+| **Q**: QA/QC & Test Package | `bangil` | Inspeksi, repair, test package, readiness | `QaqcTab.jsx`, `TestPackageTab.jsx`, `components/qaqc/*`; fungsi inspection/test-package di `CrudController` |
+| **M**: Material & BOM/BOQ | `radit` | Stok, issuing, retur, adjustment, kebutuhan material, BOM/BOQ | `components/material/*`, `Material*Controller`, `MaterialFlowService`, `MaterialRequirementService`, `AutoBomService`, `BoqSyncService` |
+| **P**: PM, Laporan, Overview, Akses | `stya` | Overview, S-curve, budget, daily log, milestone, laporan/PDF, `AccessCatalog`, admin | `OverviewTab.jsx`, `ProjectManagerTab.jsx`, `components/pm/*`, `AccessCatalog.php`, `Admin/*` |
+| **H**: HSE | `gabby` | Permit, hazard, TBM, man-hours, log | `HseTab.jsx`, `components/hse/*`; fungsi hse di `CrudController` |
+| **Integrator** | _isi (usulan: `radit`)_ | Merge semua branch ke `main`, build `app.js`, jalankan test penuh | - |
+
+### Stage 0: Fondasi (1 orang, selesai dulu sebelum track lain jalan)
+Pemilik: **integrator**. Target selesai sebelum Stage 1 dimulai.
+
+- [ ] **S0-1** Perbaiki 4 test gagal di `PcmContractTest.php` (`test_engineer_syncs_boq_and_bom_pricing`, `test_track_c_drawing_uniqueness_and_joint_reference`, `test_track_c_testpackage_role_and_project_scope`, `test_track_c_hse_project_scope`). Penyebabnya test bergantung pada data seed (butuh 2 project dan welding map). Buat datanya di dalam test. Target: semua test hijau.
+- [ ] **S0-2** Keamanan: `department_id` ikut tersimpan saat update joint, karena bagian joint selesai sebelum baris `unset` di `update()` (`CrudController.php` ~1504 vs ~1555). Pindahkan pembuangan field milik server ke awal `update()` untuk semua resource.
+- [ ] **S0-3** `api.js`: retry otomatis hanya untuk GET/HEAD. Sekarang POST/PUT ikut di-retry dan bisa membuat data ganda.
+- [ ] **S0-4** Hapus file frontend mati yang masih berisi hardcode 2428: `ReportTab.jsx`, `ScheduleTab.jsx`, `Navbar.jsx` (cek dulu tidak ada yang meng-import).
+- [ ] **S0-5** `package.json`: tambahkan catatan atau ubah script `dev` supaya tidak ada yang tak sengaja menjalankan `vite build`.
+- [ ] Merge ke `main`, umumkan di grup, lalu semua orang merge `origin/main`.
+
+### Stage 1: Perbaikan paralel per track
+Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D-x)** menunggu keputusan di bagian 7.
+
+**Track J (Joint & Fabrikasi)**
+- [ ] J-1 Joint baru selalu `PLANNED` (sekarang bisa langsung dibuat FITUP_OK/WELDED). Welding map juga membuat joint `PLANNED`.
+- [ ] J-2 Kunci identitas joint (drawing_no, seq, spool, project, size, welder, WPS) setelah TESTED atau saat ada di paket berstatus `TEST_IN_PROGRESS` ke atas. Edit welding map tidak boleh mengubah joint yang sudah diinspeksi atau diuji.
+- [ ] J-3 Unique index joints `(project_id, drawing_no, spool_no, seq)` lewat migrasi baru (hati-hati dengan `spool_no` NULL), plus penanganan error duplikat.
+- [ ] J-4 Default kolom `joints.status` di DB jadi `PLANNED` (S-11).
+- [ ] J-5 (D-2) Sambungkan Issuing material ke status joint RECEIVED/ISSUED. Koordinasi dengan track M.
+- [ ] J-6 Fabrication bisa melihat alasan REPAIR (hasil inspeksi FAIL) di layar joint. Butuh izin baca inspeksi, ajukan ke track P.
+
+**Track Q (QA/QC & Test Package)**
+- [ ] Q-1 Hapus atau koreksi laporan FAIL tidak boleh menaikkan joint yang sudah di-reweld ke VISUAL_OK/NDT_OK (`recomputeJointStatus`). Blokir perubahan FAIL setelah joint keluar dari REPAIR.
+- [ ] Q-2 Lock baris joint (`lockForUpdate`) saat simpan inspeksi dan saat paket menjadi PASSED.
+- [ ] Q-3 (D-3) TESTED hanya lewat paket PASSED. Perbarui test yang sekarang mengizinkan TESTED manual.
+- [ ] Q-4 Paket FAILED dikunci (atau parameter uji gagal disimpan sebagai riwayat).
+- [ ] Q-5 Nomor laporan inspeksi dan nomor paket dibuat di server dengan lock, tanpa duplikat.
+- [ ] Q-6 REINSTATED: paket menjadi REINSTATED, maka joint-nya juga REINSTATED (tambahkan ke daftar status dan stepper). Koordinasi dengan track P (progress 97%).
+- [ ] Q-7 Rapikan kode mati di `store()` (S-17).
+
+**Track M (Material & BOM/BOQ)**
+- [ ] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
+- [ ] M-2 `drawing_no` dan `target_spool_no` issuing diambil dari BOM di server, bukan dari client.
+- [ ] M-3 Nomor issuing dibuat di server (sekarang dibuat di browser dan bisa dobel, lalu error 500). `issue_no` tidak bisa diedit.
+- [ ] M-4 Kebutuhan material: identitas = standard + size + schedule + unit, dan stok dialokasikan per baris, sehingga status SHORTAGE/STOCK_READY tidak saling bertentangan (S-07).
+- [ ] M-5 BOQ sync juga mengambil welding map yang belum punya `project_id` (lewat project drawing-nya). Department baris BOQ ikut ENG atau drawing, bukan null.
+- [ ] M-6 Kartu stok: qty bertanda (masuk +, keluar -) untuk semua tipe movement, diurutkan `occurred_at, id`.
+- [ ] M-7 Total harga BOM/BOQ dihitung di server. Baris APPROVED dikunci.
+- [ ] M-8 Approve adjustment memakai izin terpisah `stock.adjust.approve` (ajukan ke track P).
+- [ ] M-9 Frontend berhenti membaca tabel legacy `stock` (Overview "Mutasi Material", export CSV), ganti ke `material_stock_movements` (S-04).
+
+**Track P (PM, Laporan, Overview, Akses)**
+- [ ] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
+- [ ] P-2 Hapus semua fallback `!row.project_id && project.id === 1` (sekitar 10 tempat). Backfill `project_id` lewat migrasi kalau perlu.
+- [ ] P-3 Overview mengirim `project_id` ke `/overview` dan `/joints`. Joint REPAIR tetap terhitung di tahap sebelumnya.
+- [ ] P-4 Polling 30 detik: lewati siklus kalau siklus sebelumnya belum selesai, berhenti saat tab tersembunyi, dan muat data per project.
+- [ ] P-5 Form budget dikosongkan. Total budget dihitung di server.
+- [ ] P-6 Kurva S: rencana dari tanggal dan bobot milestone, periode menyesuaikan durasi proyek (tidak dipotong 24 minggu).
+- [ ] P-7 Edit milestone tidak menghapus checklist aktivitas (upsert, bukan hapus-buat ulang).
+- [ ] P-8 Izin tulis tidak boleh ikut melebar karena izin baca lintas departemen (`scope()` untuk update/delete).
+- [ ] P-9 Keamanan: throttle login per IP, `throttle:api`, token Sanctum dibuat lebih pendek, CORS dibatasi, `.env.example` diset `APP_ENV=production`. Auto login demo dari branch `neil` hanya aktif dengan flag eksplisit.
+- [ ] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.
+- [ ] P-11 (D-1, D-5, D-6, D-7) Terapkan keputusan role di `AccessCatalog.php` dan migrasi permission.
+- [ ] P-12 Pesan error ramah: locale `id` untuk validasi, sembunyikan kode permission dan nama model (S-10).
+
+**Track H (HSE)**
+- [ ] H-1 **Bug blocker:** tombol "Tanggapi" hazard tidak bisa disimpan, karena validasi PIC eksternal tetap jalan di mode respond (`HseHazardSection.jsx` `openRespond`/`submit`). Jalankan validasi PIC hanya kalau `mode !== 'respond'`.
+- [ ] H-2 PIC tidak boleh mengganti foto "sebelum" (`photo_before`) saat menanggapi.
+- [ ] H-3 Form log HSE tanpa teks contoh bawaan.
+- [ ] H-4 Aturan permit: approve hanya dari PENDING, tutup hanya dari APPROVED, permit APPROVED/CLOSED tidak bisa dihapus, tombol Edit disembunyikan untuk permit CLOSED.
+- [ ] H-5 Pelapor non-HSE: sembunyikan pilihan "PIC internal", atau buka daftar PIC minimal.
+- [ ] H-6 Identitas pelapor hazard diambil dari user login (kecuali anonim).
+- [ ] H-7 Batas hari pakai WIB: set `APP_TIMEZONE=Asia/Jakarta` atau hitung overdue di server dengan zona yang sama (koordinasi dengan integrator, karena ini setting global).
+- [ ] H-8 (D-4) Alur pengajuan PTW oleh pelaksana.
+
+### Stage 2: Integrasi dan uji alur (semua orang)
+- [ ] Integrator merge semua branch ke `main`, menjalankan `php artisan test` (wajib hijau) dan `npm run build`, lalu commit `app.js`.
+- [ ] Uji alur ujung ke ujung per role pada **satu project baru**:
+  1. Superadmin membuat project.
+  2. Engineer upload drawing dan welding map.
+  3. Material: receiving, lalu QC menginspeksi material, lalu storing, lalu issuing.
+  4. Fabrication: fit-up dan las.
+  5. QC: visual dan NDT (termasuk satu kasus FAIL, repair, las ulang).
+  6. Test Package: PASSED lalu REINSTATED.
+  7. HSE: permit dan hazard sampai CLOSED.
+  8. PM mencetak laporan.
+- [ ] Cek: angka di Overview dan Laporan sama dengan data. Data project lain tidak ikut. Tidak ada teks bahasa Inggris atau error teknis.
+
+### Stage 3: Siap deploy (integrator)
+- [ ] `.env` produksi: `APP_ENV=production`, `APP_DEBUG=false`, user DB terbatas (bukan root), demo login mati, akun seed demo diganti password.
+- [ ] Migrasi dan `RolePermissionSeeder` di server, `storage:link`, cron scheduler.
+- [ ] Backup DB sebelum migrasi produksi.
+
+---
+
+## 9. Definition of Done (setiap tugas)
+
+1. Kode hanya menyentuh wilayah track-mu (atau sudah dikoordinasikan).
+2. Ada test Feature yang gagal sebelum diperbaiki dan lulus sesudahnya. `php artisan test` hijau di DB test.
+3. `vendor/bin/pint --dirty` bersih. `npm run build` berhasil (tapi `app.js` **tidak** di-commit).
+4. UI sudah dicoba di browser dengan login role yang relevan: loading, kosong, dan error tampil benar.
+5. Commit memakai ID tugas, push ke branch sendiri, centang checkbox di file ini (**hanya baris milikmu**).
+6. Kalau mengubah kontrak (bagian 6), sudah ada catatan di Log Kontrak.
+
+## 10. Aturan untuk AI agent
+
+- Jangan mengubah file di luar track tanpa izin user. Kalau perlu, tulis usulan dan tanya.
+- Jangan mengimplementasi tugas bertanda (D-x) yang keputusannya masih `_belum_`.
+- Jangan mengubah migrasi lama, `AccessCatalog.php` (kecuali track P), `public/build/app.js`, atau `.env` orang lain.
+- Jangan menjalankan `vite build`, `migrate:fresh`, atau test ke DB `pcm_dashboard`.
+- Jangan merge ke `main` atau push ke branch orang lain.
+- Kalau menemukan bug di track lain: **jangan diperbaiki**. Catat di bagian 11 dengan nama track pemiliknya.
+- Akhiri setiap sesi dengan ringkasan: tugas yang selesai, file yang diubah, test yang ditambah, dan hal yang perlu diketahui track lain.
+
+## 11. Log kontrak dan temuan lintas track
+
+Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
+
+- 2026-12-09 | - | Dokumen dibuat dari audit 9 Des | -

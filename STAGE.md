@@ -262,9 +262,9 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [ ] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5).
 
 **Track M (Material & BOM/BOQ)**
-- [ ] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
-- [ ] M-2 `drawing_no` dan `target_spool_no` issuing diambil dari BOM di server, bukan dari client.
-- [ ] M-3 Nomor issuing dibuat di server (sekarang dibuat di browser dan bisa dobel, lalu error 500). `issue_no` tidak bisa diedit.
+- [x] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).
+- [x] M-2 `drawing_no` dan `target_spool_no` issuing diambil dari BOM di server, bukan dari client.
+- [x] M-3 Nomor issuing dibuat di server (sekarang dibuat di browser dan bisa dobel, lalu error 500). `issue_no` tidak bisa diedit.
 - [ ] M-4 Kebutuhan material: identitas = standard + size + schedule + unit, dan stok dialokasikan per baris, sehingga status SHORTAGE/STOCK_READY tidak saling bertentangan (S-07).
 - [ ] M-5 BOQ sync juga mengambil welding map yang belum punya `project_id` (lewat project drawing-nya). Department baris BOQ ikut ENG atau drawing, bukan null.
 - [ ] M-6 Kartu stok: qty bertanda (masuk +, keluar -) untuk semua tipe movement, diurutkan `occurred_at, id`.

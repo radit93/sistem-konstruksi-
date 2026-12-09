@@ -11,6 +11,7 @@ use App\Models\MaterialReceiving;
 use App\Models\MaterialReturn;
 use App\Models\MaterialStockMovement;
 use App\Models\MaterialStoring;
+use App\Models\Project;
 use App\Models\SystemParameter;
 use App\Models\User;
 use App\Support\MaterialText;
@@ -345,6 +346,7 @@ class MaterialFlowService
 
             $data['status'] = 'ISSUED';
             $data['cancelled_at'] = null;
+            $data['issue_no'] = $this->nextIssueNo((int) $data['project_id']);
             $issuing = MaterialIssuing::create($data);
 
             if ($stock) {
@@ -388,13 +390,27 @@ class MaterialFlowService
                 ]);
             }
 
+            // Nomor issuing milik server dan tidak berubah setelah terbit.
+            unset($data['issue_no']);
+
+            // Issuing yang sudah terikat BOM tidak boleh dilepas dari BOM-nya;
+            // tanpa BOM, batas sisa kebutuhan tidak lagi diperiksa.
+            if ($locked->bom_id && array_key_exists('bom_id', $data) && empty($data['bom_id'])) {
+                throw ValidationException::withMessages([
+                    'bom_id' => 'Issuing ini terikat ke baris BOM dan tidak bisa dilepas. Batalkan issuing lalu buat ulang bila perlu.',
+                ]);
+            }
+
             $bomChanged = array_key_exists('bom_id', $data)
                 && (int) $data['bom_id'] !== (int) $locked->bom_id;
 
-            // Drawing yang diganti sendirian tetap harus cocok dengan BOM yang
-            // sudah menempel pada issuing ini.
-            if (! array_key_exists('bom_id', $data) && $locked->bom_id && ! empty($data['drawing_id'])) {
+            // Link yang tidak dikirim ulang tetap dinilai dari BOM/drawing yang
+            // sudah menempel, supaya drawing dan spool selalu turunan server.
+            if (! array_key_exists('bom_id', $data) && $locked->bom_id) {
                 $data['bom_id'] = $locked->bom_id;
+            }
+            if (empty($data['bom_id']) && empty($data['drawing_id']) && $locked->drawing_id) {
+                $data['drawing_id'] = $locked->drawing_id;
             }
 
             $data = $this->resolveIssuingLinks($data + ['material_storing_id' => $locked->material_storing_id]);
@@ -785,7 +801,7 @@ class MaterialFlowService
                 ]);
             }
 
-            $data['drawing_no'] = $data['drawing_no'] ?? $drawing->drawing_no;
+            $data['drawing_no'] = $drawing->drawing_no;
             $data['project_id'] = $data['project_id'] ?? $drawing->project_id;
 
             return $data;
@@ -824,10 +840,15 @@ class MaterialFlowService
             ]);
         }
 
-        $data['drawing_id'] = $data['drawing_id'] ?? $bom->drawing_id;
-        $data['drawing_no'] = $data['drawing_no'] ?? $bom->drawing?->drawing_no;
+        // Drawing dan spool tujuan adalah turunan BOM, bukan isian klien.
+        $drawing = $bom->drawing
+            ?? (! empty($data['drawing_id']) ? Drawing::query()->find($data['drawing_id']) : null);
+        $data['drawing_id'] = $drawing?->id;
+        $data['drawing_no'] = $drawing?->drawing_no;
+        if (filled($bom->spool_no)) {
+            $data['target_spool_no'] = $bom->spool_no;
+        }
         $data['material_standard_id'] = $data['material_standard_id'] ?? $bom->material_standard_id;
-        $data['target_spool_no'] = $data['target_spool_no'] ?? $bom->spool_no;
         $data['project_id'] = $data['project_id'] ?? $bom->project_id;
 
         if (! $hasExplicitStock) {
@@ -988,6 +1009,31 @@ class MaterialFlowService
             'created_by' => $user->id,
             'occurred_at' => now(),
         ]);
+    }
+
+    /**
+     * Nomor issuing MIS-{job_no}-NNN, dibuat di dalam transaksi issuing.
+     * Baris project dikunci supaya dua issuing bersamaan tidak mendapat
+     * nomor yang sama.
+     */
+    private function nextIssueNo(int $projectId): string
+    {
+        $project = Project::query()->lockForUpdate()->find($projectId);
+        $jobNo = preg_replace('/\s+/', '', (string) ($project?->job_no ?? '')) ?: 'P'.$projectId;
+        $prefix = "MIS-{$jobNo}-";
+
+        $last = MaterialIssuing::query()
+            ->where('issue_no', 'like', str_replace(['%', '_'], ['\%', '\_'], $prefix).'%')
+            ->pluck('issue_no')
+            ->map(fn (string $number): int => (int) substr($number, strlen($prefix)))
+            ->max() ?? 0;
+
+        do {
+            $last++;
+            $number = $prefix.str_pad((string) $last, 3, '0', STR_PAD_LEFT);
+        } while (MaterialIssuing::query()->where('issue_no', $number)->exists());
+
+        return $number;
     }
 
     private function lotCode(MaterialReceiving $receiving): string

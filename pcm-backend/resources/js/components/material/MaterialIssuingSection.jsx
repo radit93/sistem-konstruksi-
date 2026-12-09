@@ -6,7 +6,7 @@ import { confirmDelete } from '../../confirm';
 import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
-import { defaultProjectId, nextDocumentNo, projectJobNo, scopeRows } from '../engineering/projectScope';
+import { defaultProjectId, projectJobNo, scopeRows } from '../engineering/projectScope';
 
 export function MaterialIssuingSection({
     user,
@@ -182,10 +182,7 @@ export function MaterialIssuingSection({
             setEditingItem(null);
             setForm({
                 issue_date: localDate(),
-                issue_no: nextDocumentNo(
-                    `MIS-${projectJobNo(projects, formProjectId)}`,
-                    issuings.map((row) => row.issue_no)
-                ),
+                issue_no: '',
                 requestor: '',
                 vendor: '',
                 target_spool_no: '',
@@ -330,6 +327,8 @@ export function MaterialIssuingSection({
             : null;
         const payload = {
             ...form,
+            // Nomor MIS dibuat server; drawing dan spool diturunkan dari BOM.
+            issue_no: undefined,
             drawing_id: form.drawing_id || null,
             bom_id: form.bom_id || null,
             material_storing_id: form.material_storing_id || null,
@@ -621,10 +620,9 @@ export function MaterialIssuingSection({
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
-                                                required
-                                                placeholder="Contoh: MIS-001"
+                                                readOnly
+                                                placeholder={`Otomatis saat disimpan: MIS-${projectJobNo(projects, formProjectId)}-...`}
                                                 value={form.issue_no}
-                                                onChange={(e) => setForm({ ...form, issue_no: e.target.value })}
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
@@ -672,7 +670,7 @@ export function MaterialIssuingSection({
                                                 value={form.bom_id}
                                                 onChange={(e) => handleSelectBom(e.target.value)}
                                             >
-                                                <option value="">-- Tanpa link BOM / MTO --</option>
+                                                {!editingItem?.bom_id && <option value="">-- Tanpa link BOM / MTO --</option>}
                                                 {bomOptions.map((bom) => (
                                                     <option key={bom.id} value={bom.id}>
                                                         {bom.spool_no || 'Tanpa spool'} · Item {bom.item_no} — {bom.description}
@@ -692,6 +690,8 @@ export function MaterialIssuingSection({
                                                 type="text"
                                                 className="form-control font-monospace"
                                                 placeholder="SP-01 / SP-02"
+                                                readOnly={Boolean(form.bom_id)}
+                                                title={form.bom_id ? 'Mengikuti spool pada baris BOM' : undefined}
                                                 value={form.target_spool_no}
                                                 onChange={(e) => setForm({ ...form, target_spool_no: e.target.value })}
                                             />
@@ -712,6 +712,8 @@ export function MaterialIssuingSection({
                                                 type="text"
                                                 className="form-control font-monospace"
                                                 placeholder="Nomor drawing isometrik"
+                                                readOnly={Boolean(form.bom_id || form.drawing_id)}
+                                                title={form.bom_id || form.drawing_id ? 'Mengikuti drawing yang dipilih' : undefined}
                                                 value={form.drawing_no}
                                                 onChange={(e) => setForm({ ...form, drawing_no: e.target.value })}
                                             />

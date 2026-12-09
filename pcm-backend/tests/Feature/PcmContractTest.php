@@ -193,11 +193,13 @@ class PcmContractTest extends TestCase
             'vendor' => 'Test Vendor', 'description' => 'Test Pipe Desc',
             'schedule_rating' => 'Sch 40', 'qty' => 2,
         ], ['Authorization' => "Bearer $mat"])->assertCreated()->json();
-        $this->assertSame('MIS-TEST-001', $iss['issue_no']);
+        // Nomor dari klien diabaikan; server menerbitkan MIS-{job_no}-NNN.
+        $this->assertStringStartsWith('MIS-', $iss['issue_no']);
+        $this->assertNotSame('MIS-TEST-001', $iss['issue_no']);
         $this->assertSame('Test Vendor', $iss['vendor']);
         $this->assertSame('Test Pipe Desc', $iss['description']);
         $this->assertSame('Sch 40', $iss['schedule_rating']);
-        MaterialIssuing::where('issue_no', 'MIS-TEST-001')->delete();
+        MaterialIssuing::whereKey($iss['id'])->delete();
         MaterialStoring::where('item_code', 'MAT-TEST-01')->delete();
     }
 
@@ -1695,6 +1697,7 @@ class PcmContractTest extends TestCase
             ], ['Authorization' => "Bearer {$mat}"])->assertCreated()->json();
 
             $issuing = MaterialIssuing::findOrFail($issue['id']);
+            $issueNo = $issuing->issue_no;
 
             $receivingReport = $this->getJson(
                 "/api/material-reports/receiving?project_id={$projectId}&search={$shipment}",
@@ -3234,6 +3237,47 @@ class PcmContractTest extends TestCase
 
             $issue($lot, 2)->assertCreated();
             $issue($lot, 1)->assertStatus(422);
+        });
+    }
+
+    public function test_issuing_number_and_links_come_from_server_and_bom_cannot_be_detached(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject('AUD-DWG-M');
+            $lot = $this->auditLot($project);
+            $bom = BillOfMaterial::create([
+                'project_id' => $project->id, 'drawing_id' => $drawing->id, 'spool_no' => 'SP-07',
+                'component_type' => 'Elbow 90 LR', 'description' => 'Elbow', 'size' => '4"',
+                'material_spec' => 'ASTM A234 WPB', 'qty' => 5, 'unit' => 'pcs',
+            ]);
+            $this->actAs('material');
+            $payload = [
+                'project_id' => $project->id, 'issue_date' => '2026-12-09', 'requestor' => 'Audit',
+                'material_storing_id' => $lot->id, 'bom_id' => $bom->id, 'qty' => 2,
+                'issue_no' => 'HACK-001', 'drawing_no' => 'DWG-PALSU', 'target_spool_no' => 'SP-99',
+            ];
+
+            // [M-3] Nomor dibuat server berurutan; [M-2] drawing & spool dari BOM.
+            $first = $this->postJson('/api/material-issuings', $payload)->assertCreated()->json();
+            $second = $this->postJson('/api/material-issuings', ['qty' => 1] + $payload)->assertCreated()->json();
+            $this->assertSame("MIS-{$project->job_no}-001", $first['issue_no']);
+            $this->assertSame("MIS-{$project->job_no}-002", $second['issue_no']);
+            $this->assertSame(['AUD-DWG-M', 'SP-07', $drawing->id], [$first['drawing_no'], $first['target_spool_no'], $first['drawing_id']]);
+
+            $this->putJson("/api/material-issuings/{$first['id']}", [
+                'issue_no' => 'HACK-002', 'drawing_no' => 'DWG-PALSU', 'target_spool_no' => 'SP-99', 'requestor' => 'Tim B',
+            ])->assertOk()
+                ->assertJsonPath('issue_no', $first['issue_no'])
+                ->assertJsonPath('drawing_no', 'AUD-DWG-M')
+                ->assertJsonPath('target_spool_no', 'SP-07')
+                ->assertJsonPath('requestor', 'Tim B');
+
+            // [M-1] BOM tidak bisa dilepas untuk menghindari batas sisa kebutuhan.
+            $this->putJson("/api/material-issuings/{$first['id']}", ['bom_id' => null, 'qty' => 8])
+                ->assertStatus(422)->assertJsonValidationErrors('bom_id');
+            $this->putJson("/api/material-issuings/{$first['id']}", ['qty' => 5])
+                ->assertStatus(422)->assertJsonValidationErrors('qty');
+            $this->assertSame([2.0, $bom->id], [(float) MaterialIssuing::find($first['id'])->qty, MaterialIssuing::find($first['id'])->bom_id]);
         });
     }
 

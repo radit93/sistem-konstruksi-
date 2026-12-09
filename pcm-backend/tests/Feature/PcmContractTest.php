@@ -3308,6 +3308,33 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_boq_sync_includes_legacy_welding_maps_and_belongs_to_engineering(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject('AUD-DWG-BOQ');
+            $map = fn (array $link, string $no, int $dia) => WeldingMap::create($link + [
+                'spool_no' => 'SP-01', 'joint_no' => $no, 'size' => '99"', 'dia_inch' => $dia,
+                'location' => 'Shop', 'mat_a_group' => 'Carbon Steel',
+            ]);
+            $map(['project_id' => $project->id, 'drawing_id' => $drawing->id, 'iso_drawing_no' => $drawing->drawing_no], 'J-1', 4);
+            // Data lama: tanpa project_id, terhubung lewat drawing_id atau hanya nomor iso.
+            $map(['drawing_id' => $drawing->id, 'iso_drawing_no' => $drawing->drawing_no], 'J-2', 6);
+            $map(['iso_drawing_no' => $drawing->drawing_no], 'J-3', 2);
+
+            // Disinkron oleh superadmin (bukan ENG) tetap menjadi baris departemen ENG.
+            $this->actAs('superadmin');
+            $this->postJson('/api/engineering-boqs/sync-from-welding-map', ['project_id' => $project->id])->assertOk();
+            $this->postJson('/api/engineering-boqs/sync-from-welding-map', [
+                'project_id' => $project->id, 'drawing_id' => $drawing->id,
+            ])->assertOk()->assertJsonPath('count', 1);
+
+            $row = EngineeringBoq::query()->where('project_id', $project->id)->where('source', 'AUTO')->sole();
+            $this->assertEquals(12, $row->dia_inch_total);
+            $this->assertSame($drawing->id, $row->drawing_id);
+            $this->assertSame(Department::query()->where('code', 'ENG')->value('id'), $row->department_id);
+        });
+    }
+
     public function test_old_material_inspection_cannot_wipe_stock_or_move_lot(): void
     {
         $this->rolledBack(function () {

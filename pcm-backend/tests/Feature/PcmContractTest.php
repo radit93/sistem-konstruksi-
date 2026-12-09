@@ -350,7 +350,11 @@ class PcmContractTest extends TestCase
     {
         $tp = $this->token('testpackage');
         $proj = Project::first();
-        $drawing = Drawing::where('project_id', $proj->id)->firstOrFail();
+        // Seeder tidak membuat drawing; test harus mandiri dari isi DB dev.
+        $drawing = Drawing::firstOrCreate(
+            ['drawing_no' => 'TEST-ISO-TP-GATE'],
+            ['project_id' => $proj->id, 'line_no' => 'TP-GATE', 'area' => 'MPP', 'rev' => '0', 'status' => 'IFC']
+        );
 
         $joint = Joint::create([
             'drawing_no' => $drawing->drawing_no,
@@ -366,10 +370,20 @@ class PcmContractTest extends TestCase
             'project_id' => $proj->id,
             'system_name' => 'Gate System',
             'test_kind' => 'Hydrostatic Test',
+            'test_pressure_bar' => 15,
+            'holding_time_min' => 60,
             'punch_list_open' => 0,
             'blinds_installed' => true,
             'joint_ids' => [$joint->id],
         ], ['Authorization' => "Bearer $tp"])->assertCreated()->json();
+
+        // Paket baru tidak boleh langsung tercatat lulus, dan nomor paket unik.
+        $this->postJson('/api/test-packages', [
+            'project_id' => $proj->id, 'system_name' => 'Lompat', 'status' => 'PASSED',
+        ], ['Authorization' => "Bearer $tp"])->assertStatus(422);
+        $this->postJson('/api/test-packages', [
+            'project_id' => $proj->id, 'system_name' => 'Kembar', 'pkg_no' => $pkg['pkg_no'],
+        ], ['Authorization' => "Bearer $tp"])->assertStatus(422)->assertJsonValidationErrors('pkg_no');
 
         $this->assertStringStartsWith('TP-'.$proj->job_no.'-', $pkg['pkg_no']);
         $this->assertSame('DRAFT', $pkg['status']);
@@ -403,6 +417,21 @@ class PcmContractTest extends TestCase
             $this->putJson("/api/test-packages/{$pkg['id']}", [
                 'status' => $status,
             ], ['Authorization' => "Bearer $tp"])->assertOk()->assertJsonPath('status', $status);
+
+            if ($status === 'PASSED') {
+                // Paket lulus menandai joint-nya TESTED.
+                $this->assertSame('TESTED', $joint->fresh()->status);
+
+                // Simpan ulang form tanpa perubahan (format angka beda) tetap boleh.
+                $this->putJson("/api/test-packages/{$pkg['id']}", [
+                    'test_pressure_bar' => '15', 'holding_time_min' => '60',
+                ], ['Authorization' => "Bearer $tp"])->assertOk();
+
+                // Isi paket terkunci setelah uji.
+                $this->putJson("/api/test-packages/{$pkg['id']}", [
+                    'test_pressure_bar' => 1,
+                ], ['Authorization' => "Bearer $tp"])->assertStatus(422);
+            }
         }
 
         // Rekaman yang sudah diuji tidak boleh dihapus.
@@ -609,6 +638,30 @@ class PcmContractTest extends TestCase
 
             $this->assertSame('APPROVED', $approved['status']);
             $this->assertNotNull($approved['approved_at']);
+
+            // Edit biasa tidak bisa memalsukan status/persetujuan.
+            $this->app['auth']->forgetGuards();
+            $hse = $this->token('hse');
+            $this->putJson("/api/hse-permits/{$permit['id']}", [
+                'status' => 'pending',
+            ], ['Authorization' => "Bearer $hse"])->assertStatus(422);
+
+            // Mengubah isi permit yang sudah disetujui wajib disetujui ulang.
+            $edited = $this->putJson("/api/hse-permits/{$permit['id']}", [
+                'valid_to' => '2026-11-18 17:00:00',
+                'approved_by' => 999,
+            ], ['Authorization' => "Bearer $hse"])->assertOk()->json();
+            $this->assertSame('PENDING', $edited['status']);
+            $this->assertNull($edited['approved_by']);
+
+            // Permit baru selalu PENDING walau klien mengirim APPROVED.
+            $forged = $this->postJson('/api/hse-permits', [
+                'project_id' => $proj->id, 'permit_type' => 'HOT_WORK', 'work_location' => 'Shop',
+                'work_scope' => 'Las', 'applicant_name' => 'X', 'status' => 'APPROVED',
+                'valid_from' => '2026-11-17 08:00:00', 'valid_to' => '2026-11-17 17:00:00',
+            ], ['Authorization' => "Bearer $hse"])->assertCreated()->json();
+            $this->assertSame('PENDING', $forged['status']);
+            HsePermit::whereKey($forged['id'])->delete();
         } finally {
             HsePermit::whereKey($permit['id'])->delete();
         }

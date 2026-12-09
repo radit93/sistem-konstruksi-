@@ -86,6 +86,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/material-adjustments/{adjustment}/reject', [MaterialInventoryController::class, 'rejectAdjustment']);
     Route::post('/material-adjustments/{adjustment}/cancel', [MaterialInventoryController::class, 'cancelAdjustment']);
     Route::get('/material-masters/{type}', [MaterialMasterController::class, 'index']);
+    Route::post('/material-masters/vendors', [MaterialMasterController::class, 'storeVendor']);
     Route::get('/fitting-standards/lookup', [CrudController::class, 'lookupFitting']);
     Route::get('/{res}', [CrudController::class, 'index'])->where('res', $resRegex);
     Route::get('/{res}/{id}', [CrudController::class, 'show'])->where('res', $resRegex);

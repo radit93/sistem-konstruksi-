@@ -3597,6 +3597,35 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_material_user_adds_vendor_from_receiving_without_duplicates(): void
+    {
+        $this->rolledBack(function (): void {
+            $name = 'PT Vendor Uji '.substr(uniqid(), -6);
+
+            $this->actAs('hse');
+            $this->postJson('/api/material-masters/vendors', ['name' => $name])->assertForbidden();
+
+            $this->actAs('material');
+            $this->postJson('/api/material-masters/vendors', ['name' => '  '])
+                ->assertStatus(422)->assertJsonValidationErrors(['name']);
+
+            $created = $this->postJson('/api/material-masters/vendors', ['name' => "  {$name}  "])
+                ->assertCreated()->json();
+            $this->assertSame($name, $created['name']);
+
+            // Nama sama beda huruf besar kecil memakai vendor yang sudah ada dan mengaktifkannya lagi.
+            SystemParameter::query()->whereKey($created['id'])->update(['is_active' => false]);
+            $again = $this->postJson('/api/material-masters/vendors', ['name' => strtoupper($name)])
+                ->assertOk()->json();
+            $this->assertSame($created['id'], $again['id']);
+            $this->assertSame(1, SystemParameter::query()
+                ->where('category', 'material_vendor')->whereRaw('LOWER(name) = ?', [strtolower($name)])->count());
+
+            $names = array_column($this->getJson('/api/material-masters/vendors')->assertOk()->json(), 'name');
+            $this->assertContains($name, $names);
+        });
+    }
+
     public function test_requester_cancels_own_adjustment_instead_of_rejecting_it(): void
     {
         $this->rolledBack(function () {

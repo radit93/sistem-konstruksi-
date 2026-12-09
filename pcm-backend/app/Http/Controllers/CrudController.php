@@ -337,6 +337,15 @@ class CrudController extends Controller
     ];
 
     /**
+     * Izin baca lintas departemen tidak boleh melebarkan izin ubah/hapus.
+     * Hanya relasi tulis lintas departemen yang eksplisit yang diizinkan di sini.
+     */
+    private array $crossDepartmentWrite = [
+        'joints' => 'joint.cross',
+        'material-inspections' => 'material_inspection.write',
+    ];
+
+    /**
      * Read permissions per resource. A resource without an entry is readable by
      * any authenticated user (the project list and the technical masters that
      * every role's dropdowns need: line, pipe, fitting, parameters). Resources
@@ -470,18 +479,17 @@ class CrudController extends Controller
         return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 
-    private function scope(Request $request, Builder $query, string $res): Builder
+    private function scope(Request $request, Builder $query, string $res, bool $forWrite = false): Builder
     {
         $user = $request->user();
 
-        // Material and pipe standards are company-wide reference data. Every
-        // authenticated department reads the same rows so Engineering's master
-        // data can be used by Material, Construction, QA/QC, etc.
-        if (in_array($res, $this->companyWide, true)) {
+        // Material and pipe standards are company-wide reference data for READ.
+        // Write access still respects department ownership (P-8).
+        if (! $forWrite && in_array($res, $this->companyWide, true)) {
             return $query;
         }
 
-        if (! $user || $user->isSuperAdmin() || $user->role === 'project_manager') {
+        if (! $user || $user->isSuperAdmin() || (! $forWrite && $user->role === 'project_manager')) {
             if ($user && in_array($res, $this->departmentScoped, true)) {
                 $filter = $this->requestedDepartment($request);
                 if ($filter !== null) {
@@ -501,7 +509,7 @@ class CrudController extends Controller
             return $query;
         }
 
-        $cross = $this->crossDepartment[$res] ?? null;
+        $cross = ($forWrite ? $this->crossDepartmentWrite : $this->crossDepartment)[$res] ?? null;
         if ($cross) {
             $allowed = is_array($cross)
                 ? collect($cross)->some(fn ($permission) => $user->hasPermission($permission))
@@ -1446,7 +1454,7 @@ class CrudController extends Controller
         $this->checkWrite($request, $res, 'update');
         [$model] = $this->resolve($res);
 
-        $obj = $this->scope($request, $model::query(), $res)->findOrFail($id);
+        $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
         $data = $request->all();
 
@@ -2528,7 +2536,7 @@ class CrudController extends Controller
         $this->checkWrite($request, $res, 'delete');
         [$model] = $this->resolve($res);
 
-        $obj = $this->scope($request, $model::query(), $res)->findOrFail($id);
+        $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
         if ($res === 'projects') {
             $this->assertProjectEmpty($obj);
@@ -3828,7 +3836,7 @@ class CrudController extends Controller
     {
         $this->checkWrite($request, 'material-receivings', 'update');
 
-        $receiving = $this->scope($request, MaterialReceiving::query(), 'material-receivings')
+        $receiving = $this->scope($request, MaterialReceiving::query(), 'material-receivings', true)
             ->findOrFail($id);
 
         return response()->json(
@@ -3840,7 +3848,7 @@ class CrudController extends Controller
     {
         $this->checkWrite($request, 'material-storings', 'update');
 
-        $stock = $this->scope($request, MaterialStoring::query(), 'material-storings')
+        $stock = $this->scope($request, MaterialStoring::query(), 'material-storings', true)
             ->findOrFail($id);
 
         $data = $request->validate([
@@ -4400,6 +4408,12 @@ class CrudController extends Controller
     // Ringkasan angka untuk Overview. Angka mengikuti departemen user, kecuali Superadmin & Project Manager.
     public function overview(Request $request)
     {
+        abort_unless(
+            $request->user()?->hasPermission('dashboard.view'),
+            403,
+            'Akses ditolak: butuh izin dashboard.view'
+        );
+
         // Global dashboard menampilkan ringkasan lintas departemen untuk superadmin dan project manager.
         $canViewAll = $request->user()->isSuperAdmin() || $request->user()->role === 'project_manager';
 

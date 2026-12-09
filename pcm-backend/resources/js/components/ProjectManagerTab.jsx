@@ -140,6 +140,12 @@ export function ProjectManagerTab({
 
     const canCreateProject = can(user, 'project.create');
     const isPmOversight = Boolean(user?.is_superadmin) || can(user, 'scope.view');
+    const canViewReport = Boolean(user?.is_superadmin) || can(user, 'report.view');
+    const canViewBoqBom = Boolean(user?.is_superadmin) || can(user, 'drawing.view');
+    const canViewMatInsp = Boolean(user?.is_superadmin) || can(user, 'material_inspection.view') || can(user, 'material_inspection.write');
+    const canViewInspections = Boolean(user?.is_superadmin) || can(user, 'inspection.view') || can(user, 'inspection.write');
+    const canViewTestPkg = Boolean(user?.is_superadmin) || can(user, 'testpackage.view') || can(user, 'testpackage.write') || can(user, 'inspection.view');
+    const canViewHse = Boolean(user?.is_superadmin) || can(user, 'hse.view') || can(user, 'hse.write');
 
     // Sinkronisasi penyimpanan proyek aktif ke global App & localStorage
     const handleSelectProject = (projId) => {
@@ -200,9 +206,10 @@ export function ProjectManagerTab({
 
     const effectiveProjectId = activeProject?.id || selectedProjectId;
 
-    // Muat data lintas departemen hanya jika user punya izin pengawasan PM (scope.view)
+    // Muat data lintas departemen sesuai hak baca user (PMO penuh atau bagian masing-masing pada Laporan D-7)
     useEffect(() => {
-        if (!effectiveProjectId || currentSection === 'pm_projects' || !isPmOversight) {
+        const shouldLoad = effectiveProjectId && currentSection !== 'pm_projects' && (isPmOversight || (currentSection === 'report' && canViewReport));
+        if (!shouldLoad) {
             setCrossData({
                 engineeringBoqs: [],
                 boms: [],
@@ -219,14 +226,15 @@ export function ProjectManagerTab({
         setCrossData((prev) => ({ ...prev, loading: true }));
 
         const q = `project_id=${effectiveProjectId}`;
+        const safeGet = (allowed, url) => (allowed ? api.get(url) : Promise.resolve([]));
         Promise.allSettled([
-            api.get(`/engineering-boqs?${q}`),
-            api.get(`/bill-of-materials?${q}`),
-            api.get(`/daily-progress?${q}`),
-            api.get(`/material-inspections?${q}`),
-            api.get(`/inspections?${q}`),
-            api.get(`/test-packages?${q}`),
-            api.get(`/hse?${q}`),
+            safeGet(canViewBoqBom || isPmOversight, `/engineering-boqs?${q}`),
+            safeGet(canViewBoqBom || Boolean(user?.is_superadmin) || can(user, 'stock.view'), `/bill-of-materials?${q}`),
+            safeGet(isPmOversight || canViewReport, `/daily-progress?${q}`),
+            safeGet(canViewMatInsp, `/material-inspections?${q}`),
+            safeGet(canViewInspections, `/inspections?${q}`),
+            safeGet(canViewTestPkg, `/test-packages?${q}`),
+            safeGet(canViewHse, `/hse?${q}`),
         ]).then((results) => {
             if (!alive) return;
             const val = (idx) => (results[idx]?.status === 'fulfilled' && Array.isArray(results[idx].value) ? results[idx].value : []);
@@ -245,7 +253,7 @@ export function ProjectManagerTab({
         return () => {
             alive = false;
         };
-    }, [effectiveProjectId, currentSection, isPmOversight]);
+    }, [effectiveProjectId, currentSection, isPmOversight, canViewReport, canViewBoqBom, canViewMatInsp, canViewInspections, canViewTestPkg, canViewHse, user]);
 
     // Filter folder
     const filteredFolders = useMemo(() => {

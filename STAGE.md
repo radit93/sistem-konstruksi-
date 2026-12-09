@@ -281,11 +281,11 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] P-5 Form budget dikosongkan. Total budget dihitung di server.
 - [x] P-6 Kurva S: rencana dari tanggal dan bobot milestone, periode menyesuaikan durasi proyek (tidak dipotong 24 minggu).
 - [x] P-7 Edit milestone tidak menghapus checklist aktivitas (upsert, bukan hapus-buat ulang).
-- [ ] P-8 Izin tulis tidak boleh ikut melebar karena izin baca lintas departemen (`scope()` untuk update/delete).
-- [ ] P-9 Keamanan: throttle login per IP, `throttle:api`, token Sanctum dibuat lebih pendek, CORS dibatasi, `.env.example` diset `APP_ENV=production`. Auto login demo dari branch `neil` hanya aktif dengan flag eksplisit.
-- [ ] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.
-- [ ] P-11 (D-1, D-5, D-6, D-7) Terapkan keputusan role di `AccessCatalog.php` dan migrasi permission.
-- [ ] P-12 Pesan error ramah: locale `id` untuk validasi, sembunyikan kode permission dan nama model (S-10).
+- [x] P-8 Izin tulis tidak boleh ikut melebar karena izin baca lintas departemen (`scope()` untuk update/delete).
+- [x] P-9 Keamanan: throttle login per IP, `throttle:api`, token Sanctum dibuat lebih pendek, CORS dibatasi, `.env.example` diset `APP_ENV=production`. Auto login demo dari branch `neil` hanya aktif dengan flag eksplisit.
+- [x] P-10 `/overview` butuh `dashboard.view`. Admin tidak bisa mengubah departemen atau email dirinya sendiri. Cek level role dibuat konsisten.
+- [x] P-11 (D-1, D-5, D-6, D-7) Terapkan keputusan role di `AccessCatalog.php` dan migrasi permission.
+- [x] P-12 Pesan error ramah: locale `id` untuk validasi, sembunyikan kode permission dan nama model (S-10).
 - [ ] P-UI Samakan PM, Overview, dan Laporan dengan acuan Engineering. Ganti warna Google `#1a73e8`/`#d93025` dan hex lain di `components/pm/*` dengan token. Perbarui `DESIGN.md` bagian 3 supaya nilai `--pcm-primary` sama dengan `main.css`.
 
 **Track H (HSE)**
@@ -359,6 +359,7 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 - 2026-12-09 | Q | Laporan inspeksi: hasil (PASS/FAIL) hanya bisa dikoreksi pada laporan terakhir joint. Laporan FAIL terkunci setelah joint dilas ulang (repair CLOSED). Error 422 dengan pesan Indonesia. | J (alur las ulang tidak berubah)
 - 2026-12-09 | H | H-1 sampai H-7 selesai di `gabby` (`6cff71a`, `efc03fb`, `8e230cb`, `69a7703`, `86fb68d`). H-7 memakai konstanta `HSE_TIMEZONE = 'Asia/Jakarta'` di `CrudController`, timezone global tetap UTC | Integrator: putuskan apakah `config/app.php` ikut diganti ke WIB
 - 2026-12-09 | H | H-6: hanya user `hse.write` boleh mengisi `reporter_name` (lapor atas nama pekerja tanpa akun); role lain otomatis memakai akun login | Semua role yang melapor hazard
+- 2026-12-09 | P | P-11 (`AccessCatalog` & migrasi `2026_12_09_160000`): D-1(b) deskripsi role PM diperbarui sebagai admin proyek; D-5(b) `progress.write` tetap di PM; D-6(a) `joint.write` dicabut dari `qaqc` (diganti `joint.view`, tetap pakai `inspection.write`); D-7(a) `report.view` diberikan ke `engineer`, `material`, `fabrication`, `qaqc`, `testpackage`, `hse` dengan bagian Laporan sesuai izin baca masing-masing. | Integrator: jalankan migrasi & `RolePermissionSeeder`. Track Q/J: `qaqc` tidak bisa `POST/PUT /api/joints` langsung, perbaikan `REPAIR → WELDED` lewat `fabrication`.
 
 ### Temuan uji alur ujung ke ujung (9 Des 2026, branch `gabby` setelah merge `main`)
 

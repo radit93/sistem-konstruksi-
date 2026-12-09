@@ -68,6 +68,25 @@ class UserController extends Controller
 
         $this->assertCanManage($request, $user);
 
+        $actor = $request->user();
+        if ($user->id === $actor->id && ! $actor->isSuperAdmin()) {
+            abort_if(
+                array_key_exists('department_id', $data) && (int) ($data['department_id'] ?? 0) !== (int) ($user->department_id ?? 0),
+                403,
+                'Akses ditolak: tidak bisa mengubah departemen akun sendiri.'
+            );
+            abort_if(
+                array_key_exists('email', $data) && strtolower(trim((string) $data['email'])) !== strtolower(trim((string) $user->email)),
+                403,
+                'Akses ditolak: tidak bisa mengubah email akun sendiri.'
+            );
+            if (array_key_exists('is_active', $data) && ! (bool) $data['is_active']) {
+                return response()->json([
+                    'message' => 'Tidak bisa menonaktifkan akun sendiri.',
+                ], 422);
+            }
+        }
+
         // Form user mengirim role yang sama saat hanya mengubah nama; hanya
         // perubahan role yang butuh izin menetapkan role.
         if (isset($data['role']) && $data['role'] !== $user->role) {
@@ -138,10 +157,10 @@ class UserController extends Controller
         $data = $request->validate(['role' => ['required', 'string', 'exists:roles,code']]);
 
         $this->assertCanManage($request, $user);
-        $this->assertCanGrantRole($request, $data['role']);
 
         if ($data['role'] !== $user->role) {
             $this->assertNotOwnRole($request, $user);
+            $this->assertCanGrantRole($request, $data['role']);
         }
 
         $guard = $this->guardSuperAdmin($request, $user, $data['role'], null);
@@ -185,11 +204,13 @@ class UserController extends Controller
         }
 
         $levels = Role::query()->whereIn('code', [$roleCode, $actor->role])->pluck('level', 'code');
+        $targetLevel = (int) ($levels[$roleCode] ?? 0);
+        $actorLevel = (int) ($levels[$actor->role] ?? 0);
 
         abort_if(
-            $roleCode === AccessCatalog::SUPERADMIN || (int) $levels[$roleCode] > (int) ($levels[$actor->role] ?? 0),
+            $roleCode === AccessCatalog::SUPERADMIN || $targetLevel >= $actorLevel,
             403,
-            'Akses ditolak: role tersebut lebih tinggi dari role Anda.'
+            'Akses ditolak: role tersebut setara atau lebih tinggi dari role Anda.'
         );
     }
 

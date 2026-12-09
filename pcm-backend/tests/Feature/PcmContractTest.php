@@ -3152,6 +3152,7 @@ class PcmContractTest extends TestCase
             $this->putJson("/api/inspections/{$visual['id']}", ['result' => 'PASS'])->assertOk();
             $this->assertSame('VISUAL_OK', $joint->fresh()->status);
 
+            $this->actAs('fabrication');
             $this->deleteJson("/api/joints/{$joint->id}")->assertStatus(422);
             $this->deleteJson("/api/joints/{$other->id}")->assertOk();
         });

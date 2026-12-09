@@ -338,7 +338,7 @@ export function SCurveSection({
                 <div>
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                         <div>
-                            <h2 className="h4 fw-bold text-dark mb-1">S-Curve &amp; Schedule &mdash; Pilih Proyek</h2>
+                            <h2 className="h4 fw-bold text-dark mb-1">S-Curve &amp; Schedule - Pilih Proyek</h2>
                             <p className="text-muted small mb-0">
                                 Daftar seluruh proyek. Klik salah satu proyek untuk melihat grafik Kurva S progres global proyek serta progresing per akun pekerja.
                             </p>

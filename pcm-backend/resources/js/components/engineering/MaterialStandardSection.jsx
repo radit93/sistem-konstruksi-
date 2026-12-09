@@ -867,7 +867,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                          </th>
                                          {canEdit && (
                                              <th className="text-center pe-3 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                                                 <span className="pcm-th-title" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>Action</span>
+                                                 <span className="pcm-th-title" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>Aksi</span>
                                              </th>
                                          )}
                                      </tr>
@@ -1074,7 +1074,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                             </th>
                                             {canEdit && (
                                                 <th className="text-center pe-3 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                                                    <span className="pcm-th-title pcm-table-cell-collider text-center" style={{ fontSize: '0.78rem' }}>Action</span>
+                                                    <span className="pcm-th-title pcm-table-cell-collider text-center" style={{ fontSize: '0.78rem' }}>Aksi</span>
                                                 </th>
                                             )}
                                         </tr>
@@ -1265,7 +1265,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                          </th>
                                          {canEdit && (
                                              <th className="text-center pe-3">
-                                                <span className="pcm-th-title">Action</span>
+                                                <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
                                     </tr>

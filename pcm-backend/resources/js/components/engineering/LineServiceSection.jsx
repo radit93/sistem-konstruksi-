@@ -283,7 +283,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                 </th>
                                 {canEdit && (
                                     <th className="text-center" style={{ width: '160px' }}>
-                                        <span className="pcm-th-title">Action</span>
+                                        <span className="pcm-th-title">Aksi</span>
                                     </th>
                                 )}
                             </tr>
@@ -365,7 +365,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
             {/* Modal Add / Edit */}
             {showModal && (
                 <div className="modal fade show d-block pcm-modal" style={{ zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">

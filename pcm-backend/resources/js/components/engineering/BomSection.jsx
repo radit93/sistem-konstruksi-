@@ -489,7 +489,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                     </p>
                 </div>
                 {canEdit && (
-                    <div className="d-flex gap-2">
+                    <div className="d-flex flex-wrap gap-2">
                         <button
                             type="button"
                             className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2"
@@ -651,7 +651,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '15%' }}>Material Spec</th>
                                 <th className="py-3" style={{ width: '14%' }}>Quantity &amp; Weight</th>
                                 <th className="py-3" style={{ width: '18%' }}>Estimated Cost</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '10%' }}>Action</th>}
+                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '10%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -934,7 +934,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <th>Unit</th>
                                                 <th>Basis</th>
                                                 <th>Ratio</th>
-                                                <th className="text-end">Action</th>
+                                                <th className="text-end">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1032,8 +1032,8 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">

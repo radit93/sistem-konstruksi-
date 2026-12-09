@@ -316,7 +316,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '16%' }}>Technical Volume</th>
                                 <th className="py-3" style={{ width: '14%' }}>Material Weight</th>
                                 <th className="py-3" style={{ width: '21%' }}>Contract Value</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '12%' }}>Action</th>}
+                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '12%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -426,8 +426,8 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">

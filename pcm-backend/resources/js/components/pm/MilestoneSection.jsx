@@ -1580,7 +1580,7 @@ export function MilestoneSection({
                             <div className="modal-header border-bottom">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark mb-0">
-                                        {scheduleModalItem.code} &mdash; {scheduleModalItem.name}
+                                        {scheduleModalItem.code} - {scheduleModalItem.name}
                                     </h5>
                                     <div className="small text-muted mt-1">
                                         Akun: <strong className="text-dark">{scheduleModalItem.user?.name || scheduleModalItem.pic_lead}</strong> &bull;{' '}

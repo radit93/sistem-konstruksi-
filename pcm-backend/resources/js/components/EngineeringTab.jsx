@@ -926,7 +926,7 @@ export function EngineeringTab({
                                                 <span className="pcm-th-title">Joints</span>
                                             </th>
                                             <th scope="col" className="text-center" style={{ width: '125px' }}>
-                                                <span className="pcm-th-title">Action</span>
+                                                <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         </tr>
                                     </thead>
@@ -1210,7 +1210,7 @@ export function EngineeringTab({
                                 onClick={() => handleOpenCreateDrawing(selectedProjectId)}
                             >
                                 <IconPlus size="sm" />
-                                <span>+ Tambah Drawing</span>
+                                <span>Tambah Drawing</span>
                             </button>
                         )}
                     </div>
@@ -1243,7 +1243,7 @@ export function EngineeringTab({
                                         </th>
                                         {canEdit && (
                                             <th scope="col" className="text-center" style={{ minWidth: '170px' }}>
-                                                <span className="pcm-th-title">Actions</span>
+                                                <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
                                     </tr>
@@ -1866,7 +1866,7 @@ export function EngineeringTab({
                                                         <th className="text-start">Material Specification</th>
                                                         <th className="text-center" style={{ width: '110px' }}>Size (NPS)</th>
                                                         <th className="text-center" style={{ width: '120px' }}>Schedule</th>
-                                                        <th className="text-center" style={{ width: '70px' }}>Action</th>
+                                                        <th className="text-center" style={{ width: '70px' }}>Aksi</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -2311,7 +2311,7 @@ export function EngineeringTab({
                                         </button>
                                     )}
                                 </div>
-                                <div className="d-flex gap-2">
+                                <div className="d-flex flex-wrap gap-2">
                                     <button
                                         type="button"
                                         className="btn btn-secondary btn-sm px-3 py-1.5 fw-bold"

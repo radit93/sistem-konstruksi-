@@ -75,7 +75,7 @@ export function WarehousingSection({
                         Warehousing (Indoor Storage)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-003 (FE) / MAT-009 (BE) - Manajemen penyimpanan tertutup di dalam gudang: Khusus katup (*Valve*), *Flange*, *Fitting*, baut (*Fasteners*), dan paking (*Gaskets*) dengan proteksi cuaca.
+                        Kode WBS 26-00-MAT-003 (FE) / MAT-009 (BE) - Manajemen penyimpanan tertutup di dalam gudang: Khusus katup (Valve), Flange, Fitting, baut (Fasteners), dan paking (Gaskets) dengan proteksi cuaca.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-2">
@@ -148,7 +148,7 @@ export function WarehousingSection({
                         <div className="card-body py-3 px-3">
                             <div className="fw-bold text-dark mb-1">Zona Bay C: Katup & Instrumentasi</div>
                             <p className="text-muted small mb-0">
-                                Disimpan dalam posisi tertutup penuh (*fully closed*), end-flange blind cap terpasang, serta stem berpelumas anti-debu.
+                                Disimpan dalam posisi tertutup penuh (fully closed), end-flange blind cap terpasang, serta stem berpelumas anti-debu.
                             </p>
                         </div>
                     </div>
@@ -158,7 +158,7 @@ export function WarehousingSection({
                         <div className="card-body py-3 px-3">
                             <div className="fw-bold text-dark mb-1">Zona Bin D & E: Fastener & Gasket</div>
                             <p className="text-muted small mb-0">
-                                Baut B7/2H tersimpan di kompartemen kering. Gasket spiral wound diletakkan mendatar (*flat*) tanpa tekanan tumpuk berlebih.
+                                Baut B7/2H tersimpan di kompartemen kering. Gasket spiral wound diletakkan mendatar (flat) tanpa tekanan tumpuk berlebih.
                             </p>
                         </div>
                     </div>

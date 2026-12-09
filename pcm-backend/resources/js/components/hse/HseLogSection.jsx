@@ -20,12 +20,12 @@ const emptyForm = () => ({
 });
 
 const KIND_TONE = {
-    tbm: 'bg-primary',
-    permit: 'bg-dark',
-    finding: 'bg-warning text-dark',
-    inspection: 'bg-secondary',
-    induction: 'bg-success',
-    incident: 'bg-danger',
+    tbm: 'pcm-chip--primary',
+    permit: 'pcm-chip--neutral',
+    finding: 'pcm-chip--warning',
+    inspection: 'pcm-chip--neutral',
+    induction: 'pcm-chip--success',
+    incident: 'pcm-chip--danger',
 };
 
 export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }) {
@@ -117,7 +117,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canEdit && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Catat log
                     </button>
                 )}
@@ -169,10 +169,10 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                 />
                             ) : visibleRows.map((row) => (
                                 <tr key={row.id}>
-                                    <td className="fw-semibold text-dark">{row.log_no || '-'}</td>
+                                    <td className="fw-semibold text-dark text-nowrap">{row.log_no || '-'}</td>
                                     <td className="text-nowrap">{fmtDate(row.log_date)}</td>
                                     <td>
-                                        <span className={`badge ${KIND_TONE[row.kind] || 'bg-secondary'}`}>
+                                        <span className={`pcm-chip ${KIND_TONE[row.kind] || 'pcm-chip--neutral'}`}>
                                             {labelOf(LOG_KINDS, row.kind)}
                                         </span>
                                     </td>
@@ -189,8 +189,8 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                     <td><PhotoLink resource="hse" row={row} field="photo_path" /></td>
                                     {canEdit && (
                                         <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                Edit
+                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                Ubah
                                             </button>
                                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
                                                 Hapus
@@ -214,7 +214,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-log-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-log-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan log'}
                             </button>
                         </>

@@ -294,19 +294,9 @@ export function OverviewTab({
     // The API returns projects newest first, so projects[0] can be an empty
     // demo folder. Summarise the project the register actually belongs to.
     const projectList = projects || [];
-    const primaryProject = useMemo(() => {
-        if (projectList.length === 0) {
-            return null;
-        }
-        const byDrawings = [...projectList].sort(
-            (a, b) => (b.drawings_count || 0) - (a.drawings_count || 0)
-        )[0];
-        if (byDrawings && (byDrawings.drawings_count || 0) > 0) {
-            return byDrawings;
-        }
-        const referencedId = drawingList.map((d) => d.project_id).find(Boolean);
-        return projectList.find((p) => p.id === referencedId) || projectList[0];
-    }, [projectList, drawingList]);
+    // Dashboard ini menghitung seluruh project; job number hanya ditampilkan
+    // bila memang hanya ada satu project, supaya judul tidak menyesatkan.
+    const primaryProject = projectList.length === 1 ? projectList[0] : null;
 
     const jobNo = primaryProject?.job_no || null;
     const clientName = primaryProject?.client || null;

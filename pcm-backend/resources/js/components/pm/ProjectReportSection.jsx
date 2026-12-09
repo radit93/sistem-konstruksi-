@@ -488,7 +488,7 @@ export function ProjectReportSection({
                 <div className="col-6 col-md-3">
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Nilai Teknis (BOQ + BOM)</span>
-                        <strong className="pcm-tile__value text-truncate" style={{ color: '#0369a1' }} title={formatRupiah(summary.totalTechValue)}>
+                        <strong className="pcm-tile__value text-primary" style={{ fontSize: '1.25rem', overflowWrap: 'anywhere' }} title={formatRupiah(summary.totalTechValue)}>
                             {formatRupiah(summary.totalTechValue)}
                             <span className="pcm-tile__unit">BOQ {formatRupiah(summary.engBoqValue)}</span>
                         </strong>

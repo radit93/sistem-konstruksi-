@@ -72,7 +72,7 @@ export function HseSummarySection({
                         </div>
                         <button
                             type="button"
-                            className="btn btn-dark btn-sm"
+                            className="btn btn-primary btn-sm"
                             onClick={onPrintPeriod}
                             disabled={!periodValid}
                         >
@@ -163,7 +163,7 @@ export function HseSummarySection({
                         <div className="card-body">
                             <div className="d-flex justify-content-between align-items-center mb-2">
                                 <h6 className="fw-bold mb-0">Hazard lewat tenggat</h6>
-                                <span className="badge bg-danger">{overdueRows.length}</span>
+                                <span className="pcm-chip pcm-chip--danger">{overdueRows.length}</span>
                             </div>
                             {overdueRows.length === 0 ? (
                                 <p className="text-muted small mb-0">
@@ -202,7 +202,7 @@ export function HseSummarySection({
                         <div className="card-body">
                             <div className="d-flex justify-content-between align-items-center mb-2">
                                 <h6 className="fw-bold mb-0">Permit mendekati kedaluwarsa</h6>
-                                <span className="badge bg-warning text-dark">{expiringRows.length}</span>
+                                <span className="pcm-chip pcm-chip--warning">{expiringRows.length}</span>
                             </div>
                             {expiringRows.length === 0 ? (
                                 <p className="text-muted small mb-0">

@@ -3545,6 +3545,16 @@ main {
     background-color: #f1f5f9 !important;
 }
 
+/* Di HP kolom Aksi yang menempel menutupi hampir seluruh lebar tabel, jadi
+   di sana Aksi ikut bergulir seperti kolom lain. */
+@media (max-width: 767.98px) {
+    .pcm-card .table-responsive > table.pcm-table:has(tbody tr td:last-child .btn) thead th:last-child,
+    .pcm-card .table-responsive > table.pcm-table:has(tbody tr td:last-child .btn) tbody td:last-child {
+        position: static;
+        box-shadow: none;
+    }
+}
+
 /* Material modal typography standard */
 .pcm-modal,
 .pcm-report-modal {

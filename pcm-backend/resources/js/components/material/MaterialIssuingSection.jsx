@@ -585,7 +585,7 @@ export function MaterialIssuingSection({
             {/* Modal Input/Edit Form */}
             {showModal && (
                 <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
-                    <div className="modal-dialog modal-lg modal-dialog-centered">
+                    <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                         <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">

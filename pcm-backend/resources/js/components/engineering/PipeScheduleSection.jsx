@@ -91,7 +91,7 @@ export function PipeScheduleSection() {
                         Standar dimensi diameter luar, ketebalan dinding (*wall thickness*), dan berat untuk Pipa (ASME B36.10) serta Fitting perpipaan.
                     </p>
                 </div>
-                <div className="d-flex gap-2">
+                <div className="d-flex flex-wrap gap-2">
                     <span className="badge bg-dark align-self-center px-3 py-2">{rows.length} varian pipa</span>
                     <span className="badge bg-secondary align-self-center px-3 py-2">{sizeCount} ukuran NPS</span>
                 </div>

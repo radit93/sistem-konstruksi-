@@ -276,7 +276,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                 <th>Distributed To</th>
                                 <th>Receiver</th>
                                 <th>Transmittal No</th>
-                                {canEdit && <th className="text-end pe-3">Action</th>}
+                                {canEdit && <th className="text-end pe-3">Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -337,8 +337,8 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
 
             {/* Modal Add / Edit */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg">
+                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
+                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow">
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">

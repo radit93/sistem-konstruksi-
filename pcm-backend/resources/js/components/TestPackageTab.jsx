@@ -363,7 +363,7 @@ export function TestPackageTab({
                 </div>
                 <div className="d-flex gap-2">
                     {canEdit ? (
-                        <button type="button" className="btn btn-dark btn-sm px-3" onClick={openCreate}>
+                        <button type="button" className="btn btn-primary btn-sm px-3" onClick={openCreate}>
                             <i className="cs-plus me-1" /> Buat Test Package
                         </button>
                     ) : (
@@ -501,10 +501,10 @@ export function TestPackageTab({
                                                 {canEdit && (
                                                     <button
                                                         type="button"
-                                                        className="btn btn-outline-dark btn-sm px-2"
+                                                        className="btn btn-outline-primary btn-sm px-2"
                                                         onClick={() => openEdit(pkg)}
                                                     >
-                                                        Edit
+                                                        Ubah
                                                     </button>
                                                 )}
                                                 {canEdit && ['DRAFT', 'READY_FOR_TEST'].includes(normaliseStatus(pkg.status)) && (
@@ -542,7 +542,7 @@ export function TestPackageTab({
                                 <button
                                     key={next}
                                     type="button"
-                                    className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-dark'}`}
+                                    className={`btn btn-sm ${next === 'READY_FOR_TEST' ? 'btn-warning' : next === 'PASSED' ? 'btn-success' : 'btn-primary'}`}
                                     onClick={() => changeStatus(detail, next)}
                                     disabled={busy || ((next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready)}
                                     title={(next === 'READY_FOR_TEST' || next === 'TEST_IN_PROGRESS') && !detailReadiness.ready
@@ -645,7 +645,7 @@ export function TestPackageTab({
                     footer={(
                         <>
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={closeEditor}>Batal</button>
-                            <button type="submit" form="test-package-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="test-package-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan Paket'}
                             </button>
                         </>

@@ -70,7 +70,7 @@ export function OpenYardSection({
                         Open Yard Storage (Laydown Area)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-004 (FE) / MAT-010 (BE) - Manajemen area terbuka (Laydown Yard): Khusus penyimpanan pipa batangan (*Raw Pipe Lengths* CS & SS), balok penyangga (*dunnage*), dan struktur baja pemipaan.
+                        Kode WBS 26-00-MAT-004 (FE) / MAT-010 (BE) - Manajemen area terbuka (Laydown Yard): Khusus penyimpanan pipa batangan (Raw Pipe Lengths CS & SS), balok penyangga (dunnage), dan struktur baja pemipaan.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-2">
@@ -136,7 +136,7 @@ export function OpenYardSection({
                                 <span className="pcm-chip pcm-chip--neutral">ASTM A106 / API 5L</span>
                             </div>
                             <p className="text-muted small mb-0">
-                                Diletakkan di atas balok kayu meranti bertingkat maksimal 3 susun. Dilengkapi baji pengunci pipa (*wooden wedges*) untuk mencegah pergeseran lateral.
+                                Diletakkan di atas balok kayu meranti bertingkat maksimal 3 susun. Dilengkapi baji pengunci pipa (wooden wedges) untuk mencegah pergeseran lateral.
                             </p>
                         </div>
                     </div>

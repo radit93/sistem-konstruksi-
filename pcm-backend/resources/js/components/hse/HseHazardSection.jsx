@@ -28,10 +28,10 @@ const emptyForm = () => ({
 });
 
 const SEVERITY_TONE = {
-    LOW: 'bg-secondary',
-    MEDIUM: 'bg-warning text-dark',
-    HIGH: 'bg-danger',
-    CRITICAL: 'bg-dark',
+    LOW: 'pcm-chip--neutral',
+    MEDIUM: 'pcm-chip--warning',
+    HIGH: 'pcm-chip--danger',
+    CRITICAL: 'pcm-chip--neutral',
 };
 
 export function HseHazardSection({
@@ -244,7 +244,7 @@ export function HseHazardSection({
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canReport && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Lapor hazard
                     </button>
                 )}
@@ -319,7 +319,7 @@ export function HseHazardSection({
                                         <td>{row.location || '-'}</td>
                                         <td>
                                             <div>{labelOf(HAZARD_CATEGORIES, row.category)}</div>
-                                            <span className={`badge ${SEVERITY_TONE[row.severity] || 'bg-secondary'} mt-1`}>
+                                            <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'} mt-1`}>
                                                 {labelOf(HAZARD_SEVERITIES, row.severity)}
                                             </span>
                                         </td>
@@ -349,8 +349,8 @@ export function HseHazardSection({
                                                 </button>
                                             )}
                                             {canManage && (
-                                                <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                    Edit
+                                                <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                    Ubah
                                                 </button>
                                             )}
                                             {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
@@ -399,7 +399,7 @@ export function HseHazardSection({
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-hazard-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-hazard-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : mode === 'respond' ? 'Simpan tindakan' : 'Simpan temuan'}
                             </button>
                         </>
@@ -690,7 +690,7 @@ export function HseHazardSection({
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setVerifying(null)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-verify-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-verify-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan verifikasi'}
                             </button>
                         </>

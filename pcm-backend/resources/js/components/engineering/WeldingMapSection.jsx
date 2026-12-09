@@ -956,7 +956,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                         </th>
                                         {canEdit && (
                                             <th className="text-center" style={{ width: '140px' }}>
-                                                <span className="pcm-th-title">Action</span>
+                                                <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
                                         <th className="text-center pe-3" style={{ width: '70px' }}>

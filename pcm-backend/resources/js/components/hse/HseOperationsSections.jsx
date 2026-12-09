@@ -137,7 +137,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canEdit && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Catat TBM
                     </button>
                 )}
@@ -208,8 +208,8 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                     <td><PhotoLink resource="hse-tbm" row={row} field="photo_path" /></td>
                                     {canEdit && (
                                         <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                Edit
+                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                Ubah
                                             </button>
                                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
                                                 Hapus
@@ -234,7 +234,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-tbm-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-tbm-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan TBM'}
                             </button>
                         </>
@@ -446,7 +446,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
                 {canEdit && (
-                    <button type="button" className="btn btn-dark btn-sm" onClick={openCreate}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Input man-hours
                     </button>
                 )}
@@ -507,8 +507,8 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                                     <td className="text-muted">{row.notes || '-'}</td>
                                     {canEdit && (
                                         <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-dark me-1" onClick={() => openEdit(row)}>
-                                                Edit
+                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
+                                                Ubah
                                             </button>
                                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
                                                 Hapus
@@ -532,7 +532,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                 Batal
                             </button>
-                            <button type="submit" form="hse-manhour-form" className="btn btn-dark btn-sm" disabled={busy}>
+                            <button type="submit" form="hse-manhour-form" className="btn btn-primary btn-sm" disabled={busy}>
                                 {busy ? 'Menyimpan…' : 'Simpan'}
                             </button>
                         </>

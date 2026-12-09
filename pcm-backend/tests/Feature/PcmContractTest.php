@@ -3490,6 +3490,41 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_requester_cancels_own_adjustment_instead_of_rejecting_it(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject('AUD-DWG-CANCEL');
+            $lot = $this->auditLot($project);
+            $request = fn () => $this->postJson('/api/material-adjustments', [
+                'project_id' => $project->id, 'material_storing_id' => $lot->id, 'qty_delta' => -1, 'reason' => 'Opname',
+            ])->assertCreated()->json('id');
+            $row = fn (int $id) => collect($this->getJson("/api/material-adjustments?project_id={$project->id}")->assertOk()->json())
+                ->firstWhere('id', $id);
+
+            $material = $this->actAs('material');
+            $own = $request();
+            $this->assertSame([false, true], [$row($own)['can_approve'], $row($own)['can_cancel']]);
+
+            // Pengaju tidak bisa menolak sendiri; jalurnya Batalkan.
+            $this->postJson("/api/material-adjustments/{$own}/reject")->assertStatus(422);
+            $this->postJson("/api/material-adjustments/{$own}/cancel")->assertOk()->assertJsonPath('status', 'CANCELLED');
+            $cancelled = MaterialAdjustment::find($own);
+            $this->assertSame([null, true], [$cancelled->approved_by, $cancelled->cancelled_at !== null]);
+            $this->assertEquals(10, (float) $lot->fresh()->balance);
+            $this->postJson("/api/material-adjustments/{$own}/cancel")->assertStatus(422);
+            $this->postJson("/api/material-adjustments/{$own}/approve")->assertStatus(422);
+
+            // Pengajuan orang lain tidak bisa dibatalkan, hanya diputuskan.
+            $this->actAs('superadmin');
+            $other = $request();
+            $this->actAs('material');
+            $this->assertFalse($row($other)['can_cancel']);
+            $this->postJson("/api/material-adjustments/{$other}/cancel")->assertStatus(422);
+            $this->postJson("/api/material-adjustments/{$other}/reject")->assertOk();
+            $this->assertSame($material->id, MaterialAdjustment::find($other)->approved_by);
+        });
+    }
+
     public function test_size_normalisation_keeps_fractions(): void
     {
         $expected = [

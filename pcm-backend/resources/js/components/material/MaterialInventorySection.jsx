@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
+import { confirmDelete } from '../../confirm';
 import { PcmSelect } from '../SearchSelect';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
 
@@ -23,7 +24,6 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
     const [adjustmentForm, setAdjustmentForm] = useState(emptyAdjustment);
 
     const canWrite = can(user, 'stock.write');
-    const isSuperAdmin = Boolean(user?.is_superadmin);
     const project = projects.find((item) => String(item.id) === String(activeProjectId));
 
     const load = useCallback(async () => {
@@ -67,7 +67,19 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
     const selectedIssuing = returnableIssuings.find((row) => String(row.id) === String(returnForm.material_issuing_id));
     const selectedStock = storings.find((row) => String(row.id) === String(adjustmentForm.material_storing_id));
 
+    const ACTION_ERRORS = {
+        approve: 'Gagal menyetujui adjustment.',
+        reject: 'Gagal menolak adjustment.',
+        cancel: 'Gagal membatalkan adjustment.',
+    };
+
     const decide = async (id, action) => {
+        if (action === 'cancel' && !(await confirmDelete(
+            'Batalkan pengajuan adjustment ini? Stok tidak berubah dan pengajuan tidak bisa diaktifkan lagi.',
+            { confirmLabel: 'Batalkan Pengajuan', cancelLabel: 'Kembali' },
+        ))) {
+            return;
+        }
         setBusy(true);
         setError('');
         try {
@@ -75,7 +87,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
             await load();
             if (onToast) onToast();
         } catch (err) {
-            setError(err.message || (action === 'approve' ? 'Gagal menyetujui adjustment.' : 'Gagal menolak adjustment.'));
+            setError(err.message || ACTION_ERRORS[action]);
         } finally {
             setBusy(false);
         }
@@ -233,7 +245,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                         </td>
                                         <td className="text-muted small">{row.reason}</td>
                                         <td>
-                                            <span className={`pcm-chip ${row.status === 'APPROVED' ? 'pcm-chip--success' : row.status === 'REJECTED' ? 'pcm-chip--danger' : 'pcm-chip--warning'}`}>
+                                            <span className={`pcm-chip ${row.status === 'APPROVED' ? 'pcm-chip--success' : row.status === 'REJECTED' ? 'pcm-chip--danger' : row.status === 'CANCELLED' ? 'pcm-chip--neutral' : 'pcm-chip--warning'}`}>
                                                 {row.status}
                                             </span>
                                         </td>
@@ -259,8 +271,19 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                     </button>
                                                 </div>
                                             )}
-                                            {canWrite && row.status === 'PENDING' && Number(row.requested_by) === Number(user?.id) && !isSuperAdmin && (
-                                                <span className="text-muted small">Menunggu approver lain</span>
+                                            {/* Pengaju menarik pengajuannya sendiri; keputusan approve/reject tetap milik orang lain. */}
+                                            {canWrite && row.can_cancel && (
+                                                <div className="d-inline-flex align-items-center gap-2 ms-2">
+                                                    {!row.can_approve && <span className="text-muted small">Menunggu approver lain</span>}
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        disabled={busy}
+                                                        onClick={() => decide(row.id, 'cancel')}
+                                                    >
+                                                        Batalkan
+                                                    </button>
+                                                </div>
                                             )}
                                         </td>
                                     </tr>

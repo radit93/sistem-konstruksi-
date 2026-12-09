@@ -140,7 +140,34 @@ class MaterialFlowService
             if ($locked->status !== 'PENDING') {
                 throw ValidationException::withMessages(['status' => 'Adjustment ini sudah diproses.']);
             }
+            if (! $user->isSuperAdmin() && (int) $locked->requested_by === (int) $user->id) {
+                throw ValidationException::withMessages([
+                    'approved_by' => 'Pengaju tidak bisa menolak pengajuannya sendiri. Gunakan Batalkan.',
+                ]);
+            }
             $locked->update(['status' => 'REJECTED', 'approved_by' => $user->id, 'approved_at' => now()]);
+
+            return $locked->fresh();
+        });
+    }
+
+    /**
+     * Pengaju menarik pengajuannya selama masih PENDING. Stok tidak berubah
+     * dan approved_by tetap kosong, karena ini bukan keputusan approver.
+     */
+    public function cancelAdjustment(MaterialAdjustment $adjustment, User $user): MaterialAdjustment
+    {
+        return DB::transaction(function () use ($adjustment, $user): MaterialAdjustment {
+            $locked = MaterialAdjustment::query()->lockForUpdate()->findOrFail($adjustment->id);
+            if ($locked->status !== 'PENDING') {
+                throw ValidationException::withMessages(['status' => 'Adjustment ini sudah diproses.']);
+            }
+            if ((int) $locked->requested_by !== (int) $user->id) {
+                throw ValidationException::withMessages([
+                    'requested_by' => 'Hanya pengaju yang bisa membatalkan adjustment ini.',
+                ]);
+            }
+            $locked->update(['status' => 'CANCELLED', 'cancelled_at' => now()]);
 
             return $locked->fresh();
         });

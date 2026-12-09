@@ -93,6 +93,8 @@ class MaterialInventoryController extends Controller
             $adjustment->setAttribute('can_approve', $canDecide
                 && $adjustment->status === 'PENDING'
                 && ($user->isSuperAdmin() || (int) $adjustment->requested_by !== (int) $user->id));
+            $adjustment->setAttribute('can_cancel', $adjustment->status === 'PENDING'
+                && (int) $adjustment->requested_by === (int) $user->id);
         }));
     }
 
@@ -147,6 +149,14 @@ class MaterialInventoryController extends Controller
         $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
 
         return response()->json($this->flow->approveAdjustment($adjustment, $request->user()));
+    }
+
+    public function cancelAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('stock.write'), 403);
+        $this->assertDepartment($request, $adjustment->storing()->firstOrFail());
+
+        return response()->json($this->flow->cancelAdjustment($adjustment, $request->user()));
     }
 
     public function rejectAdjustment(Request $request, MaterialAdjustment $adjustment): JsonResponse

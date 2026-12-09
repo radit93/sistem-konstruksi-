@@ -473,7 +473,7 @@ export function MaterialInspectionSection({
                                             <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                 {item.report_no}
                                             </td>
-                                            <td className="text-nowrap text-secondary">{formatDateId(item.inspection_date)}</td>
+                                            <td className="text-nowrap text-muted">{formatDateId(item.inspection_date)}</td>
                                             <td className="text-nowrap fw-semibold">{item.inspector_name}</td>
                                             <td>
                                                 <div className="fw-semibold text-dark">{item.item_name}</div>
@@ -566,7 +566,7 @@ export function MaterialInspectionSection({
 
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Tautkan ke Batch Penerimaan</label>
+                                            <label className="form-label small fw-semibold text-muted">Tautkan ke Batch Penerimaan</label>
                                             <PcmSelect
                                                 
                                                 required
@@ -583,7 +583,7 @@ export function MaterialInspectionSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">No. Laporan MIR</label>
+                                            <label className="form-label small fw-semibold text-muted">No. Laporan MIR</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -595,7 +595,7 @@ export function MaterialInspectionSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Tanggal Inspeksi</label>
+                                            <label className="form-label small fw-semibold text-muted">Tanggal Inspeksi</label>
                                             <input
                                                 type="date"
                                                 className="form-control"
@@ -605,7 +605,7 @@ export function MaterialInspectionSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama QC Inspector</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama QC Inspector</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -616,7 +616,7 @@ export function MaterialInspectionSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama Item Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama Item Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -626,7 +626,7 @@ export function MaterialInspectionSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Heat Number Stamping</label>
+                                            <label className="form-label small fw-semibold text-muted">Heat Number Stamping</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -637,7 +637,7 @@ export function MaterialInspectionSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Pemeriksaan Visual</label>
+                                            <label className="form-label small fw-semibold text-muted">Pemeriksaan Visual</label>
                                             <PcmSelect
                                                 
                                                 value={form.visual_check}
@@ -648,7 +648,7 @@ export function MaterialInspectionSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Cek Dimensi & Tebal</label>
+                                            <label className="form-label small fw-semibold text-muted">Cek Dimensi & Tebal</label>
                                             <PcmSelect
                                                 
                                                 value={form.dimension_check}
@@ -659,7 +659,7 @@ export function MaterialInspectionSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Verifikasi MTC vs Fisik</label>
+                                            <label className="form-label small fw-semibold text-muted">Verifikasi MTC vs Fisik</label>
                                             <PcmSelect
                                                 
                                                 value={form.mtc_check}
@@ -671,7 +671,7 @@ export function MaterialInspectionSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Keputusan Hasil Akhir</label>
+                                            <label className="form-label small fw-semibold text-muted">Keputusan Hasil Akhir</label>
                                             <PcmSelect
                                                 className="fw-bold"
                                                 value={form.result}
@@ -683,7 +683,7 @@ export function MaterialInspectionSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor NCR (Bila Ditolak)</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor NCR (Bila Ditolak)</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -694,7 +694,7 @@ export function MaterialInspectionSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Catatan Teknis Inspektur QC</label>
+                                            <label className="form-label small fw-semibold text-muted">Catatan Teknis Inspektur QC</label>
                                             <textarea
                                                 className="form-control"
                                                 rows="2"

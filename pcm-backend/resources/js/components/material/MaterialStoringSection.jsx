@@ -36,17 +36,17 @@ export function MaterialStoringSection({
         item_name: '',
         category: 'PIPE',
         material_standard_id: '',
-        specification: 'ASTM A106 Gr. B',
-        size: '4"',
-        schedule_rating: 'Sch 40',
+        specification: '',
+        size: '',
+        schedule_rating: '',
         storage_site: 'WORKSHOP',
         storage_type: 'OPEN_YARD',
-        location_detail: 'Laydown Yard Bay 01',
+        location_detail: '',
         stock_in: 0,
         stock_out: 0,
         balance: 0,
         unit: 'meter',
-        min_stock_alert: 10,
+        min_stock_alert: 5,
         opening_reason: ''
     });
 
@@ -167,12 +167,12 @@ export function MaterialStoringSection({
                 item_name: '',
                 category: 'PIPE',
                 material_standard_id: '',
-                specification: 'ASTM A106 Gr. B',
-                size: '4"',
-                schedule_rating: 'Sch 40',
+                specification: '',
+                size: '',
+                schedule_rating: '',
                 storage_site: 'WORKSHOP',
                 storage_type: 'OPEN_YARD',
-                location_detail: 'Laydown Yard Bay 01',
+                location_detail: '',
                 stock_in: 0,
                 stock_out: 0,
                 balance: 0,
@@ -498,7 +498,7 @@ export function MaterialStoringSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '1400px' }}>
                             <thead>
                                 <tr>
                                     <th className="px-3 py-3">Kode Item</th>
@@ -538,7 +538,7 @@ export function MaterialStoringSection({
                                                 <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                     {item.item_code}
                                                 </td>
-                                                <td>
+                                                <td style={{ minWidth: '220px' }}>
                                                     <div className="fw-semibold text-dark">{item.item_name}</div>
                                                     <div className="text-muted small">
                                                         {item.line_no ? `Line ${item.line_no}` : 'Tanpa line'}
@@ -556,7 +556,7 @@ export function MaterialStoringSection({
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="text-secondary small">{item.specification}</span>
+                                                    <span className="text-muted small">{item.specification}</span>
                                                     {item.material_standard?.code && (
                                                         <div className="text-muted small font-monospace mt-1">
                                                             {item.material_standard.code}
@@ -593,31 +593,31 @@ export function MaterialStoringSection({
                                                     )}
                                                 </td>
                                                 {canEdit && (
-                                                    <td className="px-3 text-end text-nowrap">
+                                                    <td className="px-3 text-end" style={{ minWidth: '190px', maxWidth: '190px', whiteSpace: 'normal' }}>
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
+                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
                                                             onClick={() => handleOpenTransfer(item)}
                                                         >
                                                             Transfer
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-outline-info me-1 py-1 px-2"
+                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
                                                             onClick={() => handleOpenLedger(item)}
                                                         >
                                                             Riwayat
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
+                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
                                                             onClick={() => setDocumentSubject(item)}
                                                         >
                                                             Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            className="btn btn-sm btn-outline-secondary me-1 py-1 px-2"
+                                                            className="btn btn-sm btn-outline-secondary me-1 my-1 py-1 px-2"
                                                             onClick={() => handleOpenModal(item)}
                                                         >
                                                             Edit
@@ -625,7 +625,7 @@ export function MaterialStoringSection({
                                                         {!item.receiving_id && (parseFloat(item.stock_out) || 0) <= 0 && (
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-outline-danger py-1 px-2"
+                                                                className="btn btn-sm btn-outline-danger my-1 py-1 px-2"
                                                                 onClick={() => handleDelete(item.id)}
                                                             >
                                                                 Hapus
@@ -662,7 +662,7 @@ export function MaterialStoringSection({
                                         </div>
                                     )}
                                     {editingItem && (
-                                        <div className="alert alert-info py-2 mb-3 small">
+                                        <div className="alert alert-light border py-2 mb-3 small">
                                             Qty stok tidak dapat diubah manual. Gunakan tombol Transfer untuk memindahkan lokasi
                                             dan proses Issuing untuk pengeluaran material.
                                         </div>
@@ -670,7 +670,7 @@ export function MaterialStoringSection({
 
                                     <div className="row g-3">
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Kode Item</label>
+                                            <label className="form-label small fw-semibold text-muted">Kode Item</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -681,7 +681,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Kategori Komponen</label>
+                                            <label className="form-label small fw-semibold text-muted">Kategori Komponen</label>
                                             <PcmSelect
                                                 disabled={Boolean(editingItem?.receiving_id)}
                                                 value={form.category}
@@ -693,7 +693,7 @@ export function MaterialStoringSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Lokasi Simpan</label>
+                                            <label className="form-label small fw-semibold text-muted">Lokasi Simpan</label>
                                             <PcmSelect
                                                 required
                                                 value={form.storage_site}
@@ -706,7 +706,7 @@ export function MaterialStoringSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Tipe Fasilitas</label>
+                                            <label className="form-label small fw-semibold text-muted">Tipe Fasilitas</label>
                                             <PcmSelect
                                                 
                                                 value={form.storage_type}
@@ -718,7 +718,7 @@ export function MaterialStoringSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Kode Standar Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Kode Standar Material</label>
                                             <PcmSelect
                                                 
                                                 value={form.material_standard_id}
@@ -738,7 +738,7 @@ export function MaterialStoringSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -749,7 +749,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Area Simpan</label>
+                                            <label className="form-label small fw-semibold text-muted">Area Simpan</label>
                                             <PcmSelect
                                                 required
                                                 value={form.location_detail}
@@ -765,7 +765,7 @@ export function MaterialStoringSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Spesifikasi ASTM</label>
+                                            <label className="form-label small fw-semibold text-muted">Spesifikasi ASTM</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -776,7 +776,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Ukuran Nominal</label>
+                                            <label className="form-label small fw-semibold text-muted">Ukuran Nominal</label>
                                             <SearchSelect
                                                 required
                                                 allowCustom
@@ -789,7 +789,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Rating / Sch</label>
+                                            <label className="form-label small fw-semibold text-muted">Rating / Sch</label>
                                             <SearchSelect
                                                 allowCustom
                                                 disabled={Boolean(editingItem?.receiving_id)}
@@ -802,7 +802,7 @@ export function MaterialStoringSection({
                                         </div>
 
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Stok Masuk (IN)</label>
+                                            <label className="form-label small fw-semibold text-muted">Stok Masuk (IN)</label>
                                             <input
                                                 className="form-control"
                                                 required
@@ -811,7 +811,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Stok Keluar (OUT)</label>
+                                            <label className="form-label small fw-semibold text-muted">Stok Keluar (OUT)</label>
                                             <input
                                                 className="form-control"
                                                 required
@@ -820,7 +820,7 @@ export function MaterialStoringSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Satuan</label>
+                                            <label className="form-label small fw-semibold text-muted">Satuan</label>
                                             <PcmSelect
                                                 required
                                                 disabled={Boolean(editingItem?.receiving_id)}
@@ -833,7 +833,7 @@ export function MaterialStoringSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-semibold text-secondary">Safety Stock Alert</label>
+                                            <label className="form-label small fw-semibold text-muted">Safety Stock Alert</label>
                                             <input
                                                 className="form-control"
                                                 required
@@ -843,7 +843,7 @@ export function MaterialStoringSection({
 
                                         {!editingItem && (
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">
+                                                <label className="form-label small fw-semibold text-muted">
                                                     Alasan Stok Awal (wajib)
                                                 </label>
                                                 <input
@@ -905,7 +905,7 @@ export function MaterialStoringSection({
                                         </div>
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Lokasi Simpan Tujuan</label>
+                                        <label className="form-label small fw-semibold text-muted">Lokasi Simpan Tujuan</label>
                                         <PcmSelect
                                             required
                                             value={transferForm.storage_site}
@@ -917,7 +917,7 @@ export function MaterialStoringSection({
                                         </PcmSelect>
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Tipe Fasilitas Tujuan</label>
+                                        <label className="form-label small fw-semibold text-muted">Tipe Fasilitas Tujuan</label>
                                         <PcmSelect
                                             
                                             value={transferForm.storage_type}
@@ -928,7 +928,7 @@ export function MaterialStoringSection({
                                         </PcmSelect>
                                     </div>
                                     <div className="mb-3">
-                                        <label className="form-label small fw-semibold text-secondary">Area Simpan Tujuan</label>
+                                        <label className="form-label small fw-semibold text-muted">Area Simpan Tujuan</label>
                                         <PcmSelect
                                             required
                                             value={transferForm.location_detail}
@@ -942,7 +942,7 @@ export function MaterialStoringSection({
                                         </PcmSelect>
                                     </div>
                                     <div className="mb-0">
-                                        <label className="form-label small fw-semibold text-secondary">Catatan Transfer</label>
+                                        <label className="form-label small fw-semibold text-muted">Catatan Transfer</label>
                                         <textarea
                                             className="form-control"
                                             rows={2}

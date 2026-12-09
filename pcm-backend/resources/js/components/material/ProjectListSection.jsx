@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../../api';
 import { PcmSelect } from '../SearchSelect';
 
 function IconSearch() {
@@ -46,12 +47,27 @@ function IconFolder() {
  * (Material, Engineering, PM) sehingga data tidak tercampur.
  */
 export function ProjectListSection({
-    projects = [],
+    projects: parentProjects = [],
     activeProjectId = '',
-    loading = false,
+    loading: parentLoading = false,
     onSelectProject,
     description = 'Pilih satu project untuk membuka data Material Control. Data stok, penerimaan, dan pengeluaran hanya ditampilkan untuk project yang dipilih.',
 }) {
+    // Daftar project global dimuat belakangan oleh app.jsx. Selama masih
+    // kosong, ambil sendiri supaya layar menampilkan "memuat", bukan
+    // "Belum ada project" yang menyesatkan.
+    const [ownProjects, setOwnProjects] = useState(null);
+    useEffect(() => {
+        if (parentProjects.length > 0 || ownProjects !== null) return undefined;
+        let alive = true;
+        api.get('/projects')
+            .then((data) => { if (alive) setOwnProjects(Array.isArray(data) ? data : (data?.data || [])); })
+            .catch(() => { if (alive) setOwnProjects([]); });
+        return () => { alive = false; };
+    }, [parentProjects.length, ownProjects]);
+    const projects = parentProjects.length > 0 ? parentProjects : (ownProjects || []);
+    const loading = parentLoading || (parentProjects.length === 0 && ownProjects === null);
+
     const [search, setSearch] = useState('');
     const [filterClient, setFilterClient] = useState('ALL');
 

@@ -251,7 +251,7 @@ export function WarehousingSection({
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="text-secondary small">{item.specification}</span>
+                                                    <span className="text-muted small">{item.specification}</span>
                                                 </td>
                                                 <td className="text-nowrap">
                                                     {item.size} {item.schedule_rating ? `(${item.schedule_rating})` : ''}

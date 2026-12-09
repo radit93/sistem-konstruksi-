@@ -175,7 +175,7 @@ export function MaterialDocumentsModal({
                                 <div className="fw-semibold text-dark mb-3">Unggah Dokumen Pendukung</div>
                                 <div className="row g-3">
                                     <div className="col-12 col-md-4">
-                                        <label className="form-label small fw-semibold text-secondary">Jenis Dokumen</label>
+                                        <label className="form-label small fw-semibold text-muted">Jenis Dokumen</label>
                                             <PcmSelect
                                             
                                             value={category}
@@ -189,7 +189,7 @@ export function MaterialDocumentsModal({
                                         </PcmSelect>
                                     </div>
                                     <div className="col-12 col-md-8">
-                                        <label className="form-label small fw-semibold text-secondary">Berkas</label>
+                                        <label className="form-label small fw-semibold text-muted">Berkas</label>
                                         <input
                                             key={uploadKey}
                                             type="file"
@@ -201,7 +201,7 @@ export function MaterialDocumentsModal({
                                         <div className="form-text">PDF, gambar, Word, atau Excel. Maksimal 10 MB.</div>
                                     </div>
                                     <div className="col-12">
-                                        <label className="form-label small fw-semibold text-secondary">Catatan (opsional)</label>
+                                        <label className="form-label small fw-semibold text-muted">Catatan (opsional)</label>
                                         <input
                                             type="text"
                                             className="form-control"

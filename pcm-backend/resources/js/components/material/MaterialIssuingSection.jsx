@@ -48,7 +48,7 @@ export function MaterialIssuingSection({
         specification: '',
         size: '',
         schedule_rating: '',
-        qty: 1,
+        qty: '',
         unit: 'meter',
         heat_no: '',
         mtc_no: '',
@@ -198,7 +198,7 @@ export function MaterialIssuingSection({
                 specification: '',
                 size: '',
                 schedule_rating: '',
-                qty: 1,
+                qty: '',
                 unit: 'meter',
                 heat_no: '',
                 mtc_no: '',
@@ -501,7 +501,7 @@ export function MaterialIssuingSection({
                                             <td className="px-3 text-nowrap fw-bold text-dark font-monospace">
                                                 {item.issue_no}
                                             </td>
-                                            <td className="text-nowrap text-secondary">{formatDateId(item.issue_date)}</td>
+                                            <td className="text-nowrap text-muted">{formatDateId(item.issue_date)}</td>
                                             <td>
                                                 <div className="fw-semibold text-dark">{item.requestor}</div>
                                             </td>
@@ -603,7 +603,7 @@ export function MaterialIssuingSection({
 
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Bukti MIS</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Bukti MIS</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -613,7 +613,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Tanggal Pengeluaran</label>
+                                            <label className="form-label small fw-semibold text-muted">Tanggal Pengeluaran</label>
                                             <input
                                                 type="date"
                                                 className="form-control"
@@ -624,7 +624,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Pihak Pemohon (Requestor / Tim Fabrikasi)</label>
+                                            <label className="form-label small fw-semibold text-muted">Pihak Pemohon (Requestor / Tim Fabrikasi)</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -636,7 +636,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Drawing Isometrik (Master)</label>
+                                            <label className="form-label small fw-semibold text-muted">Drawing Isometrik (Master)</label>
                                             <PcmSelect
                                                 
                                                 value={form.drawing_id}
@@ -651,7 +651,7 @@ export function MaterialIssuingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Baris BOM / MTO</label>
+                                            <label className="form-label small fw-semibold text-muted">Baris BOM / MTO</label>
                                             <PcmSelect
                                                 
                                                 value={form.bom_id}
@@ -672,7 +672,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Target Spool No</label>
+                                            <label className="form-label small fw-semibold text-muted">Target Spool No</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -684,7 +684,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Target Line No</label>
+                                            <label className="form-label small fw-semibold text-muted">Target Line No</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -694,7 +694,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Gambar Isometrik</label>
+                                            <label className="form-label small fw-semibold text-muted">Gambar Isometrik</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -707,7 +707,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Pilih dari Master Stok</label>
+                                            <label className="form-label small fw-semibold text-muted">Pilih dari Master Stok</label>
                                             <PcmSelect
                                                 className={form.material_storing_id ? 'pcm-select-ok' : ''}
                                                 value={form.material_storing_id || ''}
@@ -737,7 +737,7 @@ export function MaterialIssuingSection({
                                             )}
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Nama Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Nama Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -748,7 +748,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Kode Standar Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Kode Standar Material</label>
                                             <PcmSelect
                                                 
                                                 value={form.material_standard_id}
@@ -768,7 +768,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Vendor / Supplier</label>
+                                            <label className="form-label small fw-semibold text-muted">Vendor / Supplier</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -778,7 +778,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-semibold text-secondary">Deskripsi Material</label>
+                                            <label className="form-label small fw-semibold text-muted">Deskripsi Material</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -789,7 +789,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Spesifikasi ASTM</label>
+                                            <label className="form-label small fw-semibold text-muted">Spesifikasi ASTM</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -799,7 +799,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-semibold text-secondary">Ukuran Nominal</label>
+                                            <label className="form-label small fw-semibold text-muted">Ukuran Nominal</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -809,7 +809,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-semibold text-secondary">Sch / Class</label>
+                                            <label className="form-label small fw-semibold text-muted">Sch / Class</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -819,7 +819,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Nomor Heat Stamping</label>
+                                            <label className="form-label small fw-semibold text-muted">Nomor Heat Stamping</label>
                                             <input
                                                 type="text"
                                                 className="form-control font-monospace"
@@ -830,7 +830,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Jumlah Dikeluarkan</label>
+                                            <label className="form-label small fw-semibold text-muted">Jumlah Dikeluarkan</label>
                                             <input
                                                 type="number"
                                                 step="0.01"
@@ -841,7 +841,7 @@ export function MaterialIssuingSection({
                                             />
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Satuan</label>
+                                            <label className="form-label small fw-semibold text-muted">Satuan</label>
                                             <PcmSelect
                                                 
                                                 value={form.unit}
@@ -854,7 +854,7 @@ export function MaterialIssuingSection({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-semibold text-secondary">Petugas Gudang (Issued By)</label>
+                                            <label className="form-label small fw-semibold text-muted">Petugas Gudang (Issued By)</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -865,7 +865,7 @@ export function MaterialIssuingSection({
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="form-label small fw-semibold text-secondary">Catatan / Keperluan Perakitan</label>
+                                            <label className="form-label small fw-semibold text-muted">Catatan / Keperluan Perakitan</label>
                                             <textarea
                                                 className="form-control"
                                                 rows="2"

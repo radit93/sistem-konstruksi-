@@ -165,7 +165,7 @@ export function MaterialRequirementSection({
             <div className="pcm-card mb-4">
                 <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
-                        <div className="col-12 col-md-4">
+                        <div className="col-12 col-md-4 col-xl-3">
                             <input
                                 type="text"
                                 className="form-control"
@@ -190,7 +190,7 @@ export function MaterialRequirementSection({
                                 ))}
                             </PcmSelect>
                         </div>
-                        <div className="col-6 col-md-3">
+                        <div className="col-6 col-md-3 col-xl-2">
                             <PcmSelect
                                 
                                 value={filters.drawing_id}
@@ -225,7 +225,7 @@ export function MaterialRequirementSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '1120px' }}>
                             <thead>
                                 <tr>
                                     <th className="px-3 py-3">Drawing / Spool</th>
@@ -255,8 +255,8 @@ export function MaterialRequirementSection({
                                 ) : (
                                     rows.map((row) => (
                                         <tr key={row.key}>
-                                            <td className="px-3">
-                                                <div className="fw-semibold text-dark font-monospace">{row.drawing_no || '-'}</div>
+                                            <td className="px-3 text-nowrap">
+                                                <div className="fw-semibold text-dark pcm-code">{row.drawing_no || '-'}</div>
                                                 <div className="text-muted small">
                                                     {row.spool_no || 'Tanpa spool'}
                                                     {row.bom_lines > 1 ? ` • ${row.bom_lines} baris BOM` : ''}
@@ -269,7 +269,7 @@ export function MaterialRequirementSection({
                                                     <span className="text-muted small">TANPA KODE</span>
                                                 )}
                                             </td>
-                                            <td>
+                                            <td style={{ minWidth: '260px' }}>
                                                 <div className="fw-semibold text-dark">{row.description || row.component_type || '-'}</div>
                                                 <div className="text-muted small">
                                                     {row.component_type || 'Material'}

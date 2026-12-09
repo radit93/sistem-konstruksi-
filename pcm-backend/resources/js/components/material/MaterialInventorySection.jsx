@@ -311,7 +311,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                     {modal === 'return' ? (
                                         <div className="row g-3">
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Bukti Issuing</label>
+                                                <label className="form-label small fw-semibold text-muted">Bukti Issuing</label>
                                                 <PcmSelect
                                                     value={returnForm.material_issuing_id}
                                                     onChange={(e) => setReturnForm({ ...returnForm, material_issuing_id: e.target.value })}
@@ -326,7 +326,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-6">
-                                                <label className="form-label small fw-semibold text-secondary">
+                                                <label className="form-label small fw-semibold text-muted">
                                                     Qty Return{selectedIssuing ? ` (${selectedIssuing.unit})` : ''}
                                                 </label>
                                                 <input
@@ -341,7 +341,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-6">
-                                                <label className="form-label small fw-semibold text-secondary">Kondisi</label>
+                                                <label className="form-label small fw-semibold text-muted">Kondisi</label>
                                                 <PcmSelect
                                                     searchable={false}
                                                     clearable={false}
@@ -354,7 +354,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Alasan</label>
+                                                <label className="form-label small fw-semibold text-muted">Alasan</label>
                                                 <textarea
                                                     className="form-control"
                                                     rows="2"
@@ -368,7 +368,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                     ) : (
                                         <div className="row g-3">
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Lot Stok</label>
+                                                <label className="form-label small fw-semibold text-muted">Lot Stok</label>
                                                 <PcmSelect
                                                     value={adjustmentForm.material_storing_id}
                                                     onChange={(e) => setAdjustmentForm({ ...adjustmentForm, material_storing_id: e.target.value })}
@@ -383,7 +383,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 </PcmSelect>
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">
+                                                <label className="form-label small fw-semibold text-muted">
                                                     Selisih Qty{selectedStock ? ` (${selectedStock.unit})` : ''}
                                                 </label>
                                                 <input
@@ -397,7 +397,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Alasan</label>
+                                                <label className="form-label small fw-semibold text-muted">Alasan</label>
                                                 <input
                                                     type="text"
                                                     className="form-control"
@@ -409,7 +409,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                                 />
                                             </div>
                                             <div className="col-12">
-                                                <label className="form-label small fw-semibold text-secondary">Catatan</label>
+                                                <label className="form-label small fw-semibold text-muted">Catatan</label>
                                                 <textarea
                                                     className="form-control"
                                                     rows="2"

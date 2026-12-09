@@ -853,7 +853,7 @@ export function MaterialReportsSection({
 
                     <div className="row g-2 align-items-end">
                         <div className="col-12 col-lg-4">
-                            <label className="form-label small fw-semibold text-secondary mb-1">Pencarian</label>
+                            <label className="form-label small fw-semibold text-muted mb-1">Pencarian</label>
                             <input
                                 type="search"
                                 className="form-control form-control-sm"
@@ -864,7 +864,7 @@ export function MaterialReportsSection({
                         </div>
 
                         <div className="col-6 col-lg-2">
-                            <label className="form-label small fw-semibold text-secondary mb-1">Project</label>
+                            <label className="form-label small fw-semibold text-muted mb-1">Project</label>
                             <PcmSelect
                                 
                                 value={filters.project_id}
@@ -880,7 +880,7 @@ export function MaterialReportsSection({
                         {(activeReport === 'receiving' || activeReport === 'issuing') && (
                             <>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Dari Tanggal</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Dari Tanggal</label>
                                     <input
                                         type="date"
                                         className="form-control form-control-sm"
@@ -889,7 +889,7 @@ export function MaterialReportsSection({
                                     />
                                 </div>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Sampai Tanggal</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Sampai Tanggal</label>
                                     <input
                                         type="date"
                                         className="form-control form-control-sm"
@@ -898,7 +898,7 @@ export function MaterialReportsSection({
                                     />
                                 </div>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Status</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Status</label>
                                     <PcmSelect
                                         
                                         value={filters.status}
@@ -928,7 +928,7 @@ export function MaterialReportsSection({
                         {(activeReport === 'stock' || activeReport === 'location-map') && (
                             <>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Penyimpanan</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Penyimpanan</label>
                                     <PcmSelect
                                         
                                         value={filters.storage_type}
@@ -940,7 +940,7 @@ export function MaterialReportsSection({
                                     </PcmSelect>
                                 </div>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Lokasi</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Lokasi</label>
                                     <input
                                         type="text"
                                         className="form-control form-control-sm"
@@ -955,7 +955,7 @@ export function MaterialReportsSection({
                         {activeReport === 'stock' && (
                             <>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Kategori</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Kategori</label>
                                     <PcmSelect
                                         
                                         value={filters.category}
@@ -968,7 +968,7 @@ export function MaterialReportsSection({
                                     </PcmSelect>
                                 </div>
                                 <div className="col-6 col-lg-2">
-                                    <label className="form-label small fw-semibold text-secondary mb-1">Level Stok</label>
+                                    <label className="form-label small fw-semibold text-muted mb-1">Level Stok</label>
                                     <PcmSelect
                                         
                                         value={filters.stock_status}

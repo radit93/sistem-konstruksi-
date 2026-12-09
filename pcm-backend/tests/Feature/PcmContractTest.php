@@ -2819,6 +2819,10 @@ class PcmContractTest extends TestCase
             $this->postJson('/api/material-storings', ['opening_reason' => ''] + $payload, $auth)
                 ->assertStatus(422)->assertJsonValidationErrors(['opening_reason']);
 
+            // Form stok awal tidak lagi diisi contoh; spesifikasi dan ukuran wajib dari user.
+            $this->postJson('/api/material-storings', ['specification' => '', 'size' => ''] + $payload, $auth)
+                ->assertStatus(422)->assertJsonValidationErrors(['specification', 'size']);
+
             $created = $this->postJson('/api/material-storings', $payload, $auth)->assertCreated()->json();
             $this->assertSame("MAT-OPEN-{$suffix}", $created['item_code']);
 

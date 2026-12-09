@@ -947,6 +947,8 @@ class CrudController extends Controller
             $data['storage_site'] = $data['storage_site'] ?? 'WORKSHOP';
 
             Validator::make($data, [
+                'specification' => ['required', 'string', 'max:128'],
+                'size' => ['required', 'string', 'max:32'],
                 'stock_in' => ['nullable', 'integer', 'min:0'],
                 'stock_out' => ['nullable', 'integer', 'min:0'],
                 'min_stock_alert' => ['nullable', 'integer', 'min:0'],
@@ -955,6 +957,8 @@ class CrudController extends Controller
             ] + $this->storageLocationRules($data['storage_site'], 'location_detail', true), [
                 'min' => ':attribute tidak boleh negatif.',
                 'integer' => ':attribute harus bilangan bulat.',
+                'specification.required' => 'Spesifikasi material wajib diisi.',
+                'size.required' => 'Ukuran material wajib diisi.',
                 'unit.exists' => 'Satuan tidak terdaftar di master.',
             ] + $this->storageLocationMessages('location_detail'))->validate();
 

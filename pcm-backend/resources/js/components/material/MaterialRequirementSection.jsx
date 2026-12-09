@@ -133,45 +133,37 @@ export function MaterialRequirementSection({
 
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Baris Kebutuhan</span>
-                            <div className="h3 mb-0 fw-bold text-dark">{summary.total_lines}</div>
-                            <span className="text-muted small">drawing/spool/kode unik</span>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Baris Kebutuhan</span>
+                        <strong className="pcm-tile__value">{summary.total_lines}</strong>
+                        <span className="pcm-tile__unit">drawing/spool/kode unik</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b91c1c' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Belum Terpenuhi</span>
-                            <div className="h3 mb-0 fw-bold text-danger">{summary.shortage_lines}</div>
-                            <span className="text-muted small">issued &lt; required</span>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Belum Terpenuhi</span>
+                        <strong className="pcm-tile__value text-danger">{summary.shortage_lines}</strong>
+                        <span className="pcm-tile__unit">issued &lt; required</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Terpenuhi</span>
-                            <div className="h3 mb-0 fw-bold text-success">{summary.fulfilled_lines}</div>
-                            <span className="text-muted small">issued &ge; required</span>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Terpenuhi</span>
+                        <strong className="pcm-tile__value text-success">{summary.fulfilled_lines}</strong>
+                        <span className="pcm-tile__unit">issued &ge; required</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Perlu Pengadaan</span>
-                            <div className="h3 mb-0 fw-bold text-warning">{summary.to_procure_lines}</div>
-                            <span className="text-muted small">stok &lt; sisa kebutuhan</span>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Perlu Pengadaan</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{summary.to_procure_lines}</strong>
+                        <span className="pcm-tile__unit">stok &lt; sisa kebutuhan</span>
                     </div>
                 </div>
             </div>
 
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-4">
                             <input
@@ -233,8 +225,8 @@ export function MaterialRequirementSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.9rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.76rem', letterSpacing: '0.4px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Drawing / Spool</th>
                                     <th className="py-3">Kode Std</th>
@@ -264,7 +256,7 @@ export function MaterialRequirementSection({
                                     rows.map((row) => (
                                         <tr key={row.key}>
                                             <td className="px-3">
-                                                <div className="fw-semibold text-dark font-monospace">{row.drawing_no || '—'}</div>
+                                                <div className="fw-semibold text-dark font-monospace">{row.drawing_no || '-'}</div>
                                                 <div className="text-muted small">
                                                     {row.spool_no || 'Tanpa spool'}
                                                     {row.bom_lines > 1 ? ` • ${row.bom_lines} baris BOM` : ''}
@@ -272,13 +264,13 @@ export function MaterialRequirementSection({
                                             </td>
                                             <td>
                                                 {row.standard_code ? (
-                                                    <span className="badge bg-light text-dark border font-monospace">{row.standard_code}</span>
+                                                    <span className="pcm-chip pcm-chip--neutral pcm-code">{row.standard_code}</span>
                                                 ) : (
                                                     <span className="text-muted small">TANPA KODE</span>
                                                 )}
                                             </td>
                                             <td>
-                                                <div className="fw-semibold text-dark">{row.description || row.component_type || '—'}</div>
+                                                <div className="fw-semibold text-dark">{row.description || row.component_type || '-'}</div>
                                                 <div className="text-muted small">
                                                     {row.component_type || 'Material'}
                                                     {row.specification ? ` • ${row.specification}` : ''}
@@ -293,7 +285,7 @@ export function MaterialRequirementSection({
                                             </td>
                                             <td className="text-end text-nowrap">
                                                 {row.surplus_qty > 0 ? (
-                                                    <span className="text-info">+{formatQty(row.surplus_qty)} {row.unit}</span>
+                                                    <span className="text-primary">+{formatQty(row.surplus_qty)} {row.unit}</span>
                                                 ) : (
                                                     <span className={row.remaining_qty > 0 ? 'text-danger fw-semibold' : 'text-success'}>
                                                         {formatQty(row.remaining_qty)} {row.unit}
@@ -316,7 +308,7 @@ export function MaterialRequirementSection({
                                                 {formatQty(row.received_qty)} {row.unit}
                                             </td>
                                             <td className="text-center">
-                                                <span className={`badge ${row.status === 'FULFILLED' ? 'bg-success' : 'bg-danger'}`}>
+                                                <span className={`pcm-chip ${row.status === 'FULFILLED' ? 'pcm-chip--success' : 'pcm-chip--danger'}`}>
                                                     {row.status === 'FULFILLED' ? 'Terpenuhi' : 'Belum'}
                                                 </span>
                                             </td>

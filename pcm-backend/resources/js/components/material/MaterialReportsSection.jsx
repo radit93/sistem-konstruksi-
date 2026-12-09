@@ -107,7 +107,7 @@ function UnitTotals({ totals = [] }) {
     return (
         <div className="d-flex flex-wrap gap-2 mt-2">
             {totals.map((total) => (
-                <span key={total.unit} className="badge text-bg-light border text-dark">
+                <span key={total.unit} className="pcm-chip pcm-chip--neutral">
                     {Object.entries(total)
                         .filter(([key]) => key !== 'unit')
                         .map(([key, value]) => `${key.replaceAll('_', ' ')}: ${formatNumber(value)}`)
@@ -166,7 +166,7 @@ function SummaryCards({ reportType, report }) {
             <div className="row g-2 mb-3">
                 {cards.map(([label, value]) => (
                     <div key={label} className="col-6 col-md">
-                        <div className="border rounded-3 p-2 h-100 bg-light">
+                        <div className="border rounded p-2 h-100 bg-light">
                             <div className="text-muted text-uppercase fw-semibold" style={{ fontSize: '0.62rem', letterSpacing: '0.04em' }}>
                                 {label}
                             </div>
@@ -423,11 +423,11 @@ function LocationMapView({ rows, onDownloadDocument, downloadingDocumentId }) {
 
     return (
         <div>
-            <div className="d-flex flex-wrap justify-content-between align-items-center border rounded-3 bg-light p-2 mb-3 small">
+            <div className="d-flex flex-wrap justify-content-between align-items-center border rounded bg-light p-2 mb-3 small">
                 <div className="fw-semibold text-dark">Peta Lokasi Material</div>
                 <div className="d-flex gap-3">
-                    <span><span className="d-inline-block rounded-1 me-1" style={{ width: 10, height: 10, backgroundColor: '#f59e0b' }} />Open Yard</span>
-                    <span><span className="d-inline-block rounded-1 me-1" style={{ width: 10, height: 10, backgroundColor: '#2563eb' }} />Warehouse</span>
+                    <span><span className="d-inline-block rounded-1 me-1" style={{ width: 10, height: 10, backgroundColor: 'var(--pcm-primary-line)' }} />Open Yard</span>
+                    <span><span className="d-inline-block rounded-1 me-1" style={{ width: 10, height: 10, backgroundColor: 'var(--pcm-primary)' }} />Warehouse</span>
                 </div>
             </div>
 
@@ -439,15 +439,15 @@ function LocationMapView({ rows, onDownloadDocument, downloadingDocumentId }) {
                         <div key={zone} className={`pcm-map-zone pcm-map-zone-${zone.toLowerCase()}`}>
                             <div className="pcm-map-zone-title">
                                 <span>{storageTypeLabel(zone)}</span>
-                                <span className="badge bg-light text-dark border">{zoneRows.length} lokasi</span>
+                                <span className="pcm-chip pcm-chip--neutral">{zoneRows.length} lokasi</span>
                             </div>
 
                             {zoneRows.length === 0 ? (
-                                <div className="text-muted small border rounded-3 bg-white p-3">
+                                <div className="text-muted small border rounded bg-white p-3">
                                     Tidak ada material tersimpan pada area ini.
                                 </div>
                             ) : zoneRows.map((location) => (
-                                <div key={location.key} className="pcm-map-location border rounded-3 bg-white mb-2 overflow-hidden">
+                                <div key={location.key} className="pcm-map-location border rounded bg-white mb-2 overflow-hidden">
                                     <div className="d-flex justify-content-between align-items-start gap-2 border-bottom bg-light px-2 py-1">
                                         <div>
                                             <div className="fw-bold text-dark">{location.location_detail || 'Tanpa lokasi'}</div>
@@ -766,20 +766,20 @@ export function MaterialReportsSection({
                     gap: 0.75rem;
                 }
                 .pcm-map-zone {
-                    border: 1px solid #cbd5e1;
-                    border-radius: 0.75rem;
+                    border: 1px solid var(--pcm-line);
+                    border-radius: var(--pcm-radius-card);
                     padding: 0.65rem;
-                    background: #f8fafc;
+                    background: var(--pcm-canvas);
                 }
-                .pcm-map-zone-open_yard { border-top: 4px solid #f59e0b; }
-                .pcm-map-zone-warehouse { border-top: 4px solid #2563eb; }
+                .pcm-map-zone-open_yard { border-top: 4px solid var(--pcm-primary-line); }
+                .pcm-map-zone-warehouse { border-top: 4px solid var(--pcm-primary); }
                 .pcm-map-zone-title {
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
                     gap: 0.5rem;
                     font-weight: 700;
-                    color: #0f172a;
+                    color: var(--pcm-ink);
                     margin-bottom: 0.5rem;
                 }
                 @media (max-width: 767.98px) {
@@ -787,7 +787,7 @@ export function MaterialReportsSection({
                 }
                 @media print {
                     @page { size: A4 landscape; margin: 8mm; }
-                    body { background: #fff !important; }
+                    body { background: var(--pcm-surface) !important; }
                     #nav, footer, .page-title-container, .pcm-no-print { display: none !important; }
                     main, main > .container, .container-fluid {
                         width: 100% !important;
@@ -809,11 +809,11 @@ export function MaterialReportsSection({
                     .pcm-map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm; }
                     .pcm-map-location { break-inside: avoid; }
                     .pcm-report-signatures { margin-top: 8mm; }
-                    .badge { border: 1px solid #cbd5e1 !important; }
+                    .badge { border: 1px solid var(--pcm-line) !important; }
                 }
             `}</style>
 
-            <div className="card border-0 shadow-sm mb-4 pcm-no-print">
+            <div className="pcm-card mb-4 pcm-no-print">
                 <div className="card-body p-3">
                     <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
                         <div>
@@ -988,7 +988,7 @@ export function MaterialReportsSection({
                 </div>
             </div>
 
-            <div className="card border-0 shadow-sm pcm-material-report-print">
+            <div className="pcm-card pcm-material-report-print">
                 <div className="card-body p-4">
                     <ReportHeader
                         config={config}

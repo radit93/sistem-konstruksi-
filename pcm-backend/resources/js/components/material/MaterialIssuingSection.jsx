@@ -7,6 +7,7 @@ import { MaterialDocumentsModal } from './MaterialDocumentsModal';
 import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
 import { defaultProjectId, projectJobNo, scopeRows } from '../engineering/projectScope';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialIssuingSection({
     user,
@@ -374,6 +375,9 @@ export function MaterialIssuingSection({
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+
     return (
         <div className="section-material-issuing">
             {/* Header Title & Subtitle */}
@@ -383,7 +387,7 @@ export function MaterialIssuingSection({
                         Material Issuing (Distribusi Spool &amp; Ereksi)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-005 (FE) / MAT-011 (BE) — Pengeluaran material ke Workshop Fabrikasi Spool &amp; Ereksi Lapangan berdasarkan nomor Spool, Jalur Pipa, dan Gambar Isometrik.
+                        Kode WBS 26-00-MAT-005 (FE) / MAT-011 (BE) - Pengeluaran material ke Workshop Fabrikasi Spool &amp; Ereksi Lapangan berdasarkan nomor Spool, Jalur Pipa, dan Gambar Isometrik.
                     </p>
                 </div>
                 <div className="d-flex flex-wrap gap-2">
@@ -399,7 +403,6 @@ export function MaterialIssuingSection({
                             type="button"
                             className="btn btn-primary px-3 py-2"
                             onClick={() => handleOpenModal()}
-                            style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', fontWeight: 600 }}
                         >
                             + Terbitkan Bukti Pengeluaran (MIS)
                         </button>
@@ -410,54 +413,38 @@ export function MaterialIssuingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Bukti Pengeluaran</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.totalSlips}</span>
-                                <span className="text-muted small">Slip MIS Terbit</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Bukti Pengeluaran</span>
+                        <strong className="pcm-tile__value">{stats.totalSlips}</strong>
+                        <span className="pcm-tile__unit">Slip MIS Terbit</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Spool Terlayani</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.totalSpoolsTargeted}</span>
-                                <span className="text-muted small">Nomor Spool Unik</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Spool Terlayani</span>
+                        <strong className="pcm-tile__value text-success">{stats.totalSpoolsTargeted}</strong>
+                        <span className="pcm-tile__unit">Nomor Spool Unik</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Pipa Disalurkan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.totalPipesIssued.toFixed(1)}</span>
-                                <span className="text-muted small">Meter Pipa</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Pipa Disalurkan</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.totalPipesIssued.toFixed(1)}</strong>
+                        <span className="pcm-tile__unit">Meter Pipa</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #64748b' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Komponen Disalurkan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.totalFittingsIssued}</span>
-                                <span className="text-muted small">Fittings / Flanges (pcs)</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Komponen Disalurkan</span>
+                        <strong className="pcm-tile__value">{stats.totalFittingsIssued}</strong>
+                        <span className="pcm-tile__unit">Fittings / Flanges (pcs)</span>
                     </div>
                 </div>
             </div>
 
             {/* Filter & Search */}
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-8">
                             <input
@@ -479,8 +466,8 @@ export function MaterialIssuingSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">No. Bukti MIS</th>
                                     <th className="py-3">Tgl Keluar</th>
@@ -519,8 +506,8 @@ export function MaterialIssuingSection({
                                                 <div className="fw-semibold text-dark">{item.requestor}</div>
                                             </td>
                                             <td className="text-nowrap">
-                                                <span className="badge bg-primary me-1">{item.target_spool_no || '-'}</span>
-                                                <span className="badge bg-secondary font-monospace">{item.target_line_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--primary me-1">{item.target_spool_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">{item.target_line_no || '-'}</span>
                                             </td>
                                             <td className="text-nowrap font-monospace small">
                                                 {item.drawing_no || '-'}
@@ -551,7 +538,7 @@ export function MaterialIssuingSection({
                                                 )}
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                     {item.heat_no || '-'}
                                                 </span>
                                             </td>
@@ -597,9 +584,9 @@ export function MaterialIssuingSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Bukti Pengeluaran Material' : 'Terbitkan Bukti Pengeluaran (Material Issuing Slip)'}
@@ -658,7 +645,7 @@ export function MaterialIssuingSection({
                                                 <option value="">-- Pilih drawing / isometrik --</option>
                                                 {drawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} — {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -673,7 +660,7 @@ export function MaterialIssuingSection({
                                                 {!editingItem?.bom_id && <option value="">-- Tanpa link BOM / MTO --</option>}
                                                 {bomOptions.map((bom) => (
                                                     <option key={bom.id} value={bom.id}>
-                                                        {bom.spool_no || 'Tanpa spool'} · Item {bom.item_no} — {bom.description}
+                                                        {bom.spool_no || 'Tanpa spool'} · Item {bom.item_no} - {bom.description}
                                                         {bom.material_standard?.code ? ` [${bom.material_standard.code}]` : ''}
                                                         {` (butuh ${parseFloat(bom.qty || 0).toLocaleString('id-ID')} ${bom.unit})`}
                                                     </option>
@@ -771,7 +758,7 @@ export function MaterialIssuingSection({
                                                 <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification} ({standard.category})
+                                                        {standard.code} - {standard.specification} ({standard.category})
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -897,7 +884,6 @@ export function MaterialIssuingSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Terbitkan Bukti Pengeluaran'}
                                     </button>

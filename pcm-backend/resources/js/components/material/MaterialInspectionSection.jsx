@@ -5,6 +5,7 @@ import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { PcmSelect } from '../SearchSelect';
 import { scopeRows } from '../engineering/projectScope';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialInspectionSection({
     user,
@@ -206,7 +207,7 @@ export function MaterialInspectionSection({
     };
 
     /**
-     * Quick QC Accept — otomatis membuat laporan inspeksi ACCEPTED
+     * Quick QC Accept - otomatis membuat laporan inspeksi ACCEPTED
      * dan langsung men-trigger stock-in ke gudang tanpa input manual.
      */
     const handleQuickAccept = async (receiving) => {
@@ -223,7 +224,7 @@ export function MaterialInspectionSection({
                 mtc_check: 'PASS',
                 result: 'ACCEPTED',
                 ncr_no: '',
-                notes: `Auto QC Accept — Heat ${receiving.heat_no || '-'}, MTC ${receiving.mtc_no || '-'}`,
+                notes: `Auto QC Accept - Heat ${receiving.heat_no || '-'}, MTC ${receiving.mtc_no || '-'}`,
             };
             await api.post('/material-inspections', payload);
             loadData();
@@ -243,6 +244,9 @@ export function MaterialInspectionSection({
         );
     }, [scopedReceivings, inspections]);
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+
     return (
         <div className="section-material-inspection">
             {/* Header Title & Subtitle */}
@@ -252,7 +256,7 @@ export function MaterialInspectionSection({
                         Material Inspection (Hold Point 2)
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-001 (FE) / MAT-007 (BE) — Verifikasi mutu material bersama QA/QC Dept: Pemeriksaan visual, dimensi & ketebalan, kesesuaian Heat No vs MTC pabrik.
+                        Kode WBS 26-00-MAT-001 (FE) / MAT-007 (BE) - Verifikasi mutu material bersama QA/QC Dept: Pemeriksaan visual, dimensi & ketebalan, kesesuaian Heat No vs MTC pabrik.
                     </p>
                 </div>
                 {canEdit && (
@@ -260,7 +264,6 @@ export function MaterialInspectionSection({
                         type="button"
                         className="btn btn-primary px-3 py-2"
                         onClick={() => handleOpenModal()}
-                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', fontWeight: 600 }}
                     >
                         + Input Hasil Inspeksi QC
                     </button>
@@ -270,71 +273,55 @@ export function MaterialInspectionSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Laporan MIR</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.total}</span>
-                                <span className="text-muted small">Pemeriksaan QC</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Laporan MIR</span>
+                        <strong className="pcm-tile__value">{stats.total}</strong>
+                        <span className="pcm-tile__unit">Pemeriksaan QC</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">ACCEPTED (Lolos Penuh)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.accepted}</span>
-                                <span className="text-muted small">Bebas cacat & MTC valid</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">ACCEPTED (Lolos Penuh)</span>
+                        <strong className="pcm-tile__value text-success">{stats.accepted}</strong>
+                        <span className="pcm-tile__unit">Bebas cacat & MTC valid</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">HOLD (Verifikasi Tambahan)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.hold}</span>
-                                <span className="text-muted small">Menunggu konfirmasi PMI/Lab</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">HOLD (Verifikasi Tambahan)</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.hold}</strong>
+                        <span className="pcm-tile__unit">Menunggu konfirmasi PMI/Lab</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="pcm-card h-100" style={{ borderLeft: '4px solid #b91c1c' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">REJECTED (NCR Diterbitkan)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-danger">{stats.rejected}</span>
-                                <span className="text-muted small">Material dikarantina</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">REJECTED (NCR Diterbitkan)</span>
+                        <strong className="pcm-tile__value text-danger">{stats.rejected}</strong>
+                        <span className="pcm-tile__unit">Material dikarantina</span>
                     </div>
                 </div>
             </div>
 
             {/* === AUTO STOCK-IN: Antrian QC Menunggu Inspeksi === */}
             {pendingQueue.length > 0 && (
-                <div className="pcm-card mb-4" style={{ borderLeft: '4px solid #b45309' }}>
-                    <div className="card-body py-3">
+                <div className="pcm-card mb-4" style={{ borderLeft: '4px solid var(--pcm-warning)' }}>
+                    <div className="card-body py-3 px-3">
                         <div className="d-flex align-items-center gap-2 mb-3">
                             <span className="fw-bold text-warning" style={{ fontSize: '1rem' }}>
-                                ⏳ Antrian QC — {pendingQueue.length} Paket Menunggu Inspeksi
+                                Antrian QC: {pendingQueue.length} paket menunggu inspeksi
                             </span>
-                            <span className="badge bg-warning text-dark ms-1">
+                            <span className="pcm-chip pcm-chip--warning ms-1">
                                 Perlu Tindakan
                             </span>
                         </div>
                         <div className="text-muted small mb-3">
                             Paket di bawah sudah diminta inspeksi. Klik <strong>Quick Accept</strong> untuk langsung
-                            menerima QC dan otomatis masuk stok gudang/open yard — atau klik <strong>Input Detail</strong>
+                            menerima QC dan otomatis masuk stok gudang/open yard - atau klik <strong>Input Detail</strong>
                             untuk isi laporan MIR lengkap.
                         </div>
                         <div className="table-responsive">
-                            <table className="table table-sm align-middle mb-0" style={{ fontSize: '0.88rem' }}>
-                                <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.74rem' }}>
+                            <table className="table table-sm align-middle pcm-table mb-0">
+                                <thead>
                                     <tr>
                                         <th className="py-2 ps-2">No. Shipment / PO</th>
                                         <th className="py-2">Vendor</th>
@@ -364,16 +351,16 @@ export function MaterialInspectionSection({
                                                 {r.schedule_rating ? ` (${r.schedule_rating})` : ''}
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">{r.heat_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">{r.heat_no || '-'}</span>
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-light text-dark border font-monospace">{r.mtc_no || '-'}</span>
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">{r.mtc_no || '-'}</span>
                                             </td>
                                             <td className="text-end text-nowrap fw-semibold">
                                                 {parseFloat(r.qty || 0).toLocaleString('id-ID')} {r.unit}
                                             </td>
                                             <td className="text-center text-nowrap">
-                                                <span className={`badge ${r.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`} style={{ fontSize: '0.7rem' }}>
+                                                <span className={`pcm-chip ${r.storage_type === 'OPEN_YARD' ? 'pcm-chip--primary' : 'pcm-chip--neutral'}`} style={{ fontSize: '0.7rem' }}>
                                                     {r.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Warehouse'}
                                                 </span>
                                                 <div className="text-muted small mt-1" style={{ fontSize: '0.72rem' }}>
@@ -388,9 +375,9 @@ export function MaterialInspectionSection({
                                                             className="btn btn-sm btn-success py-1 px-2"
                                                             disabled={quickQcLoading[r.id]}
                                                             onClick={() => handleQuickAccept(r)}
-                                                            title="Langsung ACCEPTED — otomatis masuk stok"
+                                                            title="Langsung ACCEPTED - otomatis masuk stok"
                                                         >
-                                                            {quickQcLoading[r.id] ? '...' : '✓ Quick Accept'}
+                                                            {quickQcLoading[r.id] ? '...' : 'Quick Accept'}
                                                         </button>
                                                         <button
                                                             type="button"
@@ -403,7 +390,7 @@ export function MaterialInspectionSection({
                                                     </div>
                                                 )}
                                                 {!canEdit && (
-                                                    <span className="badge bg-warning text-dark">Menunggu QC</span>
+                                                    <span className="pcm-chip pcm-chip--warning">Menunggu QC</span>
                                                 )}
                                             </td>
                                         </tr>
@@ -417,7 +404,7 @@ export function MaterialInspectionSection({
 
             {/* Filter & Search Bar */}
             <div className="pcm-card mb-4">
-                <div className="card-body py-3">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-6">
                             <input
@@ -451,8 +438,8 @@ export function MaterialInspectionSection({
             <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">No. Laporan MIR</th>
                                     <th className="py-3">Tgl Inspeksi</th>
@@ -492,29 +479,29 @@ export function MaterialInspectionSection({
                                                 <div className="fw-semibold text-dark">{item.item_name}</div>
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                     {item.heat_no}
                                                 </span>
                                             </td>
                                             <td className="text-center">
-                                                <span className={`badge ${item.visual_check === 'PASS' ? 'bg-success' : 'bg-danger'}`}>
+                                                <span className={`pcm-chip ${item.visual_check === 'PASS' ? 'pcm-chip--success' : 'pcm-chip--danger'}`}>
                                                     {item.visual_check}
                                                 </span>
                                             </td>
                                             <td className="text-center">
-                                                <span className={`badge ${item.dimension_check === 'PASS' ? 'bg-success' : 'bg-danger'}`}>
+                                                <span className={`pcm-chip ${item.dimension_check === 'PASS' ? 'pcm-chip--success' : 'pcm-chip--danger'}`}>
                                                     {item.dimension_check}
                                                 </span>
                                             </td>
                                             <td className="text-center">
-                                                <span className={`badge ${item.mtc_check === 'PASS' ? 'bg-success' : 'bg-danger'}`}>
+                                                <span className={`pcm-chip ${item.mtc_check === 'PASS' ? 'pcm-chip--success' : 'pcm-chip--danger'}`}>
                                                     {item.mtc_check}
                                                 </span>
                                             </td>
                                             <td className="text-center">
-                                                <span className={`badge ${
-                                                    item.result === 'ACCEPTED' ? 'bg-success' :
-                                                    item.result === 'HOLD' ? 'bg-warning text-dark' : 'bg-danger'
+                                                <span className={`pcm-chip ${
+                                                    item.result === 'ACCEPTED' ? 'pcm-chip--success' :
+                                                    item.result === 'HOLD' ? 'pcm-chip--warning' : 'pcm-chip--danger'
                                                 }`}>
                                                     {item.result}
                                                 </span>
@@ -560,9 +547,9 @@ export function MaterialInspectionSection({
 
             {/* Modal Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Laporan Inspeksi Mutu' : 'Input Hasil Inspeksi QC Material (Hold Point 2)'}
@@ -590,7 +577,7 @@ export function MaterialInspectionSection({
                                                 <option value="">-- Pilih Batch Surat Jalan / Penerimaan --</option>
                                                 {inspectableReceivings.map(r => (
                                                     <option key={r.id} value={r.id}>
-                                                        {r.shipment_no} - {r.item_name} ({r.heat_no || 'tanpa heat'}) — {r.status}
+                                                        {r.shipment_no} - {r.item_name} ({r.heat_no || 'tanpa heat'}) - {r.status}
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -690,9 +677,9 @@ export function MaterialInspectionSection({
                                                 value={form.result}
                                                 onChange={(e) => setForm({ ...form, result: e.target.value })}
                                             >
-                                                <option value="ACCEPTED" className="text-success">ACCEPTED — Siap Masuk Gudang / Fabrikasi</option>
-                                                <option value="HOLD" className="text-warning">HOLD — Perlu Peninjauan Tambahan</option>
-                                                <option value="REJECTED" className="text-danger">REJECTED — Terbitkan NCR & Karantina</option>
+                                                <option value="ACCEPTED" className="text-success">ACCEPTED - Siap Masuk Gudang / Fabrikasi</option>
+                                                <option value="HOLD" className="text-warning">HOLD - Perlu Peninjauan Tambahan</option>
+                                                <option value="REJECTED" className="text-danger">REJECTED - Terbitkan NCR & Karantina</option>
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
@@ -726,7 +713,6 @@ export function MaterialInspectionSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Simpan Laporan MIR'}
                                     </button>

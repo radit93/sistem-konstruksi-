@@ -218,7 +218,7 @@ export function ProjectListSection({
                                         <tr
                                             key={project.id}
                                             onClick={() => onSelectProject && onSelectProject(project.id)}
-                                            style={{ cursor: 'pointer', backgroundColor: isActive ? '#f0f7ff' : undefined }}
+                                            style={{ cursor: 'pointer', backgroundColor: isActive ? 'var(--pcm-primary-soft)' : undefined }}
                                         >
                                             <td className="text-center">
                                                 <span
@@ -229,12 +229,12 @@ export function ProjectListSection({
                                                 </span>
                                             </td>
                                             <td className="text-start ps-3">
-                                                <div className="fw-bold" style={{ fontSize: '0.9rem', color: '#0f172a' }}>
+                                                <div className="fw-bold" style={{ fontSize: '0.9rem', color: 'var(--pcm-ink)' }}>
                                                     {project.name || `Project #${project.id}`}
                                                 </div>
                                             </td>
                                             <td className="text-start ps-3">
-                                                <span className="fw-semibold" style={{ fontSize: '0.84rem', color: '#334155' }}>
+                                                <span className="fw-semibold" style={{ fontSize: '0.84rem', color: 'var(--pcm-body)' }}>
                                                     {project.client || 'General Client'}
                                                 </span>
                                             </td>
@@ -246,12 +246,7 @@ export function ProjectListSection({
                                             <td className="text-center">
                                                 <button
                                                     type="button"
-                                                    className="btn btn-sm fw-bold px-3 py-1"
-                                                    style={{
-                                                        backgroundColor: '#1e40af',
-                                                        borderColor: '#1d4ed8',
-                                                        color: '#ffffff',
-                                                    }}
+                                                    className="btn btn-primary btn-sm fw-bold px-3 py-1"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         if (onSelectProject) onSelectProject(project.id);

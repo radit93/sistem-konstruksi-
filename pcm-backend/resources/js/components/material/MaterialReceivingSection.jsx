@@ -8,6 +8,7 @@ import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
 import { asList, integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialReceivingSection({
     user,
@@ -287,6 +288,9 @@ export function MaterialReceivingSection({
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+
     return (
         <div className="section-material-receiving">
             {/* Header Title & Subtitle */}
@@ -295,7 +299,7 @@ export function MaterialReceivingSection({
                     Material Receiving Report
                 </h2>
                 <p className="text-muted small mt-1 mb-0">
-                    Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) — Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
+                    Kode WBS 26-00-MAT-000 (FE) / MAT-006 (BE) - Penerimaan material dari vendor, verifikasi Surat Jalan, Packing List, Heat Number, dan Mill Test Certificate (MTC).
                 </p>
             </div>
             
@@ -321,56 +325,38 @@ export function MaterialReceivingSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Batch Masuk</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.total}</span>
-                                <span className="text-muted small">Surat Jalan / Shipment</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Batch Masuk</span>
+                        <strong className="pcm-tile__value">{stats.total}</strong>
+                        <span className="pcm-tile__unit">Surat Jalan / Shipment</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Lolos QC (Accepted)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.accepted}</span>
-                                <span className="text-muted small">Batch siap pakai</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Lolos QC (Accepted)</span>
+                        <strong className="pcm-tile__value text-success">{stats.accepted}</strong>
+                        <span className="pcm-tile__unit">Batch siap pakai</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Pending QC / Karantina</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.pending}</span>
-                                <span className="text-muted small">Perlu inspeksi</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Pending QC / Karantina</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.pending}</strong>
+                        <span className="pcm-tile__unit">Perlu inspeksi</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #64748b' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Distribusi Penyimpanan</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h5 mb-0 fw-bold text-dark">{stats.openYardCount}</span>
-                                <span className="text-muted small">Yard /</span>
-                                <span className="h5 mb-0 fw-bold text-dark">{stats.warehouseCount}</span>
-                                <span className="text-muted small">Warehouse</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Distribusi Penyimpanan</span>
+                        <strong className="pcm-tile__value">{stats.openYardCount} / {stats.warehouseCount}</strong>
+                        <span className="pcm-tile__unit">Yard / Warehouse</span>
                     </div>
                 </div>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body py-3">
+            <div className="pcm-card mb-4">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-5">
                             <input
@@ -415,11 +401,11 @@ export function MaterialReceivingSection({
             </div>
 
             {/* Data Table */}
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Tgl Tiba</th>
                                     <th className="py-3">No. Shipment / PO</th>
@@ -469,7 +455,7 @@ export function MaterialReceivingSection({
                                                 </div>
                                             </td>
                                             <td>
-                                                <span className="badge bg-light text-dark border">
+                                                <span className="pcm-chip pcm-chip--neutral">
                                                     {item.specification}
                                                 </span>
                                                 {item.material_standard?.code && (
@@ -485,7 +471,7 @@ export function MaterialReceivingSection({
                                                 )}
                                             </td>
                                             <td className="text-center">
-                                                <span className="badge bg-secondary font-monospace">
+                                                <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                     {item.heat_no}
                                                 </span>
                                                 {item.mtc_no && (
@@ -498,18 +484,18 @@ export function MaterialReceivingSection({
                                                 {parseFloat(item.qty).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {item.unit}
                                             </td>
                                             <td className="text-nowrap">
-                                                <span className={`badge ${item.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`}>
+                                                <span className={`pcm-chip ${item.storage_type === 'OPEN_YARD' ? 'pcm-chip--primary' : 'pcm-chip--neutral'}`}>
                                                     {item.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Warehouse'}
                                                 </span>
                                                 <div className="text-muted small mt-1">{siteName(item.storage_site)} · {item.storage_location}</div>
                                                 {item.work_location && <div className="text-muted small">Kerja: {item.work_location}</div>}
                                             </td>
                                             <td className="text-center text-nowrap">
-                                                <span className={`badge ${
-                                                    item.status === 'ACCEPTED' ? 'bg-success' :
-                                                    item.status === 'REJECTED' ? 'bg-danger' :
-                                                    item.status === 'REQUESTED' || item.status === 'INSPECTED' ? 'bg-info text-dark' :
-                                                    item.status === 'HOLD' ? 'bg-warning text-dark' : 'bg-secondary'
+                                                <span className={`pcm-chip ${
+                                                    item.status === 'ACCEPTED' ? 'pcm-chip--success' :
+                                                    item.status === 'REJECTED' ? 'pcm-chip--danger' :
+                                                    item.status === 'REQUESTED' || item.status === 'INSPECTED' ? 'pcm-chip--warning' :
+                                                    item.status === 'HOLD' ? 'pcm-chip--warning' : 'pcm-chip--neutral'
                                                 }`}>
                                                     {item.status}
                                                 </span>
@@ -561,9 +547,9 @@ export function MaterialReceivingSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Penerimaan Material' : 'Catat Penerimaan Material Baru'}
@@ -670,7 +656,7 @@ export function MaterialReceivingSection({
                                                 <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification} ({standard.category})
+                                                        {standard.code} - {standard.specification} ({standard.category})
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -864,7 +850,6 @@ export function MaterialReceivingSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Simpan Data Penerimaan'}
                                     </button>

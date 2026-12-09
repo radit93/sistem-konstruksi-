@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
 import { PcmSelect } from '../SearchSelect';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 const emptyReturn = { material_issuing_id: '', qty: '', condition: 'GOOD', reason: '' };
 const emptyAdjustment = { material_storing_id: '', qty_delta: '', reason: '', notes: '' };
@@ -127,6 +128,9 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
         }
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(Boolean(modal), () => setModal(null));
+
     return (
         <div>
             {/* Header Title & Subtitle */}
@@ -151,8 +155,8 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                     )}
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
                                 <th className="px-3">No</th>
                                 <th>Issuing</th>
@@ -173,12 +177,12 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                         <td className="text-muted small">{row.issuing?.issue_no || '-'}</td>
                                         <td className="fw-semibold text-dark">{row.qty} {row.unit}</td>
                                         <td>
-                                            <span className={`badge ${row.condition === 'GOOD' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                                            <span className={`pcm-chip ${row.condition === 'GOOD' ? 'pcm-chip--success' : 'pcm-chip--warning'}`}>
                                                 {row.condition}
                                             </span>
                                         </td>
                                         <td>
-                                            <span className="badge bg-light text-dark border">{row.status}</span>
+                                            <span className="pcm-chip pcm-chip--neutral">{row.status}</span>
                                         </td>
                                     </tr>
                                 ))
@@ -198,8 +202,8 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                     )}
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
                                 <th className="px-3">No</th>
                                 <th>Stok / Item</th>
@@ -229,7 +233,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                                         </td>
                                         <td className="text-muted small">{row.reason}</td>
                                         <td>
-                                            <span className={`badge ${row.status === 'APPROVED' ? 'bg-success' : row.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                                            <span className={`pcm-chip ${row.status === 'APPROVED' ? 'pcm-chip--success' : row.status === 'REJECTED' ? 'pcm-chip--danger' : 'pcm-chip--warning'}`}>
                                                 {row.status}
                                             </span>
                                         </td>
@@ -268,9 +272,9 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
             </div>
 
             {modal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(() => setModal(null))}>
                     <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {modal === 'return' ? 'Input Material Return' : 'Ajukan Stock Adjustment'}

@@ -7,6 +7,7 @@ import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
 import { integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
+import { backdropProps, useModalDismiss } from './useModalDismiss';
 
 export function MaterialStoringSection({
     user,
@@ -325,6 +326,11 @@ export function MaterialStoringSection({
         setLedgerItem(null);
     };
 
+    // Modal ditutup lewat tombol, Esc, atau klik backdrop (acuan Engineering).
+    useModalDismiss(showModal, handleCloseModal);
+    useModalDismiss(Boolean(showTransferModal && transferItem), handleCloseTransfer);
+    useModalDismiss(Boolean(showLedgerModal && ledgerItem), handleCloseLedger);
+
     return (
         <div className="section-material-storing">
             {/* Header Title & Subtitle */}
@@ -334,7 +340,7 @@ export function MaterialStoringSection({
                         Material Storing & Saldo Stok Terpusat
                     </h2>
                     <p className="text-muted small mb-0">
-                        Kode WBS 26-00-MAT-002 (FE) / MAT-008 (BE) — Rekapitulasi mutasi stok material terpadu, batas minimum stok (Safety Stock), dan lampiran denah lokasi penyimpanan (Mapping Material Location).
+                        Kode WBS 26-00-MAT-002 (FE) / MAT-008 (BE) - Rekapitulasi mutasi stok material terpadu, batas minimum stok (Safety Stock), dan lampiran denah lokasi penyimpanan (Mapping Material Location).
                     </p>
                 </div>
                 <div className="d-flex flex-wrap gap-2">
@@ -350,7 +356,6 @@ export function MaterialStoringSection({
                             type="button"
                             className="btn btn-primary px-3 py-2"
                             onClick={() => handleOpenModal()}
-                            style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', fontWeight: 600 }}
                         >
                             + Tambah Item Inventaris
                         </button>
@@ -361,54 +366,38 @@ export function MaterialStoringSection({
             {/* Metric KPI Cards */}
             <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #1d4ed8' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Total Jenis Item</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-dark">{stats.totalItems}</span>
-                                <span className="text-muted small">Katalog Aktif</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Jenis Item</span>
+                        <strong className="pcm-tile__value">{stats.totalItems}</strong>
+                        <span className="pcm-tile__unit">Katalog Aktif</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #15803d' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Akumulasi Masuk (IN)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-success">{stats.totalIn.toLocaleString('id-ID')}</span>
-                                <span className="text-muted small">Unit kumulatif</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Akumulasi Masuk (IN)</span>
+                        <strong className="pcm-tile__value text-success">{stats.totalIn.toLocaleString('id-ID')}</strong>
+                        <span className="pcm-tile__unit">Unit kumulatif</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b45309' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Akumulasi Keluar (OUT)</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-warning">{stats.totalOut.toLocaleString('id-ID')}</span>
-                                <span className="text-muted small">Distribusi Fabrikasi</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Akumulasi Keluar (OUT)</span>
+                        <strong className="pcm-tile__value pcm-tile__value--warning">{stats.totalOut.toLocaleString('id-ID')}</strong>
+                        <span className="pcm-tile__unit">Distribusi Fabrikasi</span>
                     </div>
                 </div>
                 <div className="col-12 col-sm-6 col-xl-3">
-                    <div className="card h-100 border-0 shadow-sm" style={{ borderLeft: '4px solid #b91c1c' }}>
-                        <div className="card-body py-3">
-                            <span className="text-muted small text-uppercase fw-bold">Peringatan Stok Rendah</span>
-                            <div className="d-flex align-items-baseline gap-2 mt-1">
-                                <span className="h3 mb-0 fw-bold text-danger">{stats.lowStock}</span>
-                                <span className="text-muted small">Perlu restock</span>
-                            </div>
-                        </div>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Peringatan Stok Rendah</span>
+                        <strong className="pcm-tile__value text-danger">{stats.lowStock}</strong>
+                        <span className="pcm-tile__unit">Perlu restock</span>
                     </div>
                 </div>
             </div>
 
             {/* Layout Document & SOP Banner */}
-            <div className="card border-0 shadow-sm mb-4 bg-light">
-                <div className="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="pcm-card mb-4 bg-light">
+                <div className="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 px-3">
                     <div>
                         <div className="fw-bold text-dark">Mapping Material Location & Standar Penyimpanan (SOP)</div>
                         <div className="text-muted small">
@@ -436,9 +425,8 @@ export function MaterialStoringSection({
 
             {/* Auto Alert Minimum Stock / Shortage */}
             {stats.lowStock > 0 && (
-                <div className={`alert ${stats.outOfStock > 0 ? 'alert-danger' : 'alert-warning'} border-0 shadow-sm mb-4`} role="alert">
+                <div className={`alert ${stats.outOfStock > 0 ? 'alert-danger' : 'alert-warning'} mb-4`} role="alert">
                     <div className="d-flex align-items-start gap-3">
-                        <div className="fs-4">{stats.outOfStock > 0 ? '⚠️' : '🔔'}</div>
                         <div className="flex-grow-1">
                             <div className="fw-bold">
                                 {stats.outOfStock > 0
@@ -461,8 +449,8 @@ export function MaterialStoringSection({
             )}
 
             {/* Filter & Search Bar */}
-            <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body py-3">
+            <div className="pcm-card mb-4">
+                <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
                         <div className="col-12 col-md-5">
                             <input
@@ -507,11 +495,11 @@ export function MaterialStoringSection({
             </div>
 
             {/* Data Table */}
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="card-body p-0">
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.92rem' }}>
-                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.78rem', letterSpacing: '0.5px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0">
+                            <thead>
                                 <tr>
                                     <th className="px-3 py-3">Kode Item</th>
                                     <th className="py-3">Nama Material</th>
@@ -563,7 +551,7 @@ export function MaterialStoringSection({
                                                     )}
                                                 </td>
                                                 <td>
-                                                    <span className="badge bg-light text-dark border">
+                                                    <span className="pcm-chip pcm-chip--neutral">
                                                         {item.category}
                                                     </span>
                                                 </td>
@@ -581,7 +569,7 @@ export function MaterialStoringSection({
                                                 <td className="text-nowrap">
                                                     <div className="text-muted small">{siteName(item.storage_site)}</div>
                                                     <div className="fw-semibold text-dark small">{item.location_detail}</div>
-                                                    <span className={`badge ${item.storage_type === 'OPEN_YARD' ? 'bg-primary' : 'bg-info text-dark'}`} style={{ fontSize: '0.7rem' }}>
+                                                    <span className={`pcm-chip ${item.storage_type === 'OPEN_YARD' ? 'pcm-chip--primary' : 'pcm-chip--neutral'}`} style={{ fontSize: '0.7rem' }}>
                                                         {item.storage_type === 'OPEN_YARD' ? 'Open Yard' : 'Indoor Warehouse'}
                                                     </span>
                                                 </td>
@@ -595,7 +583,7 @@ export function MaterialStoringSection({
                                                     {bal.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {item.unit}
                                                 </td>
                                                 <td className="text-center text-nowrap">
-                                                    <span className={`badge ${isLow ? 'bg-danger' : 'bg-success'}`}>
+                                                    <span className={`pcm-chip ${isLow ? 'pcm-chip--danger' : 'pcm-chip--success'}`}>
                                                         {isLow ? 'Stok Kritis' : 'Normal'}
                                                     </span>
                                                     {isLow && (
@@ -657,9 +645,9 @@ export function MaterialStoringSection({
 
             {/* Modal Input/Edit Form */}
             {showModal && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseModal)}>
                     <div className="modal-dialog modal-lg modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">
                                     {editingItem ? 'Edit Item Inventaris' : 'Tambah Master Item Material Storing'}
@@ -740,7 +728,7 @@ export function MaterialStoringSection({
                                                 <option value="">Tanpa kode standar (cocokkan via teks)</option>
                                                 {standards.map((standard) => (
                                                     <option key={standard.id} value={standard.id}>
-                                                        {standard.code} — {standard.specification} ({standard.category})
+                                                        {standard.code} - {standard.specification} ({standard.category})
                                                     </option>
                                                 ))}
                                             </PcmSelect>
@@ -881,7 +869,6 @@ export function MaterialStoringSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={formLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {formLoading ? 'Menyimpan...' : 'Simpan Inventaris'}
                                     </button>
@@ -894,9 +881,9 @@ export function MaterialStoringSection({
 
             {/* Modal Transfer Lokasi Stok */}
             {showTransferModal && transferItem && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseTransfer)}>
                     <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <h5 className="modal-title fw-bold text-dark">Transfer Lokasi Stok</h5>
                                 <button type="button" className="btn-close" onClick={handleCloseTransfer}></button>
@@ -910,7 +897,7 @@ export function MaterialStoringSection({
                                     )}
                                     <div className="mb-3">
                                         <div className="fw-semibold text-dark">
-                                            {transferItem.item_code} — {transferItem.item_name}
+                                            {transferItem.item_code} - {transferItem.item_name}
                                         </div>
                                         <div className="text-muted small">
                                             Lokasi saat ini: {siteName(transferItem.storage_site)} · {transferItem.location_detail} (
@@ -973,7 +960,6 @@ export function MaterialStoringSection({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={transferLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
                                     >
                                         {transferLoading ? 'Memproses...' : 'Transfer Stok'}
                                     </button>
@@ -986,14 +972,14 @@ export function MaterialStoringSection({
 
             {/* Modal Riwayat Pergerakan Stok */}
             {showLedgerModal && ledgerItem && (
-                <div className="modal show d-block pcm-modal" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.72)' }}>
+                <div className="modal show d-block pcm-modal" tabIndex="-1" {...backdropProps(handleCloseLedger)}>
                     <div className="modal-dialog modal-xl modal-dialog-centered">
-                        <div className="modal-content border-0 shadow pcm-modal-content">
+                        <div className="modal-content pcm-modal-content">
                             <div className="modal-header bg-white border-bottom px-4 py-3">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark">Riwayat Pergerakan Stok</h5>
                                     <div className="text-muted small">
-                                        {ledgerItem.item_code} — {ledgerItem.item_name}
+                                        {ledgerItem.item_code} - {ledgerItem.item_name}
                                     </div>
                                 </div>
                                 <button type="button" className="btn-close" onClick={handleCloseLedger}></button>
@@ -1005,8 +991,8 @@ export function MaterialStoringSection({
                                     <div className="text-center py-4 text-muted">Belum ada pergerakan stok untuk lot ini.</div>
                                 ) : (
                                     <div className="table-responsive">
-                                        <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: '0.86rem' }}>
-                                            <thead className="table-light text-muted text-uppercase" style={{ fontSize: '0.72rem' }}>
+                                        <table className="table table-sm table-hover align-middle pcm-table mb-0">
+                                            <thead>
                                                 <tr>
                                                     <th className="px-3 py-2">Tanggal</th>
                                                     <th className="py-2">Tipe</th>
@@ -1028,11 +1014,7 @@ export function MaterialStoringSection({
                                                                     : '-'}
                                                             </td>
                                                             <td>
-                                                                <span className={`badge ${
-                                                                    movement.type === 'IN' ? 'bg-success' :
-                                                                    movement.type === 'OUT' ? 'bg-warning text-dark' :
-                                                                    movement.type === 'TRANSFER' ? 'bg-info text-dark' : 'bg-secondary'
-                                                                }`}>
+                                                                <span className="pcm-chip pcm-chip--neutral">
                                                                     {movement.type}
                                                                 </span>
                                                             </td>

@@ -271,7 +271,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] M-7 Total harga BOM/BOQ dihitung di server. Baris APPROVED dikunci.
 - [x] M-8 Approve adjustment memakai izin terpisah `stock.adjust.approve` (ajukan ke track P).
 - [x] M-9 Frontend berhenti membaca tabel legacy `stock` (Overview "Mutasi Material", export CSV), ganti ke `material_stock_movements` (S-04).
-- [ ] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
+- [x] M-UI Samakan layar Material dengan acuan Engineering. Ganti hex yang ditulis langsung (`#2563eb`, `#f59e0b`, dan lain-lain) dengan token `var(--pcm-*)`.
 
 **Track P (PM, Laporan, Overview, Akses)**
 - [ ] P-1 Laporan/PDF per project: filter test package, HSE, dan material per `project_id`. Hitungan "TP lulus" memakai `PASSED, REINSTATED, CLOSED`.
@@ -347,3 +347,4 @@ Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 - 2026-12-09 | - | Acuan UI, desain, dan palet ditetapkan: modul Engineering, token di `main.css` | Semua track frontend
 - 2026-12-09 | M | Usulan ke P (M-8): daftarkan `['stock.adjust.approve', 'material', 'Approve Adjustment Stok', 35]` di `AccessCatalog::permissions()` dan beri ke role yang berwenang menyetujui opname (usulan: kepala gudang/`material` lead, bukan semua staf material). Server sudah siap: selama kode belum terdaftar, approve/reject tetap memakai `stock.write`; begitu terdaftar, hanya pemegang `stock.adjust.approve` yang bisa. Baris `/material-adjustments` membawa `can_approve`. | P: tambah kode + matriks role; jalankan `RolePermissionSeeder`
 - 2026-12-09 | M | M-9: `app.jsx` (file panas) satu baris: loader `stockMoves` kini `/material-stock-movements` (endpoint baru, bentuk baris sama dengan data lama + `balance_after`, qty bertanda). Tabel legacy `stock` tidak lagi dibaca frontend; route `/stock` dibiarkan. M-6: migrasi `2026_12_09_034344` membalik tanda qty movement keluar lama. M-7: BOM wajib `component_type`, `size`, `material_spec` saat dibuat. | Integrator: jalankan migrasi; Overview/Laporan (PM) menampilkan tipe ledger (IN/OUT/ADJUSTMENT/...)
+- 2026-12-09 | M | M-UI: layar Material tanpa hex/rgba; KPI pakai `pcm-tile`, status pakai `pcm-chip`, tabel register `pcm-table` (kolom Aksi sticky dari CSS yang ada), header konteks project pakai `pcm-page-head`, modal bisa ditutup tombol/Esc/backdrop (hook `material/useModalDismiss.js`). Tidak ada perubahan `main.css`. Catatan untuk P: `.pcm-card .card-body` tidak punya padding karena variabel Bootstrap hanya ada di `.card`; Material memakai utilitas `p-3`, modul lain mungkin perlu aturan global. | P (opsional: aturan padding `.pcm-card > .card-body`)

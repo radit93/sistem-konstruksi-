@@ -663,20 +663,10 @@ function App() {
                 <div className="footer-content">
                     <div className="container">
                         <div className="row">
-                            <div className="col-12 col-sm-6">
+                            <div className="col-12">
                                 <p className="mb-0 text-muted text-medium">
                                     &copy; 2026 PCM Piping Suite{activeProject?.job_no ? ` • Job No. ${activeProject.job_no}` : ''}
                                 </p>
-                            </div>
-                            <div className="col-sm-6 d-none d-sm-block text-end">
-                                <ul className="breadcrumb pt-0 pe-0 mb-0 float-end">
-                                    <li className="breadcrumb-item mb-0 text-medium">
-                                        <span className="badge bg-outline-primary me-2">MySQL 3306</span>
-                                    </li>
-                                    <li className="breadcrumb-item mb-0 text-medium">
-                                        <span className="badge bg-outline-success">Sanctum Token</span>
-                                    </li>
-                                </ul>
                             </div>
                         </div>
                     </div>

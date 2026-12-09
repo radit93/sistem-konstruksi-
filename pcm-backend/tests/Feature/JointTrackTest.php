@@ -1,0 +1,208 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Department;
+use App\Models\Drawing;
+use App\Models\Inspection;
+use App\Models\Joint;
+use App\Models\Project;
+use App\Models\TestPackage;
+use App\Models\User;
+use App\Models\WeldingMap;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Track J (STAGE.md): status awal joint, identitas unik, dan kunci identitas.
+ */
+class JointTrackTest extends TestCase
+{
+    public function test_new_joint_is_always_planned(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('fabrication');
+
+            foreach (['RECEIVED', 'FITUP_OK', 'WELDED'] as $status) {
+                $this->postJson('/api/joints', [
+                    'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 5, 'status' => $status,
+                ])->assertStatus(422)->assertJsonValidationErrors('status');
+            }
+
+            $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 5,
+            ])->assertCreated()->assertJsonPath('status', 'PLANNED');
+
+            // Default kolom DB juga PLANNED untuk insert yang tidak mengisi status.
+            $raw = Joint::create([
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 6,
+            ]);
+            $this->assertSame('PLANNED', $raw->fresh()->status);
+
+            // Welding map tidak bisa menitipkan progres lapangan ke joint baru.
+            $this->actAs('engineer');
+            $this->postJson('/api/welding-maps', $this->mapPayload($drawing, ['joint_no' => 'J-07', 'status' => 'WELDED']))
+                ->assertCreated();
+            $this->assertSame('PLANNED', Joint::query()
+                ->where('project_id', $drawing->project_id)->where('seq', 7)->sole()->status);
+        });
+    }
+
+    public function test_joint_identity_is_unique_per_project_drawing_spool_and_seq(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->makeJoint($drawing, ['spool_no' => null, 'seq' => 1]);
+
+            // Spool kosong tetap dianggap satu nilai oleh index.
+            $this->assertDuplicateRejected(fn () => $this->makeJoint($drawing, ['spool_no' => null, 'seq' => 1]));
+
+            $other = $this->makeJoint($drawing, ['spool_no' => 'SP-02', 'seq' => 1]);
+            $this->actAs('fabrication');
+
+            // Memindah spool ke kombinasi yang sudah ada ditolak dengan pesan jelas.
+            $this->putJson("/api/joints/{$other->id}", ['spool_no' => null])
+                ->assertStatus(422)->assertJsonValidationErrors('seq');
+            $this->assertSame('SP-02', $other->fresh()->spool_no);
+
+            // Nomor sama di project lain tetap boleh.
+            $foreign = $this->makeDrawing($drawing->drawing_no);
+            $this->makeJoint($foreign, ['spool_no' => null, 'seq' => 1]);
+            $this->assertSame(2, Joint::query()->where('drawing_no', $drawing->drawing_no)->whereNull('spool_no')->count());
+        });
+    }
+
+    public function test_joint_identity_is_locked_once_pressure_test_starts(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $joint = $this->makeJoint($drawing, ['status' => 'NDT_OK', 'welder' => 'W-01', 'wps' => 'WPS-01']);
+            $package = TestPackage::create([
+                'project_id' => $drawing->project_id, 'pkg_no' => 'TP-J2-'.uniqid(), 'status' => 'READY_FOR_TEST',
+            ]);
+            $package->joints()->attach($joint->id);
+            $this->actAs('fabrication');
+
+            // Sebelum uji dimulai identitas masih bisa dikoreksi.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-02'])->assertOk();
+
+            $package->update(['status' => 'TEST_IN_PROGRESS']);
+
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-03'])
+                ->assertStatus(422)->assertJsonValidationErrors('joint');
+            $this->putJson("/api/joints/{$joint->id}", ['seq' => 9, 'size_in' => 6])
+                ->assertStatus(422)->assertJsonValidationErrors('joint');
+            $this->assertSame(['W-02', 1], [$joint->fresh()->welder, (int) $joint->fresh()->seq]);
+
+            // Form mengirim ulang nilai yang sama dan catatan non-identitas tetap boleh.
+            $this->putJson("/api/joints/{$joint->id}", [
+                'welder' => 'W-02', 'wps' => 'WPS-01', 'seq' => 1, 'spool_no' => 'SP-01',
+                'drawing_no' => $drawing->drawing_no, 'construction_remarks' => 'cek ulang tag',
+            ])->assertOk()->assertJsonPath('construction_remarks', 'cek ulang tag');
+
+            // Joint TESTED terkunci walaupun tidak lewat paket.
+            $tested = $this->makeJoint($drawing, ['seq' => 2, 'status' => 'TESTED']);
+            $this->putJson("/api/joints/{$tested->id}", ['wps' => 'WPS-99'])
+                ->assertStatus(422)->assertJsonValidationErrors('joint');
+        });
+    }
+
+    public function test_welding_map_cannot_change_an_inspected_joint(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $map = $this->postJson('/api/welding-maps', $this->mapPayload($drawing))->assertCreated()->json();
+            $joint = Joint::query()->where('project_id', $drawing->project_id)->sole();
+
+            // Belum diinspeksi: rencana Engineering masih mengalir ke joint.
+            $this->putJson("/api/welding-maps/{$map['id']}", ['dia_inch' => 6])->assertOk();
+            $this->assertSame(6.0, (float) $joint->fresh()->size_in);
+
+            $joint->update(['status' => 'VISUAL_OK']);
+            Inspection::create(['joint_id' => $joint->id, 'kind' => 'VISUAL', 'result' => 'PASS', 'report_no' => 'J2-'.uniqid()]);
+
+            $this->putJson("/api/welding-maps/{$map['id']}", ['dia_inch' => 8])
+                ->assertStatus(422)->assertJsonValidationErrors('joint');
+            $this->putJson("/api/welding-maps/{$map['id']}", ['joint_no' => 'J-09'])
+                ->assertStatus(422)->assertJsonValidationErrors('joint');
+            $this->assertSame([6.0, 1], [(float) $joint->fresh()->size_in, (int) $joint->fresh()->seq]);
+            $this->assertSame('J-01', WeldingMap::query()->findOrFail($map['id'])->joint_no);
+        });
+    }
+
+    private function assertDuplicateRejected(\Closure $insert): void
+    {
+        DB::statement('SAVEPOINT joint_duplicate');
+
+        try {
+            $insert();
+            $this->fail('Joint duplikat seharusnya ditolak unique index.');
+        } catch (QueryException $exception) {
+            $this->assertSame(1062, (int) $exception->errorInfo[1]);
+        } finally {
+            DB::statement('ROLLBACK TO SAVEPOINT joint_duplicate');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function mapPayload(Drawing $drawing, array $overrides = []): array
+    {
+        return $overrides + [
+            'project_id' => $drawing->project_id, 'drawing_id' => $drawing->id, 'iso_drawing_no' => $drawing->drawing_no,
+            'spool_no' => 'SP-01', 'joint_no' => 'J-01', 'size' => '4"', 'dia_inch' => 4, 'joint_type' => 'BW',
+        ];
+    }
+
+    private function makeDrawing(string $drawingNo = 'J-DWG-1'): Drawing
+    {
+        $project = Project::create(['name' => 'Track J Project', 'job_no' => 'TJ'.random_int(1000, 9999)]);
+
+        return Drawing::create([
+            'project_id' => $project->id,
+            'drawing_no' => $drawingNo,
+            'department_id' => Department::query()->where('code', 'ENG')->value('id'),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function makeJoint(Drawing $drawing, array $attributes = []): Joint
+    {
+        return Joint::create($attributes + [
+            'project_id' => $drawing->project_id,
+            'drawing_no' => $drawing->drawing_no,
+            'spool_no' => 'SP-01',
+            'seq' => 1,
+            'joint_type' => 'BW',
+            'status' => 'WELDED',
+            'department_id' => Department::query()->where('code', 'CONS')->value('id'),
+        ]);
+    }
+
+    private function actAs(string $role): User
+    {
+        $user = User::query()->where('email', "{$role}@pcm.local")->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($user, 'sanctum');
+
+        return $user;
+    }
+
+    private function rolledBack(\Closure $scenario): void
+    {
+        DB::beginTransaction();
+
+        try {
+            $scenario();
+        } finally {
+            DB::rollBack();
+        }
+    }
+}

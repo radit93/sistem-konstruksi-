@@ -243,13 +243,13 @@ Pemilik: **integrator**. Target selesai sebelum Stage 1 dimulai.
 Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D-x)** menunggu keputusan di bagian 7.
 
 **Track J (Joint & Fabrikasi)**
-- [ ] J-1 Joint baru selalu `PLANNED` (sekarang bisa langsung dibuat FITUP_OK/WELDED). Welding map juga membuat joint `PLANNED`.
-- [ ] J-2 Kunci identitas joint (drawing_no, seq, spool, project, size, welder, WPS) setelah TESTED atau saat ada di paket berstatus `TEST_IN_PROGRESS` ke atas. Edit welding map tidak boleh mengubah joint yang sudah diinspeksi atau diuji.
-- [ ] J-3 Unique index joints `(project_id, drawing_no, spool_no, seq)` lewat migrasi baru (hati-hati dengan `spool_no` NULL), plus penanganan error duplikat.
-- [ ] J-4 Default kolom `joints.status` di DB jadi `PLANNED` (S-11).
+- [x] J-1 Joint baru selalu `PLANNED` (sekarang bisa langsung dibuat FITUP_OK/WELDED). Welding map juga membuat joint `PLANNED`.
+- [x] J-2 Kunci identitas joint (drawing_no, seq, spool, project, size, welder, WPS) setelah TESTED atau saat ada di paket berstatus `TEST_IN_PROGRESS` ke atas. Edit welding map tidak boleh mengubah joint yang sudah diinspeksi atau diuji.
+- [x] J-3 Unique index joints `(project_id, drawing_no, spool_no, seq)` lewat migrasi baru (hati-hati dengan `spool_no` NULL), plus penanganan error duplikat.
+- [x] J-4 Default kolom `joints.status` di DB jadi `PLANNED` (S-11).
 - [ ] J-5 (D-2) Sambungkan Issuing material ke status joint RECEIVED/ISSUED. Koordinasi dengan track M.
 - [ ] J-6 Fabrication bisa melihat alasan REPAIR (hasil inspeksi FAIL) di layar joint. Butuh izin baca inspeksi, ajukan ke track P.
-- [ ] J-UI Samakan Construction Shop, Construction Fill, dan Field Erection dengan acuan Engineering (bagian 5).
+- [x] J-UI Samakan Construction Shop, Construction Fill, dan Field Erection dengan acuan Engineering (bagian 5).
 
 **Track Q (QA/QC & Test Package)**
 - [x] Q-1 Hapus atau koreksi laporan FAIL tidak boleh menaikkan joint yang sudah di-reweld ke VISUAL_OK/NDT_OK (`recomputeJointStatus`). Blokir perubahan FAIL setelah joint keluar dari REPAIR.
@@ -344,6 +344,11 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 Format: `tanggal | track | perubahan atau temuan | dampak ke track lain`
 
 - 2026-12-09 | - | Dokumen dibuat dari audit 9 Des | -
+- 2026-12-09 | J | Skema `joints` (kontrak bagian 6.3): default `status` jadi `PLANNED` (migrasi `2026_12_09_043033`), kolom turunan `spool_key` = `COALESCE(spool_no, '')` dan unique index `joints_identity_unique (project_id, drawing_no, spool_key, seq)` (migrasi `2026_12_09_043034`). Migrasi berhenti dengan daftar duplikat kalau data lama belum rapi. `spool_key` disembunyikan dari JSON. `POST /joints` kini hanya menerima status `PLANNED` (422 untuk status lain). | Integrator: jalankan `php artisan migrate`. Semua track: seed/test yang membuat joint lewat model tetap boleh mengisi status, tapi kombinasi project+drawing+spool+seq harus unik.
+- 2026-12-09 | J | J-2: kolom identitas joint (project, drawing, spool, seq, size, welder, WPS) ditolak 422 (field `joint`) kalau joint `TESTED` atau ada di paket `TEST_IN_PROGRESS`/`PASSED`/`REINSTATED`/`CLOSED`. Edit welding map ditolak kalau akan mengubah identitas joint yang sudah punya inspeksi atau terkunci; kolom non-identitas welding map tidak lagi disalin ke joint tersebut. | M (welding map dan BOQ sync dari Engineering), Q (paket uji: status paket menentukan kunci)
+- 2026-12-09 | J | Usulan ke P untuk J-6: Fabrication perlu membaca alasan REPAIR (hasil inspeksi FAIL). Usul: beri role `fabrication` izin `inspection.view`, atau setujui `/joints` menyertakan ringkasan inspeksi FAIL terakhir (defect, report_no) tanpa izin baru. J-6 belum dikerjakan sampai P memutuskan. | P
+- 2026-12-09 | J | Catatan desain: bagian 5 menyebut header band navy di modul Engineering, tapi layar Engineering di kode memakai judul polos (`h2.h3.fw-bolder`) + `pcm-cell-sub`; `pcm-page-head` hanya dipakai Overview. J-UI mengikuti kode Engineering. Modal Fabrication memakai `construction/jointUi.jsx` (Esc + backdrop) yang isinya mirip `material/useModalDismiss.js` di branch radit; bisa disatukan jadi helper bersama setelah keduanya masuk `main`. | P (pemilik `main.css` dan konvensi UI), M
+- 2026-12-09 | J | Temuan di luar track J (tidak diperbaiki): commit `bbf2c96` di `neil` menambahkan tombol auto login demo (`LoginModal.jsx`, `app.blade.php`, `main.css`) yang termasuk wilayah P-9; aktif hanya saat `APP_ENV=local`, belum ada flag eksplisit. | P (P-9)
 - 2026-12-09 | - | Acuan UI, desain, dan palet ditetapkan: modul Engineering, token di `main.css` | Semua track frontend
 - 2026-12-09 | M | Usulan ke P (M-8): daftarkan `['stock.adjust.approve', 'material', 'Approve Adjustment Stok', 35]` di `AccessCatalog::permissions()` dan beri ke role yang berwenang menyetujui opname (usulan: kepala gudang/`material` lead, bukan semua staf material). Server sudah siap: selama kode belum terdaftar, approve/reject tetap memakai `stock.write`; begitu terdaftar, hanya pemegang `stock.adjust.approve` yang bisa. Baris `/material-adjustments` membawa `can_approve`. | P: tambah kode + matriks role; jalankan `RolePermissionSeeder`
 - 2026-12-09 | M | M-9: `app.jsx` (file panas) satu baris: loader `stockMoves` kini `/material-stock-movements` (endpoint baru, bentuk baris sama dengan data lama + `balance_after`, qty bertanda). Tabel legacy `stock` tidak lagi dibaca frontend; route `/stock` dibiarkan. M-6: migrasi `2026_12_09_034344` membalik tanda qty movement keluar lama. M-7: BOM wajib `component_type`, `size`, `material_spec` saat dibuat. | Integrator: jalankan migrasi; Overview/Laporan (PM) menampilkan tipe ledger (IN/OUT/ADJUSTMENT/...)

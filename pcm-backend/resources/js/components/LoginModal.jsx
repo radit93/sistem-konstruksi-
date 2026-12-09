@@ -5,6 +5,10 @@
  * A plain sign-in form: email, password, submit. Nothing else. The previous
  * role-picker grid was removed because the API authenticates by credential
  * alone, so picking a card only pre-filled fields the user then had to confirm.
+ *
+ * Exception: when the server runs with APP_ENV=local, app.blade.php exposes
+ * window.PCM_DEMO_ACCOUNTS and each demo role gets a one-click login button.
+ * Outside local the list is absent and the section does not render.
  */
 
 import React, { useState } from 'react';
@@ -15,19 +19,33 @@ export function LoginModal({ onLoginSuccess }) {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [demoEmail, setDemoEmail] = useState('');
+    const demoAccounts = Array.isArray(window.PCM_DEMO_ACCOUNTS) ? window.PCM_DEMO_ACCOUNTS : [];
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const signIn = async (loginEmail, loginPassword) => {
         setError('');
         setLoading(true);
         try {
-            await api.login(email, password);
+            await api.login(loginEmail, loginPassword);
             if (onLoginSuccess) onLoginSuccess();
         } catch (err) {
             setError(err.message || 'Login gagal. Periksa kembali email dan password.');
         } finally {
             setLoading(false);
+            setDemoEmail('');
         }
+    };
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        signIn(email, password);
+    };
+
+    const handleDemoLogin = (account) => {
+        setEmail(account.email);
+        setPassword(window.PCM_DEMO_PASSWORD || '');
+        setDemoEmail(account.email);
+        signIn(account.email, window.PCM_DEMO_PASSWORD || '');
     };
 
     return (
@@ -90,9 +108,31 @@ export function LoginModal({ onLoginSuccess }) {
                         className="btn btn-primary btn-lg w-100 pcm-login__submit"
                         disabled={loading}
                     >
-                        {loading ? 'Memproses...' : 'Masuk'}
+                        {loading && !demoEmail ? 'Memproses...' : 'Masuk'}
                     </button>
                 </form>
+
+                {demoAccounts.length > 0 && (
+                    <section className="pcm-login__demo" aria-labelledby="pcm-login-demo-title">
+                        <h2 id="pcm-login-demo-title" className="pcm-login__demo-title">
+                            Auto login demo <span>(lokal)</span>
+                        </h2>
+                        <div className="pcm-login__demo-grid">
+                            {demoAccounts.map((account) => (
+                                <button
+                                    key={account.email}
+                                    type="button"
+                                    className="btn btn-outline-primary btn-sm pcm-login__demo-btn"
+                                    onClick={() => handleDemoLogin(account)}
+                                    disabled={loading}
+                                    title={account.email}
+                                >
+                                    {demoEmail === account.email ? 'Memproses...' : account.label}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 <p className="pcm-login__foot">
                     &copy; 2026 PCM Piping Suite

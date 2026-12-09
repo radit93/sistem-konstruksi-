@@ -1,0 +1,125 @@
+import React, { useEffect, useRef } from 'react';
+
+/**
+ * Potongan UI bersama layar Fabrication (Construction Shop, Construction
+ * Fill, Field Erection). Mengikuti acuan Engineering: chip status, modal
+ * yang bisa ditutup lewat tombol, Esc, dan klik backdrop (STAGE.md bagian 5).
+ */
+
+/** Warna status hanya untuk status mutu sungguhan; tahap kerja tetap netral. */
+const JOINT_STATUS_VARIANT = {
+    VISUAL_OK: 'success',
+    NDT_OK: 'success',
+    TESTED: 'success',
+    REINSTATED: 'success',
+    REPAIR: 'warning',
+};
+
+const REPAIR_STATUS_VARIANT = {
+    OPEN: 'warning',
+    CLOSED: 'success',
+    CUT_OUT: 'danger',
+};
+
+export function JointStatusChip({ status }) {
+    const value = status || 'PLANNED';
+    const variant = JOINT_STATUS_VARIANT[value] || 'neutral';
+
+    return <span className={`pcm-chip pcm-chip--${variant}`}>{value}</span>;
+}
+
+export function RepairChip({ joint }) {
+    if (!joint?.repair_no) {
+        return <span className="pcm-cell-sub">-</span>;
+    }
+
+    const status = joint.repair_status || 'OPEN';
+
+    return (
+        <span className={`pcm-chip pcm-chip--${REPAIR_STATUS_VARIANT[status] || 'neutral'}`}>
+            {joint.repair_no} · {status}
+        </span>
+    );
+}
+
+/** Judul halaman seperti Engineering: judul, keterangan, dan aksi di kanan. */
+export function ConstructionPageHeader({ title, description, actions = null }) {
+    return (
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h2 className="h3 fw-bolder text-dark mb-0" style={{ letterSpacing: '-0.02em' }}>{title}</h2>
+                {description && <p className="pcm-cell-sub mt-1 mb-0">{description}</p>}
+            </div>
+            {actions && <div className="d-flex align-items-center gap-2 flex-wrap">{actions}</div>}
+        </div>
+    );
+}
+
+// Modal yang sedang terbuka, urut dari bawah ke atas. Esc hanya menutup modal
+// paling atas.
+const openModals = [];
+
+function useEscapeToClose(onClose) {
+    const closeRef = useRef(onClose);
+    closeRef.current = onClose;
+
+    useEffect(() => {
+        const entry = {};
+        openModals.push(entry);
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape' && openModals[openModals.length - 1] === entry) {
+                event.stopPropagation();
+                closeRef.current?.();
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown);
+            const index = openModals.indexOf(entry);
+            if (index >= 0) openModals.splice(index, 1);
+        };
+    }, []);
+}
+
+/**
+ * Modal form joint. Dipasang hanya saat terbuka; tutup lewat tombol,
+ * Esc, atau klik backdrop.
+ */
+export function JointModal({ title, subtitle, error, onClose, onSubmit, submitting, submitLabel, children }) {
+    useEscapeToClose(onClose);
+
+    return (
+        <div
+            className="modal show d-block pcm-modal"
+            tabIndex="-1"
+            role="dialog"
+            aria-modal="true"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onClose();
+            }}
+        >
+            <div className="modal-dialog modal-lg modal-dialog-centered">
+                <form className="modal-content" onSubmit={onSubmit}>
+                    <div className="modal-header">
+                        <div>
+                            <h5 className="modal-title fw-bold text-dark mb-0">{title}</h5>
+                            {subtitle && <p className="pcm-modal__sub mb-0">{subtitle}</p>}
+                        </div>
+                        <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose}></button>
+                    </div>
+                    <div className="modal-body">
+                        {error && <div role="alert" className="alert alert-danger py-2 small">{error}</div>}
+                        {children}
+                    </div>
+                    <div className="modal-footer">
+                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Batal</button>
+                        <button type="submit" disabled={submitting} className="btn btn-primary btn-sm">
+                            {submitting ? 'Menyimpan...' : submitLabel}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}

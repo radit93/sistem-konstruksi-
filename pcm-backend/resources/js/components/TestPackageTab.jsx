@@ -14,6 +14,16 @@ import { HseModal, Field, EmptyState, fmtDate, today } from './hse/HseShared';
 
 const JOINT_READY = ['NDT_OK', 'TESTED'];
 
+/* Joint lolos QC: NDT_OK/TESTED, joint baut lolos visual, atau joint las yang
+   bukan sampel NDT (D-8) dan sudah lolos visual. Penerimaan lot welder untuk
+   joint bukan sampel tetap diputuskan server saat paket ditandai siap uji. */
+const isQcCleared = (joint, full) => {
+    if (JOINT_READY.includes(joint.status)) return true;
+    if (joint.status !== 'VISUAL_OK') return false;
+    const ref = full || joint;
+    return (ref.joint_type || '').toUpperCase() === 'BOLTED' || ref.ndt_required === false;
+};
+
 // Alur status dijaga sama persis di server (CrudController::TEST_PACKAGE_FLOW).
 const STATUS_FLOW = {
     DRAFT: ['READY_FOR_TEST'],
@@ -57,16 +67,16 @@ const jointPlace = (joint) => joint.line_no || joint.drawing_no || '-';
 
 const dateValue = (value) => (value ? String(value).slice(0, 10) : '');
 
-function readinessOf(pkg) {
+function readinessOf(pkg, jointIndex = new Map()) {
     const members = Array.isArray(pkg?.joints) ? pkg.joints : [];
     const total = members.length;
-    const cleared = members.filter((joint) => JOINT_READY.includes(joint.status)).length;
+    const cleared = members.filter((joint) => isQcCleared(joint, jointIndex.get(joint.id))).length;
     const punch = Number(pkg?.punch_list_open || 0);
     const blinds = !!pkg?.blinds_installed;
 
     const blockers = [];
     if (total === 0) blockers.push('Paket belum berisi joint');
-    if (total > 0 && cleared < total) blockers.push(`${total - cleared} joint belum lolos NDT`);
+    if (total > 0 && cleared < total) blockers.push(`${total - cleared} joint belum lolos QC`);
     if (punch > 0) blockers.push(`${punch} punch list terbuka`);
     if (!blinds) blockers.push('Blind belum terpasang');
     if (!(Number(pkg?.test_pressure_bar) > 0)) blockers.push('Tekanan uji belum diisi');
@@ -89,6 +99,9 @@ export function TestPackageTab({
         () => projects.find((project) => String(project.id) === String(activeProjectId)) || null,
         [projects, activeProjectId]
     );
+
+    // Data joint lengkap (joint_type, ndt_required) untuk menghitung kesiapan paket.
+    const jointIndex = useMemo(() => new Map(joints.map((joint) => [joint.id, joint])), [joints]);
 
     const [filters, setFilters] = useState({ search: '', status: '' });
     const [detail, setDetail] = useState(null);
@@ -336,7 +349,7 @@ export function TestPackageTab({
         );
     }
 
-    const detailReadiness = detail ? readinessOf(detail) : null;
+    const detailReadiness = detail ? readinessOf(detail, jointIndex) : null;
     const detailStatus = detail ? normaliseStatus(detail.status) : null;
 
     return (
@@ -413,7 +426,7 @@ export function TestPackageTab({
                                         : 'Tidak ada paket yang cocok dengan filter.'}
                                 />
                             ) : rows.map((pkg, index) => {
-                                const readiness = readinessOf(pkg);
+                                const readiness = readinessOf(pkg, jointIndex);
                                 const meta = statusMeta(pkg.status);
                                 return (
                                     <tr key={pkg.id}>
@@ -429,7 +442,7 @@ export function TestPackageTab({
                                         <td>
                                             <div className="d-flex align-items-center gap-2">
                                                 <span className={`pcm-chip ${readiness.ready ? 'pcm-chip--success' : 'pcm-chip--neutral'}`}>
-                                                    {readiness.cleared}/{readiness.total} NDT
+                                                    {readiness.cleared}/{readiness.total} lolos QC
                                                 </span>
                                                 {readiness.punch > 0 && (
                                                     <span className="pcm-chip pcm-chip--danger">{readiness.punch} punch</span>
@@ -542,7 +555,7 @@ export function TestPackageTab({
                                             {detailReadiness.ready ? 'Prasyarat uji terpenuhi' : 'Belum siap diuji'}
                                         </div>
                                         <div className="small text-muted">
-                                            {detailReadiness.cleared} dari {detailReadiness.total} joint sudah NDT OK
+                                            {detailReadiness.cleared} dari {detailReadiness.total} joint sudah lolos QC
                                         </div>
                                     </div>
                                     <span className={`pcm-chip ${statusMeta(detail.status).chip}`}>{statusMeta(detail.status).label}</span>

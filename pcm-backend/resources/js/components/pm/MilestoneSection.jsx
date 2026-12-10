@@ -1343,7 +1343,7 @@ export function MilestoneSection({
                     {/* Auto Hold-Point Readiness Tracker (Khusus Mode Baseline Proyek) */}
                     {isManager && pmViewMode === 'BASELINE' && liveGates.length > 0 && (
                         <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)', borderLeft: '4px solid var(--pcm-primary)' }}>
-                            <div className="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                 <span className="small fw-bold text-uppercase text-primary">
                                     Kesiapan Gerbang Proyek Otomatis (Live Data Lintas Departemen)
                                 </span>

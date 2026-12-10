@@ -259,7 +259,7 @@ Kerjakan sesuai urutan nomor (nomor kecil = prioritas). Tugas yang bertanda **(D
 - [x] Q-5 Nomor laporan inspeksi dan nomor paket dibuat di server dengan lock, tanpa duplikat.
 - [ ] Q-6 REINSTATED: paket menjadi REINSTATED, maka joint-nya juga REINSTATED (tambahkan ke daftar status dan stepper). Koordinasi dengan track P (progress 97%).
 - [x] Q-7 Rapikan kode mati di `store()` (S-17). Bagian test package selesai. Duplikasi `json_decode` drawing di `store()` milik Engineering dan belum punya track.
-- [ ] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5).
+- [x] Q-UI Samakan QA-QC Inspection dan Test Package dengan acuan Engineering (bagian 5). Komponen bersama: `components/qaqc/QcLayout.jsx` (kartu project, pencarian, tombol utama) bisa dipakai track lain.
 
 **Track M (Material & BOM/BOQ)**
 - [x] M-1 Batas BOM tidak boleh bisa diakali dengan mengosongkan `bom_id` di issuing yang sudah ISSUED (`MaterialFlowService::updateIssuing`).

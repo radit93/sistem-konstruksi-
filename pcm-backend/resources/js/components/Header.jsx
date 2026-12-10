@@ -39,12 +39,12 @@ export function Header({
         <div className="page-title-container mb-4">
             <div className="row">
                 {/* Title & Breadcrumbs Asli Acorn */}
-                <div className="col-12 col-md-7">
+                <div className="col" style={{ minWidth: 0 }}>
                     <h1 className="mb-0 pb-0 display-4" id="title">
                         {currentMenu.label}
                     </h1>
                     <nav className="breadcrumb-container d-inline-block" aria-label="breadcrumb">
-                        <ul className="breadcrumb pt-0 mb-0 flex-nowrap">
+                        <ul className="breadcrumb pt-0 mb-0 flex-wrap flex-md-nowrap">
                             <li className="breadcrumb-item flex-shrink-0">
                                 <a
                                     href="#overview"
@@ -69,7 +69,7 @@ export function Header({
                 </div>
 
                 {/* Top Action: Reload Button (Hanya icon tanpa garis pinggir) */}
-                <div className="col-12 col-md-5 d-flex align-items-center justify-content-end pt-2 pt-md-0">
+                <div className="col-auto d-flex align-items-start align-items-md-center justify-content-end">
                     <button
                         type="button"
                         onClick={onRefresh}

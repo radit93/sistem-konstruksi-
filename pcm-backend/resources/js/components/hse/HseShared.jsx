@@ -523,7 +523,7 @@ export function PrintButton({ onClick, label = 'Cetak / PDF', light = false }) {
     return (
         <button
             type="button"
-            className={`btn btn-sm ${light ? 'btn-light fw-bold' : 'btn-outline-secondary'} d-inline-flex align-items-center gap-1`}
+            className={`btn btn-sm ${light ? 'btn-outline-light fw-bold' : 'btn-outline-secondary'} d-inline-flex align-items-center gap-1`}
             onClick={onClick}
         >
             <HseIcon name="printer" size="sm" />
@@ -754,7 +754,7 @@ export function PhotoLink({ resource, row, field, label = 'Foto' }) {
 export function EmptyState({ colSpan, title, message, actionLabel, onAction }) {
     return (
         <tr>
-            <td colSpan={colSpan} className="p-0">
+            <td colSpan={colSpan} className="p-0 pcm-empty-cell">
                 <div className="pcm-state border-0 bg-transparent py-4">
                     <span className="pcm-state__icon"><HseIcon name="clipboard" size="lg" /></span>
                     {title && <p className="pcm-state__title">{title}</p>}

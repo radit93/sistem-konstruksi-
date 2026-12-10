@@ -61,7 +61,7 @@ export function ReportTab({ overview, joints, stockMoves, scopes, user }) {
     };
 
     return (
-        <div className="container-fluid px-4 py-4">
+        <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                 <div>
                     <h3 className="fw-bold text-dark mb-1">Laporan Resmi Proyek & Ekspor Data</h3>

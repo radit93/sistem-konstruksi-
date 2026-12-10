@@ -881,7 +881,7 @@ export function SCurveSection({
                     {/* Tabel Rincian Per Periode Termasuk Jam Kerja */}
                     {curveData && (
                         <div className="card border-0 shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
-                            <div className="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                 <h6 className="fw-bold text-dark mb-0">Rincian Estimasi Jam Kerja vs Realisasi Lapangan</h6>
                                 <span className="badge bg-light text-dark border font-monospace">
                                     Total Jam Kerja Rencana: {formatHours(curveData.totalEstimatedHours)}

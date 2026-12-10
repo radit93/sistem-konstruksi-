@@ -78,7 +78,11 @@ export function SearchSelect({
 
     const selectedLabel = useMemo(() => {
         const found = list.find((opt) => opt.value === String(value ?? ''));
-        return found ? found.label : String(value ?? '');
+        if (found) return found.label;
+        // ID angka yang belum ada di daftar (misalnya daftar project belum
+        // termuat) tidak ditampilkan mentah; teks bebas tetap ditampilkan.
+        const raw = String(value ?? '');
+        return /^\d+$/.test(raw) ? '' : raw;
     }, [list, value]);
 
     const filtered = useMemo(() => {
@@ -359,7 +363,8 @@ export function PcmSelect({
             options={options}
             placeholder={placeholder || placeholderOption?.label || 'Pilih...'}
             disabled={disabled}
-            className={className}
+            // form-select di pembungkus memberi kotak dan panah kedua.
+            className={String(className).replace(/\bform-select(-sm|-lg)?\b/g, '').trim()}
             ariaLabel={ariaLabel}
             inputId={id}
             required={required}

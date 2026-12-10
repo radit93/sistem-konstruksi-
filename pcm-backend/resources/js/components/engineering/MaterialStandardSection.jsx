@@ -806,8 +806,8 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     )}
 
                     {/* Search di Kiri & Tambah Standar Material di Kanan Sejajar dengan Cari */}
-                    <div className="d-flex align-items-center gap-3 mb-4">
-                        <div className="flex-grow-1">
+                    <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
+                        <div className="flex-grow-1" style={{ flexBasis: '16rem' }}>
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"
@@ -1188,8 +1188,8 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     {fittingCategory === 'Pipe' && (
                     <>
                     {/* Search di Kiri & Tambah Ukuran Pipa di Kanan Sejajar */}
-                    <div className="d-flex align-items-center gap-3 mb-4">
-                        <div className="flex-grow-1">
+                    <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
+                        <div className="flex-grow-1" style={{ flexBasis: '16rem' }}>
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"

@@ -202,7 +202,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                     </p>
                 </div>
                 {canEdit && (
-                    <div className="d-flex align-items-center gap-2">
+                    <div className="d-flex flex-wrap align-items-center gap-2">
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"

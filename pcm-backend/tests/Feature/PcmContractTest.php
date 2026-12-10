@@ -2283,6 +2283,7 @@ class PcmContractTest extends TestCase
         ], ['Authorization' => "Bearer {$fab}"])->assertStatus(422);
 
         Joint::query()->whereKey($joint->id)->delete();
+        BillOfMaterial::query()->whereKey([$pipe->id, $flange->id])->delete();
     }
 
     public function test_bolted_field_joint_skips_welding_stage(): void
@@ -2315,6 +2316,7 @@ class PcmContractTest extends TestCase
         ], ['Authorization' => "Bearer {$fab}"])->assertStatus(422);
 
         Joint::query()->whereKey($joint->id)->delete();
+        BillOfMaterial::query()->whereKey([$flange->id, $valve->id])->delete();
     }
 
     // ---------------------------------------------------------------------

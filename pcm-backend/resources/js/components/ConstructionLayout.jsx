@@ -22,7 +22,7 @@ export function ConstructionLayout({ projects, joints, user, onReload, activePro
     }
 
     return (
-        <div className="container-fluid px-4 py-4">
+        <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <FabricationTab
                 joints={projectJoints}
                 user={user}

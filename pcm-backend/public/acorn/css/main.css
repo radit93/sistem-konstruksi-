@@ -4320,10 +4320,187 @@ html[data-placement=vertical] .nav-container .nav-content .logo a {
     color: #ffffff;
 }
 
+/* HP/tablet: Acorn memindahkan blok logout ke bilah atas. Di sana tombol
+   putih penuh terlalu menonjol, jadi dibuat ringkas seperti tombol garis. */
+@media (max-width: 991.98px) {
+    .nav-container .nav-logout-container {
+        padding: 0 0.5rem !important;
+        margin-top: 0 !important;
+        border-top: 0 !important;
+        background: transparent !important;
+        display: flex;
+        align-items: center;
+    }
+
+    .nav-container .nav-logout-container .btn {
+        width: auto !important;
+        padding: 0.3rem 0.75rem !important;
+        background: transparent !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.7) !important;
+        border-radius: var(--pcm-radius-control, 6px) !important;
+        font-size: 0.75rem !important;
+        letter-spacing: 0.04em;
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* Isi toolbar (pencarian, pilihan project) selebar kartu, tidak meluber. */
+    .pcm-toolbar__grow > * {
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+    }
+
+    /* Deskripsi halaman turun ke baris sendiri tanpa pemisah "|". */
+    .page-title-container .breadcrumb-item.active {
+        flex-basis: 100%;
+        padding-left: 0;
+    }
+
+    .page-title-container .breadcrumb-item.active::before {
+        display: none;
+    }
+}
+
+/* Kolom kode dipaksa huruf besar, tetapi contoh isiannya tetap huruf biasa. */
+.text-uppercase::placeholder,
+input[style*="uppercase"]::placeholder {
+    text-transform: none;
+}
+
+/* HP: kolom setengah lebar yang berisi dropdown pencarian dibuat penuh,
+   supaya pilihan tidak terpotong ("Semua Stat..."). Isian pendek lain
+   (jumlah, tanggal) tetap berdampingan. */
+@media (max-width: 575.98px) {
+    .row > .col-6:has(.pcm-searchselect) {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+}
+
+/* Pilihan satuan (PcmSelect) di samping angka: lebar tetap, angka mengisi sisa. */
+.pcm-qty {
+    flex-wrap: nowrap;
+}
+
+.pcm-qty > .pcm-searchselect {
+    flex: 0 0 5.75rem;
+    width: 5.75rem;
+}
+
+.pcm-qty > .form-control {
+    min-width: 4rem;
+}
+
+@media (max-width: 767.98px) {
+    /* Pesan "belum ada data" pada tabel lebar tetap terbaca di layar HP:
+       kotak pesan selebar layar di sisi kiri, tidak di tengah tabel 900px. */
+    .table-responsive td.text-center[colspan]:only-child {
+        display: block;
+        width: calc(100vw - 5rem);
+        max-width: 100%;
+        text-align: left !important;
+        white-space: normal;
+    }
+
+    /* Chip keterangan panjang boleh turun baris. */
+    .pcm-chip {
+        white-space: normal;
+        max-width: 100%;
+    }
+}
+
+/* Tombol garis: tema Acorn hanya memakai box-shadow inset yang di beberapa
+   kartu tertimpa sehingga tombol tampak seperti teks biasa. Beri garis nyata. */
+.btn.btn-outline-primary,
+.btn.btn-outline-secondary {
+    border-width: 1px !important;
+    border-style: solid !important;
+}
+
+/* Tombol tutup modal: ikon font tema tidak selalu termuat, jadi X tidak
+   terlihat. Pakai ikon SVG sendiri agar selalu tampil. */
+.btn-close {
+    width: 2rem !important;
+    height: 2rem !important;
+    flex: 0 0 2rem;
+    margin-left: auto;
+    padding: 0 !important;
+    border: 0;
+    border-radius: 6px;
+    opacity: 1;
+    background: transparent url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round'%3e%3cpath d='M6 6l12 12M18 6L6 18'/%3e%3c/svg%3e") center / 1.1rem no-repeat !important;
+}
+
+.btn-close::after {
+    content: none !important;
+}
+
+.btn-close:hover {
+    background-color: #eef2ff !important;
+}
+
+.btn-close.btn-close-white {
+    filter: invert(1) grayscale(1) brightness(2);
+}
+
+@media (max-width: 575.98px) {
+    /* Angka ringkas QA/QC & Test Package: grid 2 kolom yang rata. */
+    .pcm-qc-stats {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .pcm-qc-stats > * {
+        min-width: 0 !important;
+    }
+
+    /* Dropdown filter selebar layar. */
+    .pcm-qc-toolbar > .pcm-searchselect {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+}
+
 /* Link "Switch Project" di sidebar: tema Acorn mewarnai .btn-link cyan;
    dipaksa putih agar tidak mencolok dan tetap terbaca di latar navy. */
 #nav .pcm-switch-project,
 #nav .pcm-switch-project:hover {
     color: #ffffff !important;
     opacity: .9;
+}
+
+@media (max-width: 575.98px) {
+    /* Filter tabel HSE: di layar lebar satu baris, di HP boleh turun baris
+       dan tiap kontrol selebar kartu supaya isinya tidak terpotong. */
+    .pcm-toolbar > .pcm-filter-bar {
+        flex-wrap: wrap !important;
+        overflow-x: visible !important;
+    }
+
+    .pcm-toolbar > .pcm-filter-bar > * {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    .pcm-toolbar > .pcm-filter-bar > .pcm-count {
+        line-height: 1.4 !important;
+    }
+}
+
+.btn.btn-outline-light {
+    border: 1px solid rgba(255, 255, 255, 0.75) !important;
+    color: #ffffff !important;
+}
+
+@media (max-width: 767.98px) {
+    /* Kotak "belum ada data" HSE ikut selebar layar, bukan tengah tabel. */
+    .table-responsive td.pcm-empty-cell[colspan]:only-child {
+        display: block;
+        width: calc(100vw - 5rem);
+        max-width: 100%;
+    }
 }

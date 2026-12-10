@@ -282,7 +282,7 @@ export function HseTab({
                 <HsePageHead
                     section={SECTION_LABELS[tab] || 'HSE'}
                     project={activeProject}
-                    actions={canViewHse ? (
+                    actions={canViewHse && tab !== 'report' ? (
                         <PrintButton light onClick={printButton('all')} label="Cetak semua modul" />
                     ) : null}
                 />

@@ -6,7 +6,7 @@ import { jointLabel } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
 import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip, RepairReasonPanel } from './construction/jointUi';
-import { ConstructionProjectSwitcher } from './construction/ConstructionProjectSwitcher';
+import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 import {
     ConstructionChecklistSection,
     ConstructionKpiCards,
@@ -236,10 +236,9 @@ export function FieldErectionTab({
 
             <div className="pcm-toolbar mb-3">
                 <div className="pcm-toolbar__grow">
-                    <ConstructionProjectSwitcher
+                    <ConstructionActiveProject
                         projects={projects}
                         activeProjectId={activeProjectId}
-                        onSetActiveProject={onSetActiveProject}
                     />
                 </div>
                 <span className="pcm-cell-sub">

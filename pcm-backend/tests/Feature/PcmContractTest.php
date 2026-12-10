@@ -644,17 +644,18 @@ class PcmContractTest extends TestCase
                 ['Authorization' => "Bearer $eng"]
             )->assertForbidden();
 
-            // PM punya hse.approve walau bukan departemen HSE.
+            // PM punya hse.approve (verifikasi hazard), tapi keputusan permit
+            // hanya oleh anggota departemen HSE, bukan atasan.
             $this->app['auth']->forgetGuards();
             $pm = $this->token('project_manager');
-            $approved = $this->postJson(
+            $this->postJson(
                 "/api/hse-permits/{$permit['id']}/approve",
                 [],
                 ['Authorization' => "Bearer $pm"]
-            )->assertOk()->json();
+            )->assertForbidden();
 
-            $this->assertSame('APPROVED', $approved['status']);
-            $this->assertNotNull($approved['approved_at']);
+            // Anggota HSE lain menyetujui; disimulasikan langsung di model.
+            HsePermit::whereKey($permit['id'])->update(['status' => 'APPROVED', 'approved_at' => now()]);
 
             // Edit biasa tidak bisa memalsukan status/persetujuan.
             $this->app['auth']->forgetGuards();
@@ -3909,12 +3910,14 @@ class PcmContractTest extends TestCase
     {
         $this->rolledBack(function () {
             [$project] = $this->auditProject();
-            $this->actAs('hse');
+            // Diajukan pelaksana; HSE tidak boleh memutus permitnya sendiri.
+            $this->actAs('fabrication');
             $permit = $this->postJson('/api/hse-permits', [
                 'project_id' => $project->id, 'permit_type' => 'HOT_WORK', 'work_location' => 'Shop', 'work_scope' => 'Las',
                 'applicant_name' => 'Mandor', 'valid_from' => '2026-12-02T01:00:00.000Z', 'valid_to' => '2026-12-02T10:00:00.000Z',
             ])->assertCreated()->json();
             $id = $permit['id'];
+            $this->actAs('hse');
 
             // Tutup hanya dari APPROVED [H-4].
             $this->putJson("/api/hse-permits/{$id}", ['status' => 'CLOSED'])->assertStatus(422);

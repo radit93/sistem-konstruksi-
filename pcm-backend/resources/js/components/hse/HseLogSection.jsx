@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
-    DateRangeFilter, EmptyState, Field, HseFilters, HseModal, LOG_KINDS, LOG_STATUS,
-    PhotoLink, SectionToolbar, StatusBadge, StatusFilter, fmtDate, inDateRange, labelOf,
-    matchesSearch, submitHseForm, today, useHseFilters,
+    AddButton, DateRangeFilter, EmptyState, ErrorAlert, Field, HAZARD_SEVERITIES, HseFilters, HseModal, HseTiles,
+    LOG_KINDS, LOG_STATUS, LocationSelect, PhotoLink, PrintButton, RowActions, SectionToolbar, StatusBadge,
+    StatusFilter, Th, fmtDate, fmtNumber, inDateRange, labelOf, matchesSearch, submitHseForm, today, useHseFilters,
 } from './HseShared';
 
 const emptyForm = () => ({
@@ -17,16 +17,8 @@ const emptyForm = () => ({
     status: 'open',
     pic: '',
     due_date: '',
+    is_lti: false,
 });
-
-const KIND_TONE = {
-    tbm: 'pcm-chip--primary',
-    permit: 'pcm-chip--neutral',
-    finding: 'pcm-chip--warning',
-    inspection: 'pcm-chip--neutral',
-    induction: 'pcm-chip--success',
-    incident: 'pcm-chip--danger',
-};
 
 export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }) {
     const [showModal, setShowModal] = useState(false);
@@ -35,6 +27,10 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
     const [photo, setPhoto] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
 
     const filters = useHseFilters();
     const visibleRows = rows.filter((row) => (
@@ -66,6 +62,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
             status: row.status || 'open',
             pic: row.pic || '',
             due_date: row.due_date ? String(row.due_date).slice(0, 10) : '',
+            is_lti: Boolean(row.is_lti),
         });
         setPhoto(null);
         setError('');
@@ -106,6 +103,10 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
         }
     };
 
+    const openCount = rows.filter((row) => row.status === 'open').length;
+    const incidentCount = rows.filter((row) => row.kind === 'incident').length;
+    const ltiCount = rows.filter((row) => row.is_lti).length;
+
     return (
         <div>
             <SectionToolbar
@@ -113,15 +114,18 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                 description="Catatan briefing, inspeksi, induksi, dan kejadian lapangan."
                 count={visibleRows.length}
             >
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
-                    <i className="cs-file me-1"></i> Cetak / PDF
-                </button>
-                {canEdit && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                        <i className="cs-plus me-1"></i> Catat log
-                    </button>
-                )}
+                <PrintButton onClick={onPrint} />
+                {canEdit && <AddButton onClick={openCreate}>Catat log</AddButton>}
             </SectionToolbar>
+
+            <HseTiles
+                items={[
+                    { label: 'Total log', value: fmtNumber(rows.length, 0), unit: 'catatan', tone: 'primary' },
+                    { label: 'Masih open', value: fmtNumber(openCount, 0), unit: 'catatan', tone: openCount > 0 ? 'warning' : undefined },
+                    { label: 'Insiden', value: fmtNumber(incidentCount, 0), unit: 'kejadian' },
+                    { label: 'Lost Time Injury', value: fmtNumber(ltiCount, 0), unit: 'LTI', tone: ltiCount > 0 ? 'danger' : undefined },
+                ]}
+            />
 
             <HseFilters
                 search={filters.search}
@@ -141,62 +145,70 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                 />
             </HseFilters>
 
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            <ErrorAlert message={showModal ? '' : error} />
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
-                                <th>No. Log</th>
-                                <th>Tanggal</th>
-                                <th>Jenis</th>
-                                <th>Uraian</th>
-                                <th>PIC / Tindakan</th>
-                                <th>Tenggat</th>
-                                <th>Status</th>
-                                <th>Bukti</th>
-                                {canEdit && <th className="text-end">Aksi</th>}
+                                <Th>No. Log</Th>
+                                <Th>Jenis</Th>
+                                <Th style={{ minWidth: 240 }}>Uraian &amp; lokasi</Th>
+                                <Th style={{ minWidth: 180 }}>PIC &amp; tindakan</Th>
+                                <Th>Status</Th>
+                                <Th>Bukti</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={canEdit ? 9 : 8}
+                                    colSpan={7}
+                                    title={filters.active ? 'Tidak ada log yang cocok' : 'Belum ada log HSE'}
                                     message={filters.active
                                         ? 'Tidak ada log yang cocok dengan filter. Ubah kata kunci atau reset filter.'
                                         : 'Belum ada log HSE untuk project ini. Catat briefing atau inspeksi pertama.'}
+                                    actionLabel={filters.active ? 'Tampilkan semua data' : (canEdit ? 'Buat catatan pertama' : null)}
+                                    onAction={filters.active ? filters.reset : openCreate}
                                 />
                             ) : visibleRows.map((row) => (
                                 <tr key={row.id}>
-                                    <td className="fw-semibold text-dark text-nowrap">{row.log_no || '-'}</td>
-                                    <td className="text-nowrap">{fmtDate(row.log_date)}</td>
+                                    <td className="text-nowrap">
+                                        <div className="pcm-cell-id">{row.log_no || '-'}</div>
+                                        <div className="pcm-cell-sub">{fmtDate(row.log_date)}</div>
+                                    </td>
                                     <td>
-                                        <span className={`pcm-chip ${KIND_TONE[row.kind] || 'pcm-chip--neutral'}`}>
-                                            {labelOf(LOG_KINDS, row.kind)}
-                                        </span>
+                                        <span className="pcm-chip pcm-chip--neutral">{labelOf(LOG_KINDS, row.kind)}</span>
+                                        {row.is_lti && <div className="mt-1"><span className="pcm-chip pcm-chip--danger">LTI</span></div>}
                                     </td>
-                                    <td style={{ minWidth: 220 }}>
-                                        <div className="text-dark">{row.description || '-'}</div>
-                                        <div className="text-muted small">{row.location || '-'}</div>
+                                    <td>
+                                        <div className="pcm-table-cell-2line">{row.description || '-'}</div>
+                                        <div className="pcm-cell-sub">{row.location || '-'}</div>
                                     </td>
-                                    <td style={{ minWidth: 180 }}>
-                                        <div className="fw-semibold">{row.pic || '-'}</div>
-                                        <div className="text-muted small">{row.action_taken || '-'}</div>
+                                    <td>
+                                        <div className="pcm-cell-strong">{row.pic || '-'}</div>
+                                        <div className="pcm-cell-sub pcm-table-cell-2line">{row.action_taken || '-'}</div>
                                     </td>
-                                    <td className="text-nowrap">{fmtDate(row.due_date)}</td>
-                                    <td><StatusBadge value={row.status} list={LOG_STATUS} /></td>
+                                    <td className="text-nowrap">
+                                        <StatusBadge value={row.status} list={LOG_STATUS} />
+                                        <div className="pcm-cell-sub mt-1">Tenggat {fmtDate(row.due_date)}</div>
+                                    </td>
                                     <td><PhotoLink resource="hse" row={row} field="photo_path" /></td>
-                                    {canEdit && (
-                                        <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                Ubah
-                                            </button>
-                                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                Hapus
-                                            </button>
-                                        </td>
-                                    )}
+                                    <td className="text-center text-nowrap">
+                                        <RowActions>
+                                            {canEdit && (
+                                                <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
+                                                    Ubah
+                                                </button>
+                                            )}
+                                            {canEdit && (
+                                                <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
+                                                    Hapus
+                                                </button>
+                                            )}
+                                        </RowActions>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -221,7 +233,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                     )}
                 >
                     <form id="hse-log-form" onSubmit={submit} className="row g-3">
-                        {error && <div className="col-12"><div className="alert alert-danger py-2 small mb-0">{error}</div></div>}
+                        {error && <div className="col-12"><ErrorAlert message={error} /></div>}
 
                         <Field label="Tanggal" required>
                             <input
@@ -244,13 +256,32 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                         </Field>
 
                         <Field label="Lokasi / area">
-                            <input
-                                className="form-control"
-                                placeholder="Contoh: Shop Fabrikasi / Line MPP-AB"
+                            <LocationSelect
                                 value={form.location}
-                                onChange={(event) => setForm({ ...form, location: event.target.value })}
+                                onChange={(value) => setForm({ ...form, location: value })}
+                                existingValues={editing?.location ? [editing.location] : []}
+                                ariaLabel="Lokasi / area"
                             />
                         </Field>
+
+                        {form.kind === 'incident' && (
+                            <Field
+                                label="Lost Time Injury (LTI)"
+                                className="col-12"
+                                hint="Centang bila korban kehilangan hari kerja. LTI mereset hitungan safe man-hours."
+                            >
+                                <div className="form-check">
+                                    <input
+                                        id="hse-log-lti"
+                                        type="checkbox"
+                                        className="form-check-input"
+                                        checked={form.is_lti}
+                                        onChange={(event) => setForm({ ...form, is_lti: event.target.checked })}
+                                    />
+                                    <label className="form-check-label" htmlFor="hse-log-lti">Insiden ini LTI</label>
+                                </div>
+                            </Field>
+                        )}
 
                         <Field label="Tingkat keparahan">
                             <select
@@ -258,10 +289,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                 value={form.severity}
                                 onChange={(event) => setForm({ ...form, severity: event.target.value })}
                             >
-                                <option value="LOW">Low</option>
-                                <option value="MEDIUM">Medium</option>
-                                <option value="HIGH">High</option>
-                                <option value="CRITICAL">Critical</option>
+                                {HAZARD_SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                             </select>
                         </Field>
 

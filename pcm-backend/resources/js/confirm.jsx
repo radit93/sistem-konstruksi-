@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
-function ConfirmDialog({ message, confirmLabel, cancelLabel, onClose }) {
+function ConfirmDialog({ message, confirmLabel, cancelLabel, onClose, tone = 'danger', hint = 'Tindakan ini tidak dapat dibatalkan.', ariaLabel = 'Konfirmasi hapus' }) {
     const cancelRef = useRef(null);
 
     useEffect(() => {
@@ -28,7 +28,7 @@ function ConfirmDialog({ message, confirmLabel, cancelLabel, onClose }) {
             style={{ zIndex: 1080 }}
             role="alertdialog"
             aria-modal="true"
-            aria-label="Konfirmasi hapus"
+            aria-label={ariaLabel}
             aria-describedby="pcm-confirm-message"
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) onClose(false);
@@ -43,7 +43,7 @@ function ConfirmDialog({ message, confirmLabel, cancelLabel, onClose }) {
                         onClick={() => onClose(false)}
                     />
                     <p className="pcm-confirm__message" id="pcm-confirm-message">{message}</p>
-                    <p className="pcm-confirm__hint">Tindakan ini tidak dapat dibatalkan.</p>
+                    {hint && <p className="pcm-confirm__hint">{hint}</p>}
                     <div className="pcm-confirm__actions">
                         <button
                             type="button"
@@ -55,7 +55,7 @@ function ConfirmDialog({ message, confirmLabel, cancelLabel, onClose }) {
                         </button>
                         <button
                             type="button"
-                            className="btn btn-danger btn-sm fw-bold"
+                            className={`btn btn-${tone} btn-sm fw-bold`}
                             onClick={() => onClose(true)}
                         >
                             {confirmLabel}
@@ -100,8 +100,25 @@ export function confirmDelete(message, options = {}) {
                 message={message}
                 confirmLabel={options.confirmLabel || 'Hapus'}
                 cancelLabel={options.cancelLabel || 'Batal'}
+                tone={options.tone || 'danger'}
+                hint={options.hint === undefined ? 'Tindakan ini tidak dapat dibatalkan.' : options.hint}
+                ariaLabel={options.ariaLabel || 'Konfirmasi hapus'}
                 onClose={finish}
             />
         );
+    });
+}
+
+/**
+ * Konfirmasi untuk aksi penting yang bukan hapus (setujui, tutup, dst.).
+ * Tombol utamanya biru (primary) atau hijau (success).
+ */
+export function confirmAction(message, options = {}) {
+    return confirmDelete(message, {
+        confirmLabel: 'Ya, lanjutkan',
+        tone: 'primary',
+        hint: null,
+        ariaLabel: 'Konfirmasi tindakan',
+        ...options,
     });
 }

@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { can } from '../auth';
 import { ProjectGuard } from './ProjectGuard';
 import {
-    HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePrintStyles,
-    LOG_KINDS, PERMIT_TYPES, PERMIT_STATUS, PrintSheet, SHIFTS,
-    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, localDateOf, monthRange,
+    ErrorAlert, HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePageHead, HsePrintStyles,
+    LOG_KINDS, LOG_STATUS, LoadingState, PERMIT_TYPES, PERMIT_STATUS, PrintButton, PrintSheet, SHIFTS,
+    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, loadHseOptions, localDateOf, monthRange,
 } from './hse/HseShared';
-import { HseSummarySection } from './hse/HseSummarySection';
+import { HseReportSection } from './hse/HseReportSection';
 import { HseLogSection } from './hse/HseLogSection';
 import { HsePermitSection } from './hse/HsePermitSection';
 import { HseHazardSection } from './hse/HseHazardSection';
@@ -16,41 +15,62 @@ import { HseTbmSection, HseManhourSection } from './hse/HseOperationsSections';
 /* Satu menu sidebar = satu layar. Id menu HSE dipetakan ke bagian yang
    dirender; tidak ada lagi tab pil di dalam halaman. */
 const SECTION_TABS = {
-    hse_summary: 'summary',
     hse_log: 'log',
     hse_permit: 'permit',
     hse_hazard: 'hazard',
     hse_tbm: 'tbm',
     hse_manhours: 'manhours',
+    hse_report: 'report',
+};
+
+const SECTION_LABELS = {
+    log: 'Log Harian',
+    permit: 'Permit to Work',
+    hazard: 'Hazard & Temuan',
+    tbm: 'Toolbox Meeting',
+    manhours: 'Safe Man-hours',
+    report: 'Laporan Periode',
 };
 
 export function HseTab({
-    currentSection = 'hse_summary',
+    currentSection = 'hse_permit',
     projects = [],
     hseLogs = [],
     hsePermits = [],
     hseHazards = [],
     hseTbm = [],
     hseManhours = [],
-    hseSummary = null,
     user,
     onReload,
     activeProjectId,
     onSetActiveProject,
+    /* Opsional: status muat dari loader global (app.jsx). */
+    loading = false,
+    error = '',
 }) {
     const canViewHse = can(user, 'hse.view') || can(user, 'hse.write');
     const canEdit = can(user, 'hse.write');
     const canApprove = can(user, 'hse.approve');
     const canReport = can(user, 'hse.hazard.report') || canEdit;
+    /* D-4 (a): pelaksana mengajukan permit, HSE menyetujui. */
+    const canRequestPermit = can(user, 'hse.permit.request') || canEdit;
 
-    /* Role non-HSE tetap boleh membuka layar hazard (satu-satunya sub-menu
-       yang terlihat untuk mereka). Section lain hanya untuk hse.view. */
+    /* Role non-HSE hanya membuka layar hazard dan, bila boleh mengajukan
+       PTW, layar permit. Section lain hanya untuk hse.view. */
+    const requested = SECTION_TABS[currentSection];
     const tab = canViewHse
-        ? (SECTION_TABS[currentSection] || 'summary')
-        : 'hazard';
+        ? (requested || 'permit')
+        : (requested === 'permit' && canRequestPermit ? 'permit' : 'hazard');
+
+    /* Daftar pilihan (jenis permit, kategori hazard, dll.) dari master. */
+    const [, setOptionsVersion] = useState(0);
+    useEffect(() => {
+        let alive = true;
+        loadHseOptions().then((ok) => { if (alive && ok) setOptionsVersion((v) => v + 1); });
+        return () => { alive = false; };
+    }, []);
 
     const [printMode, setPrintMode] = useState(null);
-    const [projectSummary, setProjectSummary] = useState(hseSummary);
     const [period, setPeriod] = useState(() => monthRange());
 
     const activeProject = useMemo(
@@ -117,23 +137,6 @@ export function HseTab({
         ];
     }, [periodRows]);
 
-    /* KPI harus mengikuti project yang sedang dibuka. Endpoint menerima
-       project_id; tanpa ini kartu ringkasan mencampur semua project. Effect
-       dijalankan ulang setiap parent selesai memuat data (hseSummary baru). */
-    useEffect(() => {
-        if (!canViewHse || !activeProjectId) {
-            setProjectSummary(null);
-            return undefined;
-        }
-
-        let alive = true;
-        api.get(`/hse-summary?project_id=${activeProjectId}`)
-            .then((data) => { if (alive) setProjectSummary(data || null); })
-            .catch(() => { if (alive) setProjectSummary(null); });
-
-        return () => { alive = false; };
-    }, [canViewHse, activeProjectId, hseSummary]);
-
     useEffect(() => {
         if (!printMode) return undefined;
         const timer = window.setTimeout(() => window.print(), 80);
@@ -153,29 +156,50 @@ export function HseTab({
             ? periodRows
             : { logs, permits, hazards, tbm, manhours };
 
+        const sameDayPeriod = (from, to) => {
+            const start = fmtDateTime(from);
+            const end = fmtDateTime(to);
+            const [startDate, startTime] = start.split(', ');
+            const [endDate, endTime] = end.split(', ');
+            return startDate === endDate && startTime && endTime ? `${startDate}, ${startTime} – ${endTime}` : `${start} s.d. ${end}`;
+        };
+
+        /* widths: proporsi per kolom untuk A4 portrait (total 96, kolom No di luar hitungan). */
         const definitions = {
             log: {
                 title: 'Log Harian HSE',
+                code: 'LOG',
+                description: 'Catatan briefing, inspeksi, induksi, dan kejadian lapangan.',
                 columns: ['No. Log', 'Tanggal', 'Jenis', 'Lokasi', 'Uraian', 'Tindakan', 'PIC', 'Due', 'Status'],
+                widths: [12, 10, 9, 9, 17, 14, 8, 10, 7],
+                nowrap: [1, 7],
                 rows: source.logs.map((row) => [
-                    row.log_no, fmtDate(row.log_date), labelOf(LOG_KINDS, row.kind),
+                    row.log_no, fmtDate(row.log_date),
+                    `${labelOf(LOG_KINDS, row.kind)}${row.is_lti ? ' (LTI)' : ''}`,
                     row.location, row.description, row.action_taken, row.pic,
-                    fmtDate(row.due_date), row.status,
+                    fmtDate(row.due_date), labelOf(LOG_STATUS, row.status),
                 ]),
             },
             permit: {
                 title: 'Permit to Work (PTW)',
-                columns: ['No. Permit', 'Jenis', 'Lokasi', 'Line', 'Pemohon', 'Perusahaan', 'Berlaku', 'Status'],
+                code: 'PTW',
+                description: 'Izin kerja berisiko dan status persetujuan HSE.',
+                columns: ['No. Permit', 'Jenis', 'Lingkup pekerjaan', 'Lokasi', 'Line', 'Pemohon', 'Masa berlaku', 'Status'],
+                widths: [12, 10, 17, 9, 9, 10, 15, 14],
                 rows: source.permits.map((row) => [
-                    row.permit_no, labelOf(PERMIT_TYPES, row.permit_type), row.work_location,
-                    row.line_no, row.applicant_name, row.applicant_company,
-                    `${fmtDateTime(row.valid_from)} s.d. ${fmtDateTime(row.valid_to)}`,
+                    row.permit_no, labelOf(PERMIT_TYPES, row.permit_type), row.work_scope, row.work_location,
+                    row.line_no, [row.applicant_name, row.applicant_company].filter(Boolean).join(' · '),
+                    sameDayPeriod(row.valid_from, row.valid_to),
                     labelOf(PERMIT_STATUS, row.status),
                 ]),
             },
             hazard: {
                 title: 'Hazard & Temuan Lapangan',
+                code: 'HZD',
+                description: 'Temuan unsafe act/condition, PIC perbaikan, dan status verifikasi.',
                 columns: ['No. Temuan', 'Tanggal', 'Lokasi', 'Kategori', 'Severity', 'Uraian', 'PIC', 'Due', 'Perbaikan', 'Status'],
+                widths: [11, 10, 9, 9, 9, 12, 8, 10, 10, 8],
+                nowrap: [1, 7],
                 rows: source.hazards.map((row) => [
                     row.hazard_no, fmtDate(row.found_date), row.location,
                     labelOf(HAZARD_CATEGORIES, row.category), labelOf(HAZARD_SEVERITIES, row.severity),
@@ -185,7 +209,12 @@ export function HseTab({
             },
             tbm: {
                 title: 'Toolbox Meeting',
+                code: 'TBM',
+                description: 'Briefing keselamatan sebelum kerja dan jumlah peserta.',
                 columns: ['Tanggal', 'Shift', 'Lokasi', 'Topik', 'Peserta', 'Pemimpin'],
+                widths: [10, 7, 16, 35, 8, 20],
+                nowrap: [0],
+                numeric: [4],
                 rows: source.tbm.map((row) => [
                     fmtDate(row.tbm_date), labelOf(SHIFTS, row.shift), row.location,
                     row.topic, fmtNumber(row.attendees_count, 0), row.leader_name,
@@ -193,7 +222,12 @@ export function HseTab({
             },
             manhours: {
                 title: 'Safe Man-hours',
-                columns: ['Tanggal', 'Area', 'Kontraktor', 'Pekerja', 'Jam/orang', 'Man-hours', 'Catatan'],
+                code: 'MH',
+                description: 'Jam kerja aman per hari dan area.',
+                columns: ['Tanggal', 'Area', 'Kontraktor', 'Pekerja', 'Jam kerja', 'Man-hours', 'Catatan'],
+                widths: [10, 16, 16, 9, 10, 11, 24],
+                nowrap: [0],
+                numeric: [3, 4, 5],
                 rows: source.manhours.map((row) => [
                     fmtDate(row.work_date), row.area, row.contractor,
                     fmtNumber(row.worker_count, 0), fmtNumber(row.work_hours, 2),
@@ -213,26 +247,27 @@ export function HseTab({
         return <ProjectGuard projects={projects} onSelectProject={onSetActiveProject} />;
     }
 
-    if (!canViewHse && !canReport) {
+    if (!canViewHse && !canReport && !canRequestPermit) {
         return (
-            <div className="alert alert-light border">
-                Akun ini tidak memiliki akses HSE. Hubungi Super Admin untuk izin <code>hse.view</code> atau
-                <code className="ms-1">hse.hazard.report</code>.
+            <div className="container-fluid px-4 py-4">
+                <div className="pcm-state">
+                    <span className="pcm-state__icon"><svg className="pcm-i pcm-i--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg></span>
+                    <p className="pcm-state__title">Akun ini tidak memiliki akses HSE</p>
+                    <p className="pcm-state__text">
+                        Hubungi Super Admin untuk izin <code>hse.view</code> atau <code>hse.hazard.report</code>.
+                    </p>
+                </div>
             </div>
         );
     }
 
     const printButton = (mode) => () => setPrintMode(mode);
 
-    const projectLabel = activeProject
-        ? `${activeProject.name || 'Project'}${activeProject.job_no ? ` • JOB ${activeProject.job_no}` : ''}`
-        : 'Memuat data project...';
-
     return (
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <HsePrintStyles />
 
-            <div className="hse-print-sheet">
+            {printMode && (
                 <PrintSheet
                     project={activeProject}
                     sections={printSections}
@@ -240,61 +275,37 @@ export function HseTab({
                     period={printMode === 'period' ? period : null}
                     summary={printMode === 'period' ? periodSummary : null}
                 />
-            </div>
+            )}
 
             <div className="d-print-none">
-                {/* Project context bar: sama seperti departemen lain. */}
-                <div className="card border-0 shadow-sm mb-4">
-                    <div className="card-body py-2">
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                            <span
-                                className="text-muted fw-bold text-uppercase"
-                                style={{ fontSize: '0.72rem', letterSpacing: '0.06em' }}
-                            >
-                                Project
-                            </span>
-                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                                {projectLabel}
-                            </span>
-                            <span className="text-muted small">
-                                Data HSE terkunci ke project ini.
-                            </span>
-                            {canViewHse && (
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-dark btn-sm ms-auto"
-                                    onClick={printButton('all')}
-                                >
-                                    <i className="cs-file me-1"></i> Cetak semua modul
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                {/* Header band navy: judul modul dan konteks project (acuan Engineering). */}
+                <HsePageHead
+                    section={SECTION_LABELS[tab] || 'HSE'}
+                    project={activeProject}
+                    actions={canViewHse && tab !== 'report' ? (
+                        <PrintButton light onClick={printButton('all')} label="Cetak semua modul" />
+                    ) : null}
+                />
 
                 {!canViewHse && (
-                    <div className="alert alert-light border small">
-                        Modul HSE lengkap hanya untuk departemen HSE. Anda dapat melihat semua temuan dalam project ini,
-                        melaporkan hazard baru, dan mengisi tindakan perbaikan bila ditunjuk sebagai PIC.
+                    <div className="pcm-card mb-4">
+                        <div className="pcm-card__body py-2 pcm-cell-sub">
+                            Modul HSE lengkap hanya untuk departemen HSE. Anda dapat melihat semua temuan dalam project ini,
+                            melaporkan hazard baru, dan mengisi tindakan perbaikan bila ditunjuk sebagai PIC.
+                        </div>
                     </div>
                 )}
 
-                {tab === 'summary' && canViewHse && (
-                    <HseSummarySection
-                        summary={projectSummary}
-                        hazards={hazards}
-                        permits={permits}
+                <ErrorAlert message={error} />
+                {loading && <LoadingState />}
+
+                {tab === 'report' && canViewHse && (
+                    <HseReportSection
+                        periodRows={periodRows}
                         period={period}
                         onPeriodChange={setPeriod}
                         periodValid={periodValid}
-                        onPrintPeriod={printButton('period')}
-                        periodCounts={{
-                            logs: periodRows.logs.length,
-                            permits: periodRows.permits.length,
-                            hazards: periodRows.hazards.length,
-                            tbm: periodRows.tbm.length,
-                            manhours: periodRows.manhours.length,
-                        }}
+                        onPrint={printButton('period')}
                     />
                 )}
 
@@ -309,12 +320,13 @@ export function HseTab({
                     />
                 )}
 
-                {tab === 'permit' && canViewHse && (
+                {tab === 'permit' && (canViewHse || canRequestPermit) && (
                     <HsePermitSection
                         rows={permits}
                         project={activeProject}
                         user={user}
                         canEdit={canEdit}
+                        canRequest={canRequestPermit}
                         canApprove={canApprove}
                         onReload={onReload}
                         onPrint={printButton('permit')}

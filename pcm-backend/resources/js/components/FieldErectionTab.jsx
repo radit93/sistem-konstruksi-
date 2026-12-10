@@ -99,7 +99,7 @@ export function FieldErectionTab({
     allowedWorkTypes = null
 }) {
     /**
-     * Menu Construction Fill hanya mengerjakan fill weld, sedangkan Field
+     * Menu Fabrication Fill hanya mengerjakan fill weld, sedangkan Field
      * Erection mengerjakan assembly dan bolted connection. Daftar ini yang
      * memisahkan kedua menu sekaligus membatasi pilihan saat membuat joint.
      */
@@ -108,7 +108,7 @@ export function FieldErectionTab({
         [allowedWorkTypes]
     );
     const pageLabel = allowedWorkTypes && allowedWorkTypes.length === 1 && allowedWorkTypes[0] === 'FILL_WELD'
-        ? 'Construction Fill'
+        ? 'Fabrication Fill'
         : 'Field Erection';
 
     const [selectedJoint, setSelectedJoint] = useState(null);
@@ -263,7 +263,7 @@ export function FieldErectionTab({
         ? 'Sambungan fill weld lapangan per project'
         : 'Assembly dan bolted connection lapangan per project';
 
-    const isFillPage = pageLabel === 'Construction Fill';
+    const isFillPage = pageLabel === 'Fabrication Fill';
 
     return (
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
@@ -282,8 +282,8 @@ export function FieldErectionTab({
                             disabled={visibleJoints.length === 0}
                             onClick={() => downloadConstructionCsv(
                                 visibleJoints,
-                                isFillPage ? 'construction-fill.csv' : 'field-erection.csv',
-                                isFillPage ? 'Data Construction Fill' : 'Data Field Erection'
+                                isFillPage ? 'fabrication-fill.csv' : 'field-erection.csv',
+                                isFillPage ? 'Data Fabrication Fill' : 'Data Field Erection'
                             )}
                         >
                             Export CSV

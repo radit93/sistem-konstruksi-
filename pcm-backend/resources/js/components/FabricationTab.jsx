@@ -88,7 +88,7 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
     return (
         <div>
             <ConstructionPageHeader
-                title="Construction Shop"
+                title="Fabrication Shop"
                 description="Fabrikasi spool di bengkel (shop weld): fit-up, welder, dan tanggal pengelasan per joint."
                 actions={(
                     <>
@@ -96,7 +96,7 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
-                            onClick={() => downloadConstructionCsv(filtered, 'construction-shop.csv', 'Data Construction Shop')}
+                            onClick={() => downloadConstructionCsv(filtered, 'fabrication-shop.csv', 'Data Fabrication Shop')}
                             disabled={filtered.length === 0}
                         >
                             Export CSV
@@ -111,7 +111,7 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
             <JointToolbar
                 search={search}
                 setSearch={setSearch}
-                searchLabel="Cari joint Construction Shop"
+                searchLabel="Cari joint Fabrication Shop"
                 isoFilter={isoFilter}
                 total={shopJoints.length}
                 shown={filtered.length}

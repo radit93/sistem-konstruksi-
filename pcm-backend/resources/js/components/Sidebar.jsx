@@ -38,12 +38,13 @@ export const OPERATIONAL_MENU_IDS = [
     'qaqc',
     'testpackage',
     'hse',
-    'hse_summary',
+    'hse_project_list',
     'hse_log',
     'hse_permit',
     'hse_hazard',
     'hse_tbm',
     'hse_manhours',
+    'hse_report',
 ];
 
 // Modul yang dimiliki tiap departemen.
@@ -84,7 +85,7 @@ export const DEPARTMENT_MENUS = {
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
     QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
-    HSE: ['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'report']
+    HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
@@ -280,14 +281,14 @@ export const ROLE_SIDEBAR_MENUS = [
     },
     {
         id: 'construction',
-        label: 'Construction Shop',
+        label: 'Fabrication Shop',
         perm: 'joint.view',
         group: 'Fabrication',
         desc: 'Fabrikasi spool, fit-up QC, dan repair tracking per project'
     },
     {
         id: 'construction_fill',
-        label: 'Construction Fill',
+        label: 'Fabrication Fill',
         perm: 'joint.view',
         group: 'Fabrication',
         desc: 'Sambungan fill weld lapangan per project'
@@ -302,17 +303,18 @@ export const ROLE_SIDEBAR_MENUS = [
     {
         id: 'hse',
         label: 'HSE Safety',
-        anyOf: ['hse.view', 'hse.hazard.report'],
+        anyOf: ['hse.view', 'hse.hazard.report', 'hse.permit.request'],
         desc: 'Hazard, Permit, TBM, Man-hours & Safety Log',
         // Satu anak = satu layar, sama seperti departemen lain. Role yang
         // hanya boleh melapor hazard tetap melihat sub-menu itu saja.
         children: [
-            { id: 'hse_summary', label: 'Ringkasan', perm: 'hse.view', desc: 'KPI HSE project: man-hours, hazard, permit, dan TBM' },
+            { id: 'hse_project_list', label: 'Project List', perm: 'hse.view', desc: 'Pilih project untuk membuka data HSE' },
             { id: 'hse_log', label: 'Log Harian', perm: 'hse.view', desc: 'Briefing, inspeksi, induksi, dan kejadian lapangan' },
-            { id: 'hse_permit', label: 'Permit (PTW)', perm: 'hse.view', desc: 'Permit to work dan persetujuannya' },
+            { id: 'hse_permit', label: 'Permit (PTW)', anyOf: ['hse.view', 'hse.permit.request'], desc: 'Permit to work dan persetujuannya' },
             { id: 'hse_hazard', label: 'Hazard & Temuan', anyOf: ['hse.view', 'hse.hazard.report'], desc: 'Laporan hazard, PIC, dan verifikasi HSE' },
             { id: 'hse_tbm', label: 'Toolbox Meeting', perm: 'hse.view', desc: 'Toolbox meeting beserta daftar peserta' },
             { id: 'hse_manhours', label: 'Safe Man-hours', perm: 'hse.view', desc: 'Jam kerja aman per hari dan area' },
+            { id: 'hse_report', label: 'Laporan Periode', perm: 'hse.view', desc: 'Rekap dan cetak laporan HSE per rentang tanggal' },
         ]
     },
     {
@@ -490,7 +492,7 @@ export function Sidebar({
             .filter(Boolean)
             .map(filterMenuChildren);
 
-        /* DEPARTMENT_MENUS boleh berisi id anak (mis. hse_summary). Resolusi
+        /* DEPARTMENT_MENUS boleh berisi id anak (mis. hse_log). Resolusi
            ke menu induk dan buang duplikat supaya sub-menu tidak muncul
            berkali-kali. */
         const opMenus = [];
@@ -547,10 +549,10 @@ export function Sidebar({
     const currentDepartment = departments.find((d) => d.id === Number(departmentFilter));
 
     return (
-        <div id="nav" className="nav-container d-flex" style={{ borderRadius: 0, backgroundColor: '#1e40af', borderRight: '1px solid #1d4ed8' }}>
-            <div className="nav-content d-flex" style={{ borderRadius: 0, backgroundColor: '#1e40af' }}>
+        <div id="nav" className="nav-container d-flex" style={{ borderRadius: 0, backgroundColor: '#1e3a8a', borderRight: '1px solid #1e40af' }}>
+            <div className="nav-content d-flex" style={{ borderRadius: 0, backgroundColor: '#1e3a8a' }}>
                 {/* Logo Sementara Tetap di Atas (Putih Bersih di Latar Biru) */}
-                <div className="logo position-relative" style={{ borderRadius: 0, order: 0, backgroundColor: '#1e40af' }}>
+                <div className="logo position-relative" style={{ borderRadius: 0, order: 0, backgroundColor: '#1e3a8a' }}>
                     <a
                         href="#overview"
                         onClick={(e) => {
@@ -570,13 +572,13 @@ export function Sidebar({
                         style={{
                             margin: '0.5rem 0.85rem',
                             padding: '0.65rem 0.85rem',
-                            backgroundColor: '#1d4ed8',
+                            backgroundColor: '#1e40af',
                             borderRadius: '8px',
                             border: '1px solid rgba(255, 255, 255, 0.25)',
                             color: '#ffffff'
                         }}
                     >
-                        <div style={{ fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#cbd5e1' }}>
+                        <div style={{ fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#e2e8f0' }}>
                             PROJECT WORKSPACE
                         </div>
                         <div style={{ fontSize: '0.875rem', fontWeight: 800, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -590,7 +592,7 @@ export function Sidebar({
                             onClick={() => {
                                 if (onSetActiveProject) onSetActiveProject('');
                             }}
-                            className="btn btn-link p-0 text-decoration-none"
+                            className="btn btn-link p-0 text-decoration-none pcm-switch-project"
                             style={{
                                 color: '#ffffff',
                                 fontSize: '0.75rem',
@@ -607,8 +609,8 @@ export function Sidebar({
                 )}
 
                 {/* Navigasi Menu Khusus Role Aktif - Latar Biru, Menu-menunya Putih Kontras Tinggi, Rapat ke Atas */}
-                <div className="menu-container flex-grow-1" style={{ borderRadius: 0, order: 1, marginTop: '0.5rem', backgroundColor: '#1e40af' }}>
-                    <ul id="menu" ref={menuRef} className="menu show" style={{ borderRadius: 0, padding: 0, display: 'flex', flexDirection: 'column', backgroundColor: '#1e40af' }}>
+                <div className="menu-container flex-grow-1" style={{ borderRadius: 0, order: 1, marginTop: '0.5rem', backgroundColor: '#1e3a8a' }}>
+                    <ul id="menu" ref={menuRef} className="menu show" style={{ borderRadius: 0, padding: 0, display: 'flex', flexDirection: 'column', backgroundColor: '#1e3a8a' }}>
                         {displayedMenus.map((menu, index) => {
                             const hasChildren = Array.isArray(menu.children) && menu.children.length > 0;
                             const childActive = hasChildren && menu.children.some((c) => c.id === activeTab);
@@ -636,7 +638,7 @@ export function Sidebar({
                                                 letterSpacing: '0.06em',
                                                 textTransform: 'uppercase',
                                                 color: 'rgba(255, 255, 255, 0.55)',
-                                                backgroundColor: '#1e40af'
+                                                backgroundColor: '#1e3a8a'
                                             }}
                                         >
                                             {groupName}
@@ -645,7 +647,7 @@ export function Sidebar({
                                     {hasChildren ? (
                                         <>
                                             {/* Parent: hanya membuka/menutup, tidak berpindah halaman */}
-                                            <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e40af' }}>
+                                            <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e3a8a' }}>
                                                 <a
                                                     href={`#${menu.id}`}
                                                     className={parentSelfActive ? 'active' : ''}
@@ -653,7 +655,7 @@ export function Sidebar({
                                                     aria-controls={`submenu-${menu.id}`}
                                                     style={{
                                                         borderRadius: 0,
-                                                        backgroundColor: parentSelfActive ? '#1d4ed8' : 'transparent',
+                                                        backgroundColor: parentSelfActive ? '#1e40af' : 'transparent',
                                                         color: '#ffffff',
                                                         borderLeft: parentSelfActive ? '4px solid #ffffff' : '4px solid transparent',
                                                         paddingLeft: '1.25rem',
@@ -706,17 +708,17 @@ export function Sidebar({
 
                                             {/* Child: menu sebenarnya, rata kiri tanpa bullet */}
                                             {isOpen && (
-                                                <ul id={`submenu-${menu.id}`} style={{ listStyle: 'none', margin: 0, padding: 0, backgroundColor: '#1e40af' }}>
+                                                <ul id={`submenu-${menu.id}`} style={{ listStyle: 'none', margin: 0, padding: 0, backgroundColor: '#1e3a8a' }}>
                                                     {menu.children.map((child) => {
                                                         const childIsActive = activeTab === child.id;
                                                         return (
-                                                            <li key={child.id} style={{ margin: 0, padding: 0, backgroundColor: '#1e40af' }}>
+                                                            <li key={child.id} style={{ margin: 0, padding: 0, backgroundColor: '#1e3a8a' }}>
                                                                 <a
                                                                     href={`#${child.id}`}
                                                                     className={childIsActive ? 'active' : ''}
                                                                     style={{
                                                                         borderRadius: 0,
-                                                                        backgroundColor: childIsActive ? '#1d4ed8' : 'transparent',
+                                                                        backgroundColor: childIsActive ? '#1e40af' : 'transparent',
                                                                         color: '#ffffff',
                                                                         borderLeft: childIsActive ? '4px solid #ffffff' : '4px solid transparent',
                                                                         paddingLeft: '2.75rem',
@@ -752,13 +754,13 @@ export function Sidebar({
                                             </li>
                                         </>
                                     ) : (
-                                    <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e40af' }}>
+                                    <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e3a8a' }}>
                                     <a
                                         href={`#${menu.id}`}
                                         className={isActive ? 'active' : ''}
                                         style={{
                                             borderRadius: 0,
-                                            backgroundColor: isActive ? '#1d4ed8' : 'transparent',
+                                            backgroundColor: isActive ? '#1e40af' : 'transparent',
                                             color: '#ffffff',
                                             borderLeft: isActive ? '4px solid #ffffff' : '4px solid transparent',
                                             paddingLeft: '1.25rem',
@@ -796,7 +798,7 @@ export function Sidebar({
                                                 borderRadius: 0,
                                                 margin: '2px 0',
                                                 padding: 0,
-                                                backgroundColor: '#1e40af',
+                                                backgroundColor: '#1e3a8a',
                                                 position: 'relative'
                                             }}
                                         >
@@ -807,9 +809,9 @@ export function Sidebar({
                                                 onChange={(e) => onDepartmentChange?.(e.target.value ? Number(e.target.value) : null)}
                                                 aria-label="List Departement"
                                             >
-                                                <option value="" style={{ backgroundColor: '#1e40af', color: '#ffffff' }}>List Departement</option>
+                                                <option value="" style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>List Departement</option>
                                                 {departments.map((d) => (
-                                                    <option key={d.id} value={d.id} style={{ backgroundColor: '#1e40af', color: '#ffffff' }}>
+                                                    <option key={d.id} value={d.id} style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
                                                         {d.name} ({d.code})
                                                     </option>
                                                 ))}
@@ -829,7 +831,7 @@ export function Sidebar({
                         borderRadius: 0,
                         order: 10,
                         marginTop: 'auto',
-                        backgroundColor: '#1e40af',
+                        backgroundColor: '#1e3a8a',
                         borderTop: '1px solid rgba(255, 255, 255, 0.2)'
                     }}
                 >
@@ -853,7 +855,7 @@ export function Sidebar({
                 </div>
 
                 {/* Tombol Mobile Hamburger */}
-                <div className="mobile-buttons-container" style={{ order: 11, backgroundColor: '#1e40af' }}>
+                <div className="mobile-buttons-container" style={{ order: 11, backgroundColor: '#1e3a8a' }}>
                     <a href="#" id="mobileMenuButton" className="menu-button" style={{ borderRadius: 0, color: '#ffffff' }}>
                         <i data-acorn-icon="menu"></i>
                     </a>

@@ -22,6 +22,8 @@ import { AdminTab } from './components/AdminTab';
 import { ProjectManagerTab } from './components/ProjectManagerTab';
 import { ProjectListSection as ConstructionProjectListSection } from './components/construction/ProjectListSection';
 import { QaqcProjectListSection } from './components/qaqc/ProjectListSection';
+import { HseProjectListSection } from './components/hse/ProjectListSection';
+import { can } from './auth';
 import './modalEscape';
 
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
@@ -33,8 +35,47 @@ const ROLE_DEFAULT_TABS = {
     fabrication: 'construction',
     qaqc: 'qaqc',
     testpackage: 'testpackage',
-    hse: 'hse_summary'
+    hse: 'hse_project_list'
 };
+
+/* Pesan validasi bawaan browser mengikuti bahasa browser (sering Inggris).
+   Ganti dengan pesan Indonesia untuk semua form di aplikasi. */
+function indonesianValidityMessage(field) {
+    const v = field.validity;
+    if (v.valueMissing) {
+        if (field.tagName === 'SELECT' || field.type === 'radio') return 'Pilih salah satu opsi.';
+        if (field.type === 'checkbox') return 'Centang kotak ini untuk melanjutkan.';
+        if (field.type === 'file') return 'Pilih berkas terlebih dahulu.';
+        return 'Kolom ini wajib diisi.';
+    }
+    if (v.typeMismatch) return field.type === 'email' ? 'Format email tidak valid.' : 'Format isian tidak valid.';
+    if (v.badInput) return 'Isian tidak valid.';
+    const isDate = ['date', 'datetime-local'].includes(field.type);
+    const asDate = (value) => {
+        const [date, time] = String(value).split('T');
+        const [y, m, d] = date.split('-');
+        return `${d}/${m}/${y}${time ? ` ${time.slice(0, 5)}` : ''}`;
+    };
+    if (v.rangeUnderflow) return isDate ? `Tanggal tidak boleh sebelum ${asDate(field.min)}.` : `Nilai minimal ${field.min}.`;
+    if (v.rangeOverflow) return isDate ? `Tanggal tidak boleh setelah ${asDate(field.max)}.` : `Nilai maksimal ${field.max}.`;
+    if (v.stepMismatch) return 'Nilai tidak sesuai kelipatan yang diizinkan.';
+    if (v.tooShort) return `Minimal ${field.minLength} karakter.`;
+    if (v.tooLong) return `Maksimal ${field.maxLength} karakter.`;
+    if (v.patternMismatch) return field.title || 'Format isian tidak sesuai.';
+    return '';
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('invalid', (event) => {
+        const field = event.target;
+        if (!field?.setCustomValidity) return;
+        field.setCustomValidity('');
+        field.setCustomValidity(indonesianValidityMessage(field));
+    }, true);
+    const clearValidity = (event) => event.target?.setCustomValidity?.('');
+    document.addEventListener('input', clearValidity, true);
+    document.addEventListener('change', clearValidity, true);
+}
 
 function App() {
     const [user, setUser] = useState(api.getUser());
@@ -46,7 +87,7 @@ function App() {
     const [departmentFilter, setDepartmentFilter] = useState(() => api.getDepartmentFilter());
     const [activeTab, setActiveTabState] = useState(() => {
         const hash = window.location.hash.replace('#', '');
-        // Alias lama: tab "fabrication" sekarang menjadi Construction Shop.
+        // Alias lama: tab "fabrication" sekarang menjadi Fabrication Shop.
         if (hash === 'fabrication') return 'construction';
         if (hash) return hash;
         const u = api.getUser();
@@ -83,7 +124,6 @@ function App() {
     const [hseHazards, setHseHazards] = useState([]);
     const [hseTbm, setHseTbm] = useState([]);
     const [hseManhours, setHseManhours] = useState([]);
-    const [hseSummary, setHseSummary] = useState(null);
     const [scopes, setScopes] = useState([]);
     const [projects, setProjects] = useState([]);
     const [activeProjectId, setActiveProjectId] = useState(() => localStorage.getItem('pcm_active_project_id') || '');
@@ -139,7 +179,6 @@ function App() {
             setHsePermits, setHseHazards, setHseTbm, setHseManhours, setScopes, setProjects, setDepartments,
         ].forEach((setter) => setter([]));
         setOverview(null);
-        setHseSummary(null);
         setLastRefresh('');
         setDataError('');
         setToastMessage('');
@@ -184,26 +223,35 @@ function App() {
         };
 
         try {
-            // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
-            const first = await Promise.all([
-                loadResource(`/overview${pq}`, setOverview, null),
-                loadResource(`/drawings${pq}`, setDrawings),
-                loadResource(`/joints${pq}`, setJoints),
-            ]);
-            const second = await Promise.all([
-                // Ledger material (bukan tabel legacy stock), M-9.
-                loadResource(`/material-stock-movements${pq}`, setStockMoves),
-                loadResource(`/inspections${pq}`, setInspections),
-                loadResource(`/test-packages${pq}`, setTestPackages),
-            ]);
-
             const currentUser = api.getUser();
             const currentPermissions = currentUser?.permissions || [];
             const isSuper = Boolean(currentUser?.is_superadmin);
-            const canViewHse = isSuper
-                || currentPermissions.includes('hse.view')
-                || currentPermissions.includes('hse.write');
-            const canReportHazard = isSuper || currentPermissions.includes('hse.hazard.report');
+            const hasAny = (...codes) => isSuper || codes.some((code) => currentPermissions.includes(code));
+            const canViewHse = hasAny('hse.view', 'hse.write');
+            const canReportHazard = hasAny('hse.hazard.report');
+            const canRequestPermit = hasAny('hse.permit.request');
+
+            /* Resource hanya diminta bila akun punya izin bacanya (sama dengan
+               readPermissions di CrudController), supaya tidak ada 403 di
+               console. Data yang tidak boleh dibaca dikosongkan. */
+            const loadIf = (allowed, endpoint, setter, emptyValue = []) => {
+                if (allowed) return loadResource(endpoint, setter, emptyValue);
+                setter(emptyValue);
+                return Promise.resolve({ endpoint, ok: true });
+            };
+
+            // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
+            const first = await Promise.all([
+                loadResource(`/overview${pq}`, setOverview, null),
+                loadIf(hasAny('drawing.view', 'stock.view', 'inspection.view', 'inspection.write', 'joint.view', 'joint.write', 'testpackage.view'), `/drawings${pq}`, setDrawings),
+                loadIf(hasAny('joint.view', 'joint.write', 'inspection.view', 'inspection.write', 'testpackage.view', 'testpackage.write', 'stock.view'), `/joints${pq}`, setJoints),
+            ]);
+            const second = await Promise.all([
+                // Ledger material (bukan tabel legacy stock), M-9.
+                loadIf(hasAny('stock.view', 'stock.write', 'material_inspection.view', 'material_inspection.write'), `/material-stock-movements${pq}`, setStockMoves),
+                loadIf(hasAny('inspection.view', 'inspection.write'), `/inspections${pq}`, setInspections),
+                loadIf(hasAny('testpackage.view', 'testpackage.write', 'inspection.view', 'inspection.write'), `/test-packages${pq}`, setTestPackages),
+            ]);
 
             const third = await Promise.all([
                 loadResource('/scopes', setScopes),
@@ -220,14 +268,14 @@ function App() {
                     loadResource(`/hse-permits${pq}`, setHsePermits),
                     loadResource(`/hse-tbm${pq}`, setHseTbm),
                     loadResource(`/hse-manhours${pq}`, setHseManhours),
-                    loadResource(`/hse-summary${pq}`, setHseSummary, null),
                     loadResource(`/hse-hazards${pq}`, setHseHazards),
                 ]
-                : canReportHazard
-                    // Role pelapor tidak punya akses modul HSE lengkap, jadi
-                    // cukup register hazard; KPI penuh tidak perlu diambil.
-                    ? [loadResource(`/hse-hazards${pq}`, setHseHazards)]
-                    : [];
+                // Role pelapor tidak punya akses modul HSE lengkap, jadi cukup
+                // register hazard dan, untuk pemohon PTW (D-4), register permit.
+                : [
+                    ...(canReportHazard ? [loadResource(`/hse-hazards${pq}`, setHseHazards)] : []),
+                    ...(canRequestPermit ? [loadResource(`/hse-permits${pq}`, setHsePermits)] : []),
+                ];
 
             const fourth = await Promise.all(hseRequests);
 
@@ -372,7 +420,7 @@ function App() {
             const department = departments.find((d) => d.id === Number(departmentFilter));
             const modules = department ? (DEPARTMENT_MENUS[department.code] || []) : [];
             /* Menu induk dan anak-anaknya dianggap satu kesatuan cakupan:
-               HSE misalnya diwakili oleh id anak (hse_summary, dst.). */
+               HSE misalnya diwakili oleh id anak (hse_log, dst.). */
             const ids = [menu.id, ...(menu.children || []).map((child) => child.id)];
             if (!ids.some((id) => OPERATIONAL_MENU_IDS.includes(id))) return true;
             return ids.some((id) => modules.includes(id));
@@ -592,7 +640,7 @@ function App() {
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
                             allowedWorkTypes={['FILL_WELD']}
-                            onReload={() => reloadWithToast('Status Construction Fill diperbarui')}
+                            onReload={() => reloadWithToast('Status Fabrication Fill diperbarui')}
                         />
                     )}
                     {activeTab === 'erection' && (
@@ -627,7 +675,7 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => reloadWithToast('Status Konstruksi diperbarui')}
+                            onReload={() => reloadWithToast('Status Fabrication diperbarui')}
                         />
                     )}
                     {activeTab === 'qaqc_project_list' && (
@@ -665,7 +713,21 @@ function App() {
                             onReload={() => reloadWithToast('Test Package diperbarui')}
                         />
                     )}
-                    {['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours'].includes(activeTab) && (
+                    {activeTab === 'hse_project_list' && (
+                        <HseProjectListSection
+                            projects={projects}
+                            activeProjectId={activeProjectId}
+                            loading={dataLoading}
+                            onSelectProject={(id) => {
+                                handleSetActiveProject(id);
+                                /* Buka layar HSE pertama yang boleh dilihat akun ini. */
+                                setActiveTab(can(user, 'hse.view')
+                                    ? 'hse_permit'
+                                    : can(user, 'hse.hazard.report') ? 'hse_hazard' : 'hse_permit');
+                            }}
+                        />
+                    )}
+                    {['hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report'].includes(activeTab) && (
                         <HseTab
                             currentSection={activeTab}
                             projects={projects}
@@ -674,11 +736,10 @@ function App() {
                             hseHazards={hseHazards}
                             hseTbm={hseTbm}
                             hseManhours={hseManhours}
-                            hseSummary={hseSummary}
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
-                            onReload={() => reloadWithToast('Data HSE diperbarui')}
+                            onReload={(message) => reloadWithToast(typeof message === 'string' && message ? message : 'Data HSE diperbarui')}
                         />
                     )}
                     {['pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report'].includes(activeTab) && (
@@ -777,9 +838,13 @@ function App() {
                     className="position-fixed bottom-0 end-0 p-3"
                     style={{ zIndex: 1070 }}
                 >
-                    <div className="toast show align-items-center text-white bg-primary border-0 shadow" role="alert">
+                    <div
+                        className="toast show align-items-center border-0 shadow"
+                        role="alert"
+                        style={{ background: 'var(--pcm-primary)', color: '#ffffff' }}
+                    >
                         <div className="d-flex">
-                            <div className="toast-body fw-bold">
+                            <div className="toast-body fw-bold" style={{ color: '#ffffff' }}>
                                 {toastMessage}
                             </div>
                             <button

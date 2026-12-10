@@ -9,12 +9,13 @@ class HseLog extends Model
 {
     protected $fillable = [
         'project_id', 'log_no', 'log_date', 'kind', 'location', 'description',
-        'action_taken', 'status', 'severity', 'pic', 'due_date', 'photo_path',
+        'action_taken', 'status', 'severity', 'is_lti', 'pic', 'due_date', 'photo_path',
         'department_id', 'created_by',
     ];
 
     protected $casts = [
         'log_date' => 'date',
+        'is_lti' => 'boolean',
         'due_date' => 'date',
     ];
 

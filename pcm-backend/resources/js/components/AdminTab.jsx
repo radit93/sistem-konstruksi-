@@ -20,7 +20,12 @@ const PARAM_CATEGORY_LABELS = {
     welder: 'Welder (stencil)',
     wps: 'WPS',
     welding_process: 'Proses Las',
-    qc_inspector: 'Inspector QC'
+    qc_inspector: 'Inspector QC',
+    /* Master HSE: kode dipakai validasi server, jangan diubah setelah dipakai. */
+    hse_permit_type: 'HSE - Jenis Permit (PTW)',
+    hse_hazard_category: 'HSE - Kategori Hazard',
+    hse_log_kind: 'HSE - Jenis Log Harian',
+    hse_shift: 'HSE - Shift TBM'
 };
 
 const GROUP_LABELS = {

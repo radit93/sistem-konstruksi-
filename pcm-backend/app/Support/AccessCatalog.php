@@ -78,6 +78,7 @@ class AccessCatalog
             ['hse.approve',       'hse',          'Setujui Permit & Verifikasi Hazard', 72],
             ['hse.hazard.report', 'hse',          'Laporkan Hazard Lapangan',       73],
             ['hse.hazard.respond', 'hse',          'Tanggapi Hazard yang Ditugaskan', 74],
+            ['hse.permit.request', 'hse',          'Ajukan Permit to Work (PTW)',    75],
 
             ['scope.view',        'schedule',     'Lihat BOQ dan S-Curve',          80],
             ['scope.write',       'schedule',     'Ubah BOQ kontrak',               81],
@@ -151,6 +152,8 @@ class AccessCatalog
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
+                // D-4 (a): pelaksana mengajukan PTW, HSE menyetujui.
+                'hse.permit.request',
             ],
 
             'fabrication' => [
@@ -159,6 +162,8 @@ class AccessCatalog
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
+                // D-4 (a): pelaksana mengajukan PTW, HSE menyetujui.
+                'hse.permit.request',
             ],
 
             'qaqc' => [
@@ -169,6 +174,8 @@ class AccessCatalog
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
+                // D-4 (a): pelaksana mengajukan PTW, HSE menyetujui.
+                'hse.permit.request',
             ],
 
             'testpackage' => [
@@ -182,12 +189,14 @@ class AccessCatalog
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
+                // D-4 (a): pelaksana mengajukan PTW, HSE menyetujui.
+                'hse.permit.request',
             ],
 
             'hse' => [
                 'dashboard.view',
                 'hse.view', 'hse.write', 'hse.approve',
-                'hse.hazard.report', 'hse.hazard.respond',
+                'hse.hazard.report', 'hse.hazard.respond', 'hse.permit.request',
                 'milestone.view', 'milestone.write',
                 'report.view',
             ],

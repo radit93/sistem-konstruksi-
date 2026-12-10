@@ -38,6 +38,45 @@ const ROLE_DEFAULT_TABS = {
     hse: 'hse_project_list'
 };
 
+/* Pesan validasi bawaan browser mengikuti bahasa browser (sering Inggris).
+   Ganti dengan pesan Indonesia untuk semua form di aplikasi. */
+function indonesianValidityMessage(field) {
+    const v = field.validity;
+    if (v.valueMissing) {
+        if (field.tagName === 'SELECT' || field.type === 'radio') return 'Pilih salah satu opsi.';
+        if (field.type === 'checkbox') return 'Centang kotak ini untuk melanjutkan.';
+        if (field.type === 'file') return 'Pilih berkas terlebih dahulu.';
+        return 'Kolom ini wajib diisi.';
+    }
+    if (v.typeMismatch) return field.type === 'email' ? 'Format email tidak valid.' : 'Format isian tidak valid.';
+    if (v.badInput) return 'Isian tidak valid.';
+    const isDate = ['date', 'datetime-local'].includes(field.type);
+    const asDate = (value) => {
+        const [date, time] = String(value).split('T');
+        const [y, m, d] = date.split('-');
+        return `${d}/${m}/${y}${time ? ` ${time.slice(0, 5)}` : ''}`;
+    };
+    if (v.rangeUnderflow) return isDate ? `Tanggal tidak boleh sebelum ${asDate(field.min)}.` : `Nilai minimal ${field.min}.`;
+    if (v.rangeOverflow) return isDate ? `Tanggal tidak boleh setelah ${asDate(field.max)}.` : `Nilai maksimal ${field.max}.`;
+    if (v.stepMismatch) return 'Nilai tidak sesuai kelipatan yang diizinkan.';
+    if (v.tooShort) return `Minimal ${field.minLength} karakter.`;
+    if (v.tooLong) return `Maksimal ${field.maxLength} karakter.`;
+    if (v.patternMismatch) return field.title || 'Format isian tidak sesuai.';
+    return '';
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('invalid', (event) => {
+        const field = event.target;
+        if (!field?.setCustomValidity) return;
+        field.setCustomValidity('');
+        field.setCustomValidity(indonesianValidityMessage(field));
+    }, true);
+    const clearValidity = (event) => event.target?.setCustomValidity?.('');
+    document.addEventListener('input', clearValidity, true);
+    document.addEventListener('change', clearValidity, true);
+}
+
 function App() {
     const [user, setUser] = useState(api.getUser());
     const [token, setToken] = useState(api.getToken());
@@ -700,7 +739,7 @@ function App() {
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
-                            onReload={() => reloadWithToast('Data HSE diperbarui')}
+                            onReload={(message) => reloadWithToast(typeof message === 'string' && message ? message : 'Data HSE diperbarui')}
                         />
                     )}
                     {['pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report'].includes(activeTab) && (
@@ -799,9 +838,13 @@ function App() {
                     className="position-fixed bottom-0 end-0 p-3"
                     style={{ zIndex: 1070 }}
                 >
-                    <div className="toast show align-items-center text-white bg-primary border-0 shadow" role="alert">
+                    <div
+                        className="toast show align-items-center border-0 shadow"
+                        role="alert"
+                        style={{ background: 'var(--pcm-primary)', color: '#ffffff' }}
+                    >
                         <div className="d-flex">
-                            <div className="toast-body fw-bold">
+                            <div className="toast-body fw-bold" style={{ color: '#ffffff' }}>
                                 {toastMessage}
                             </div>
                             <button

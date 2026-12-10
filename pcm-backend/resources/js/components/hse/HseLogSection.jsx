@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
@@ -27,6 +27,10 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
     const [photo, setPhoto] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
 
     const filters = useHseFilters();
     const visibleRows = rows.filter((row) => (
@@ -141,7 +145,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                 />
             </HseFilters>
 
-            <ErrorAlert message={error} />
+            <ErrorAlert message={showModal ? '' : error} />
 
             <div className="pcm-card">
                 <div className="table-responsive">

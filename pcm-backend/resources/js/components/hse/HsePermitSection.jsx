@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../api';
-import { confirmDelete } from '../../confirm';
+import { confirmAction, confirmDelete } from '../../confirm';
 import {
     AddButton, DateRangeFilter, EmptyState, ErrorAlert, Field, HseFilters, HseModal, HseTiles, LineSelect,
     LocationSelect, PhotoLink, PERMIT_STATUS, PERMIT_TYPES, PrintButton, RowActions,
@@ -46,6 +46,10 @@ export function HsePermitSection({
     const [attachment, setAttachment] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
     const [rejecting, setRejecting] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
 
@@ -116,7 +120,7 @@ export function HsePermitSection({
                 editing ? 'PUT' : 'POST'
             );
             setShowModal(false);
-            if (onReload) onReload();
+            if (onReload) onReload(editing ? `Permit ${editing.permit_no} diperbarui.` : 'Permit diajukan, menunggu persetujuan HSE.');
         } catch (err) {
             setError(err.message || 'Gagal menyimpan permit.');
         } finally {
@@ -126,11 +130,18 @@ export function HsePermitSection({
 
     const changeStatus = async (row, status) => {
         if (busy) return;
+        if (status === 'CLOSED') {
+            const ok = await confirmAction(
+                `Tutup permit ${row.permit_no}? Pastikan pekerjaan selesai dan area sudah aman. Permit yang ditutup tidak bisa diubah lagi.`,
+                { confirmLabel: 'Ya, tutup permit', tone: 'success' }
+            );
+            if (!ok) return;
+        }
         setBusy(true);
         setError('');
         try {
             await api.put(`/hse-permits/${row.id}`, { status });
-            if (onReload) await onReload();
+            if (onReload) await onReload(status === 'CLOSED' ? `Permit ${row.permit_no} ditutup.` : `Status permit ${row.permit_no} diperbarui.`);
         } catch (err) {
             setError(err.message || 'Gagal mengubah status permit.');
         } finally {
@@ -140,11 +151,16 @@ export function HsePermitSection({
 
     const approve = async (row) => {
         if (busy) return;
+        const ok = await confirmAction(
+            `Setujui permit ${row.permit_no}? Pekerjaan boleh dimulai sesuai masa berlaku setelah disetujui.`,
+            { confirmLabel: 'Ya, setujui' }
+        );
+        if (!ok) return;
         setBusy(true);
         setError('');
         try {
             await api.post(`/hse-permits/${row.id}/approve`, {});
-            if (onReload) await onReload();
+            if (onReload) await onReload(`Permit ${row.permit_no} disetujui.`);
         } catch (err) {
             setError(err.message || 'Gagal menyetujui permit.');
         } finally {
@@ -157,9 +173,10 @@ export function HsePermitSection({
         setBusy(true);
         try {
             await api.post(`/hse-permits/${rejecting.id}/reject`, { rejection_reason: rejectReason });
+            const permitNo = rejecting.permit_no;
             setRejecting(null);
             setRejectReason('');
-            if (onReload) onReload();
+            if (onReload) onReload(`Permit ${permitNo} ditolak.`);
         } catch (err) {
             setError(err.message || 'Gagal menolak permit.');
         } finally {
@@ -173,7 +190,7 @@ export function HsePermitSection({
 
         try {
             await api.del(`/hse-permits/${row.id}`);
-            if (onReload) onReload();
+            if (onReload) onReload(`Permit ${row.permit_no} dihapus.`);
         } catch (err) {
             setError(err.message || 'Gagal menghapus permit.');
         }
@@ -223,7 +240,7 @@ export function HsePermitSection({
                 />
             </HseFilters>
 
-            <ErrorAlert message={error} />
+            <ErrorAlert message={showModal ? '' : error} />
 
             <div className="pcm-card">
                 <div className="table-responsive">

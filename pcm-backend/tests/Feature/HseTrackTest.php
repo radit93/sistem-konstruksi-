@@ -207,6 +207,33 @@ class HseTrackTest extends TestCase
         });
     }
 
+    public function test_hazard_due_date_cannot_precede_found_date(): void
+    {
+        $this->rolledBack(function () {
+            $project = $this->makeProject();
+            $payload = [
+                'project_id' => $project->id,
+                'found_date' => '2026-12-10',
+                'location' => 'MPP Area',
+                'category' => 'UNSAFE_CONDITION',
+                'severity' => 'MEDIUM',
+                'description' => 'Kabel las di jalur forklift',
+            ];
+
+            // Pelapor non-HSE boleh tanpa PIC, tapi due date tidak boleh mundur.
+            $this->actAs('fabrication');
+            $this->postJson('/api/hse-hazards', $payload + ['due_date' => '2026-12-01'])
+                ->assertStatus(422)->assertJsonValidationErrors('due_date');
+            $hazardId = $this->postJson('/api/hse-hazards', $payload + ['due_date' => '2026-12-10'])
+                ->assertCreated()->json('id');
+
+            $this->actAs('hse');
+            $this->putJson("/api/hse-hazards/{$hazardId}", ['due_date' => '2026-12-09'])
+                ->assertStatus(422)->assertJsonValidationErrors('due_date');
+            $this->putJson("/api/hse-hazards/{$hazardId}", ['due_date' => '2026-12-12'])->assertOk();
+        });
+    }
+
     public function test_permit_is_decided_by_another_hse_member_only(): void
     {
         $this->rolledBack(function () {

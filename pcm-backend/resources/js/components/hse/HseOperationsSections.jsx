@@ -39,6 +39,10 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
     const [photo, setPhoto] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
 
     const filters = useHseFilters();
     const [shift, setShift] = useState('');
@@ -180,7 +184,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                 />
             </HseFilters>
 
-            <ErrorAlert message={error} />
+            <ErrorAlert message={showModal ? '' : error} />
 
             <div className="pcm-card">
                 <div className="table-responsive">
@@ -370,6 +374,10 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
     const [form, setForm] = useState(emptyManhour());
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
     const [parameters, setParameters] = useState([]);
     const [areaMasterLoaded, setAreaMasterLoaded] = useState(false);
     const [areaMasterError, setAreaMasterError] = useState('');
@@ -494,7 +502,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                 />
             </HseFilters>
 
-            <ErrorAlert message={error} />
+            <ErrorAlert message={showModal ? '' : error} />
 
             <div className="pcm-card">
                 <div className="table-responsive">

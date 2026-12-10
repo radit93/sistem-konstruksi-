@@ -50,6 +50,10 @@ export function HseHazardSection({
     const [picOptions, setPicOptions] = useState([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    /* Error form milik modal; jangan terbawa ke halaman setelah modal ditutup. */
+    useEffect(() => {
+        if (!showModal) setError('');
+    }, [showModal]);
     const [verifying, setVerifying] = useState(null);
     const [verifyAction, setVerifyAction] = useState('CLOSED');
     const [verifyNote, setVerifyNote] = useState('');
@@ -190,7 +194,14 @@ export function HseHazardSection({
             return;
         }
 
-        if (mode !== 'respond' && form.pic_mode === 'external' &&!form.pic_name.trim() && !form.pic_company.trim()) {
+        if (mode !== 'respond' && form.due_date && form.found_date && form.due_date < form.found_date) {
+            setError('Due date perbaikan tidak boleh sebelum tanggal temuan.');
+            return;
+        }
+
+        /* PIC wajib bila HSE yang mengisi; pelapor lain boleh mengosongkan
+           dan HSE yang menunjuk PIC kemudian. */
+        if (mode !== 'respond' && canManage && form.pic_mode === 'external' && !form.pic_name.trim() && !form.pic_company.trim()) {
             setError('Isi nama PIC atau pilih PIC internal.');
             return;
         }
@@ -204,7 +215,11 @@ export function HseHazardSection({
                 mode === 'create' ? 'POST' : 'PUT'
             );
             setShowModal(false);
-            if (onReload) onReload();
+            if (onReload) {
+                onReload(mode === 'create'
+                    ? 'Temuan hazard dilaporkan.'
+                    : (mode === 'respond' ? 'Tanggapan PIC disimpan.' : `Temuan ${selected?.hazard_no || ''} diperbarui.`));
+            }
         } catch (err) {
             setError(err.message || 'Gagal menyimpan temuan hazard.');
         } finally {
@@ -218,7 +233,7 @@ export function HseHazardSection({
 
         try {
             await api.del(`/hse-hazards/${row.id}`);
-            if (onReload) onReload();
+            if (onReload) onReload(`Temuan ${row.hazard_no} dihapus.`);
         } catch (err) {
             setError(err.message || 'Gagal menghapus temuan.');
         }
@@ -232,9 +247,11 @@ export function HseHazardSection({
                 status: verifyAction,
                 verification_note: verifyNote,
             });
+            const done = verifyAction === 'CLOSED' ? 'ditutup' : 'dibuka kembali';
+            const hazardNo = verifying.hazard_no;
             setVerifying(null);
             setVerifyNote('');
-            if (onReload) onReload();
+            if (onReload) onReload(`Temuan ${hazardNo} ${done}.`);
         } catch (err) {
             setError(err.message || 'Gagal memverifikasi temuan.');
         } finally {
@@ -302,7 +319,7 @@ export function HseHazardSection({
                 />
             </HseFilters>
 
-            <ErrorAlert message={error} />
+            <ErrorAlert message={showModal ? '' : error} />
 
             <div className="pcm-card">
                 <div className="table-responsive">
@@ -501,6 +518,7 @@ export function HseHazardSection({
                                     <input
                                         type="date"
                                         className="form-control"
+                                        min={form.found_date || undefined}
                                         value={form.due_date}
                                         onChange={(event) => setForm({ ...form, due_date: event.target.value })}
                                     />
@@ -518,7 +536,12 @@ export function HseHazardSection({
                                 )}
 
                                 <div className="col-12">
-                                    <span className="pcm-form-section__title mt-1">PIC (penanggung jawab perbaikan)</span>
+                                    <span className="pcm-form-section__title mt-1">
+                                        PIC (penanggung jawab perbaikan)
+                                        {canManage
+                                            ? <span className="text-danger ms-1">*</span>
+                                            : <span className="fw-normal text-muted ms-1" style={{ textTransform: 'none' }}>opsional, ditunjuk HSE bila kosong</span>}
+                                    </span>
                                     {/* Daftar user hanya dimuat untuk HSE; pelapor lain mengisi PIC dengan nama [H-5]. */}
                                     {canManage && (
                                     <div className="d-flex flex-wrap gap-3 mb-2">

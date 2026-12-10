@@ -1290,6 +1290,10 @@ class CrudController extends Controller
 
             $this->assertHseCodes($res, $data);
 
+            if ($res === 'hse-hazards') {
+                $this->assertHazardDueDate($data['due_date'] ?? null, $data['found_date'] ?? null);
+            }
+
             if ($res === 'hse') {
                 $data['is_lti'] = ($data['kind'] ?? null) === 'incident' && filter_var($data['is_lti'] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
@@ -1965,6 +1969,9 @@ class CrudController extends Controller
             ]));
         } else {
             $this->assertHseCodes('hse-hazards', $data, $hazard->getAttributes());
+            if (array_key_exists('due_date', $data)) {
+                $this->assertHazardDueDate($data['due_date'], $hazard->found_date);
+            }
         }
 
         $nextStatus = $data['status'] ?? null;
@@ -2205,6 +2212,33 @@ class CrudController extends Controller
         ]);
 
         return response()->json($permit->fresh());
+    }
+
+    /**
+     * Tenggat perbaikan hazard tidak boleh sebelum tanggal temuan; kalau
+     * lolos, temuan langsung tercatat "lewat tenggat" sejak dibuat.
+     */
+    private function assertHazardDueDate(mixed $dueDate, mixed $foundDate): void
+    {
+        if (blank($dueDate)) {
+            return;
+        }
+
+        try {
+            $due = Carbon::parse($dueDate)->toDateString();
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['due_date' => 'Format due date tidak valid.']);
+        }
+
+        $found = blank($foundDate)
+            ? now(self::HSE_TIMEZONE)->toDateString()
+            : Carbon::parse($foundDate)->toDateString();
+
+        if ($due < $found) {
+            throw ValidationException::withMessages([
+                'due_date' => 'Due date perbaikan tidak boleh sebelum tanggal temuan ('.Carbon::parse($found)->format('d/m/Y').').',
+            ]);
+        }
     }
 
     private function assertPermitDecision(Request $request, HsePermit $permit): void

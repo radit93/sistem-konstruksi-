@@ -712,7 +712,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 ) : b.source === 'GENERATED' ? (
                                                     <span
                                                         className="pcm-chip fw-semibold border"
-                                                        style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', color: '#334155', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
+                                                        style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', color: '#0f172a', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
                                                         title="Dihasilkan otomatis dari piping class"
                                                     >
                                                         Auto

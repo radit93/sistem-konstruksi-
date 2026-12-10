@@ -46,12 +46,55 @@ button.btn-sm,
     gap: 4px !important;
 }
 
+/* Warna abu tema Acorn (light-blue: --body/--dark #4e4e4e, --alternate #7c7c7c,
+   --muted #afafaf) dipakai untuk teks di seluruh aplikasi. Semua dibuat
+   hitam; placeholder input tetap abu supaya beda dengan nilai terisi. */
+html:root[data-color] {
+    --body: #0f172a;
+    --alternate: #0f172a;
+    --muted: #1e293b;
+    --dark: #0f172a;
+    --muted-darker: #0f172a;
+    --placeholder-color: #64748b;
+    --placeholder-color-focus: #64748b;
+}
+body {
+    color: #0f172a;
+}
+.form-text,
+.text-body-secondary,
+.text-black-50,
+.breadcrumb-item,
+.breadcrumb-item.active,
+.form-label,
+.col-form-label,
+label {
+    color: #0f172a;
+}
+.form-control::placeholder,
+textarea::placeholder {
+    color: #64748b;
+    opacity: 1;
+}
+
 /* 3. Close Buttons Modal Tetap Presisi Sesuai Standar Bootstrap */
 .btn-close {
     height: auto !important;
     min-height: auto !important;
     padding: 0.5rem !important;
     width: auto !important;
+}
+
+/* Ikon silang popup: hitam (tema memberi biru muda saat diam/hover/fokus). */
+.btn-close:not(.btn-close-white),
+.btn-close:not(.btn-close-white)::after,
+.btn-close:not(.btn-close-white):hover::after,
+.btn-close:not(.btn-close-white):focus::after {
+    color: #0f172a !important;
+}
+.btn-close:focus,
+.btn-close:focus-visible {
+    box-shadow: 0 0 0 .2rem rgba(15, 23, 42, .25) !important;
 }
 
 /* ==========================================================================
@@ -547,8 +590,9 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
 
     /* Neutrals - High Contrast (WCAG AA/AAA compliant) */
     --pcm-ink: #0f172a;
-    --pcm-body: #1e293b;
-    --pcm-muted: #334155;
+    --pcm-body: #0f172a;
+    /* Teks keterangan ikut hitam (permintaan user 2026-12-10); hierarki lewat ukuran dan tebal huruf. */
+    --pcm-muted: #1e293b;
     --pcm-line: #cbd5e1;
     --pcm-line-soft: #e2e8f0;
     --pcm-surface: #ffffff;
@@ -1243,7 +1287,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 }
 
 .btn-outline-secondary {
-    color: #334155 !important;
+    color: #0f172a !important;
     border-color: #94a3b8 !important;
     background-color: transparent !important;
 }
@@ -1311,7 +1355,7 @@ a:active,
     border: 1px solid transparent;
     border-radius: 8px;
     background-color: transparent;
-    color: #475569;
+    color: #0f172a;
     font-size: 14px;
     font-weight: 500;
     line-height: 1;
@@ -1679,7 +1723,7 @@ a:active,
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: .02em;
-    color: #64748b;
+    color: #0f172a;
     margin-bottom: .2rem;
     white-space: nowrap;
 }
@@ -2196,7 +2240,7 @@ a:active,
     display: block;
     font-size: .6875rem;
     font-weight: 600;
-    color: #64748b;
+    color: #0f172a;
     margin-top: .15rem;
     line-height: 1.1;
     white-space: nowrap;

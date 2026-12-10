@@ -65,7 +65,8 @@ export const DEPARTMENT_MENUS = {
         'bom',
         'material_standard',
         'master_pipe',
-        'document_control'
+        'document_control',
+        'report'
     ],
     MAT: [
         'material_standard',
@@ -77,12 +78,13 @@ export const DEPARTMENT_MENUS = {
         'mat_storing',
         'mat_warehouse',
         'mat_openyard',
-        'mat_issuing'
-        , 'mat_inventory'
+        'mat_issuing',
+        'mat_inventory',
+        'report'
     ],
-    CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection'],
-    QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe'],
-    HSE: ['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours']
+    CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
+    QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
+    HSE: ['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'report']
 };
 
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.

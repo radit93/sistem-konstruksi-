@@ -7,6 +7,7 @@ import { DailyLogSection } from './pm/DailyLogSection';
 import { MilestoneSection } from './pm/MilestoneSection';
 import { ProjectReportSection } from './pm/ProjectReportSection';
 import { PcmSelect } from './SearchSelect';
+import { useModalDismiss, backdropProps } from './material/useModalDismiss';
 
 /* -------------------------------------------------------------------------
  * Inline SVG Icons (Consistent with EngineeringTab, no emoji, standard grid)
@@ -138,8 +139,16 @@ export function ProjectManagerTab({
     const [folderLoading, setFolderLoading] = useState(false);
     const [folderError, setFormError] = useState('');
 
+    useModalDismiss(showFolderModal, () => setShowFolderModal(false));
+
     const canCreateProject = can(user, 'project.create');
     const isPmOversight = Boolean(user?.is_superadmin) || can(user, 'scope.view');
+    const canViewReport = Boolean(user?.is_superadmin) || can(user, 'report.view');
+    const canViewBoqBom = Boolean(user?.is_superadmin) || can(user, 'drawing.view');
+    const canViewMatInsp = Boolean(user?.is_superadmin) || can(user, 'material_inspection.view') || can(user, 'material_inspection.write');
+    const canViewInspections = Boolean(user?.is_superadmin) || can(user, 'inspection.view') || can(user, 'inspection.write');
+    const canViewTestPkg = Boolean(user?.is_superadmin) || can(user, 'testpackage.view') || can(user, 'testpackage.write') || can(user, 'inspection.view');
+    const canViewHse = Boolean(user?.is_superadmin) || can(user, 'hse.view') || can(user, 'hse.write');
 
     // Sinkronisasi penyimpanan proyek aktif ke global App & localStorage
     const handleSelectProject = (projId) => {
@@ -165,7 +174,7 @@ export function ProjectManagerTab({
     const enrichedProjects = useMemo(() => {
         return (projects || []).map(p => {
             const pScopes = (scopes || []).filter(s =>
-                Number(s.project_id) === Number(p.id) || (!s.project_id && Number(p.id) === 1)
+                Number(s.project_id) === Number(p.id)
             );
             const totalContractDI = pScopes
                 .filter(s => s.unit === 'DI')
@@ -200,9 +209,10 @@ export function ProjectManagerTab({
 
     const effectiveProjectId = activeProject?.id || selectedProjectId;
 
-    // Muat data lintas departemen hanya jika user punya izin pengawasan PM (scope.view)
+    // Muat data lintas departemen sesuai hak baca user (PMO penuh atau bagian masing-masing pada Laporan D-7)
     useEffect(() => {
-        if (!effectiveProjectId || currentSection === 'pm_projects' || !isPmOversight) {
+        const shouldLoad = effectiveProjectId && currentSection !== 'pm_projects' && (isPmOversight || (currentSection === 'report' && canViewReport));
+        if (!shouldLoad) {
             setCrossData({
                 engineeringBoqs: [],
                 boms: [],
@@ -219,14 +229,15 @@ export function ProjectManagerTab({
         setCrossData((prev) => ({ ...prev, loading: true }));
 
         const q = `project_id=${effectiveProjectId}`;
+        const safeGet = (allowed, url) => (allowed ? api.get(url) : Promise.resolve([]));
         Promise.allSettled([
-            api.get(`/engineering-boqs?${q}`),
-            api.get(`/bill-of-materials?${q}`),
-            api.get(`/daily-progress?${q}`),
-            api.get(`/material-inspections?${q}`),
-            api.get(`/inspections?${q}`),
-            api.get(`/test-packages?${q}`),
-            api.get(`/hse?${q}`),
+            safeGet(canViewBoqBom || isPmOversight, `/engineering-boqs?${q}`),
+            safeGet(canViewBoqBom || Boolean(user?.is_superadmin) || can(user, 'stock.view'), `/bill-of-materials?${q}`),
+            safeGet(isPmOversight || canViewReport, `/daily-progress?${q}`),
+            safeGet(canViewMatInsp, `/material-inspections?${q}`),
+            safeGet(canViewInspections, `/inspections?${q}`),
+            safeGet(canViewTestPkg, `/test-packages?${q}`),
+            safeGet(canViewHse, `/hse?${q}`),
         ]).then((results) => {
             if (!alive) return;
             const val = (idx) => (results[idx]?.status === 'fulfilled' && Array.isArray(results[idx].value) ? results[idx].value : []);
@@ -245,7 +256,7 @@ export function ProjectManagerTab({
         return () => {
             alive = false;
         };
-    }, [effectiveProjectId, currentSection, isPmOversight]);
+    }, [effectiveProjectId, currentSection, isPmOversight, canViewReport, canViewBoqBom, canViewMatInsp, canViewInspections, canViewTestPkg, canViewHse, user]);
 
     // Filter folder
     const filteredFolders = useMemo(() => {
@@ -264,7 +275,7 @@ export function ProjectManagerTab({
     const projectScopes = useMemo(() => {
         if (!activeProject) return [];
         return (scopes || []).filter(s =>
-            Number(s.project_id) === Number(activeProject.id) || (!s.project_id && Number(activeProject.id) === 1)
+            Number(s.project_id) === Number(activeProject.id)
         );
     }, [activeProject, scopes]);
 
@@ -284,21 +295,21 @@ export function ProjectManagerTab({
     const projectEngBoqs = useMemo(() => {
         if (!activeProject) return [];
         return crossData.engineeringBoqs.filter(b =>
-            Number(b.project_id) === Number(activeProject.id) || (!b.project_id && Number(activeProject.id) === 1)
+            Number(b.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.engineeringBoqs]);
 
     const projectBoms = useMemo(() => {
         if (!activeProject) return [];
         return crossData.boms.filter(b =>
-            Number(b.project_id) === Number(activeProject.id) || (!b.project_id && Number(activeProject.id) === 1)
+            Number(b.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.boms]);
 
     const projectDailyLogs = useMemo(() => {
         if (!activeProject) return [];
         return crossData.dailyLogs.filter(l =>
-            Number(l.project_id) === Number(activeProject.id) || (!l.project_id && Number(activeProject.id) === 1)
+            Number(l.project_id) === Number(activeProject.id)
         );
     }, [activeProject, crossData.dailyLogs]);
 
@@ -372,7 +383,7 @@ export function ProjectManagerTab({
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1"
-                                style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                 onClick={() => setShowFolderModal(true)}
                             >
                                 <IconPlus size="sm" />
@@ -460,7 +471,7 @@ export function ProjectManagerTab({
                                                         <span className="text-muted"> / {p.total_contract_di.toLocaleString('id-ID')} DI</span>
                                                     </td>
                                                     <td className="text-center">
-                                                        <span className="badge px-2.5 py-1 fw-bold text-dark border font-monospace" style={{ backgroundColor: '#f1f5f9', borderRadius: 'var(--pcm-radius-chip)' }}>
+                                                        <span className="badge px-2.5 py-1 fw-bold text-dark border font-monospace" style={{ backgroundColor: 'var(--pcm-primary-soft)', borderRadius: 'var(--pcm-radius-chip)' }}>
                                                             {p.progress_pct}%
                                                         </span>
                                                     </td>
@@ -468,7 +479,7 @@ export function ProjectManagerTab({
                                                         <button
                                                             type="button"
                                                             className="btn btn-primary btn-sm px-3 py-1 fw-bold"
-                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                             onClick={() => {
                                                                 handleSelectProject(p.id);
                                                                 if (onSelectTab) onSelectTab('pm_scurve');
@@ -510,7 +521,7 @@ export function ProjectManagerTab({
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                            style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                             onClick={() => onSelectTab?.('pm_projects')}
                         >
                             Buka Project List
@@ -684,7 +695,7 @@ export function ProjectManagerTab({
 
             {/* MODAL INPUT PROYEK BARU */}
             {showFolderModal && (
-                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }} {...backdropProps(() => setShowFolderModal(false))}>
                     <div className="modal-dialog modal-dialog-centered">
                         <div className="modal-content border-0 shadow">
                             <div className="modal-header border-bottom">
@@ -745,7 +756,7 @@ export function ProjectManagerTab({
                                         type="submit"
                                         className="btn btn-primary px-4"
                                         disabled={folderLoading}
-                                        style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' }}
+                                        style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                     >
                                         {folderLoading ? 'Menyimpan...' : 'Buat Folder Proyek'}
                                     </button>

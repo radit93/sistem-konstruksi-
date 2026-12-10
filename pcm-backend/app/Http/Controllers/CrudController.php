@@ -338,6 +338,15 @@ class CrudController extends Controller
     ];
 
     /**
+     * Izin baca lintas departemen tidak boleh melebarkan izin ubah/hapus.
+     * Hanya relasi tulis lintas departemen yang eksplisit yang diizinkan di sini.
+     */
+    private array $crossDepartmentWrite = [
+        'joints' => 'joint.cross',
+        'material-inspections' => 'material_inspection.write',
+    ];
+
+    /**
      * Read permissions per resource. A resource without an entry is readable by
      * any authenticated user (the project list and the technical masters that
      * every role's dropdowns need: line, pipe, fitting, parameters). Resources
@@ -471,18 +480,17 @@ class CrudController extends Controller
         return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 
-    private function scope(Request $request, Builder $query, string $res): Builder
+    private function scope(Request $request, Builder $query, string $res, bool $forWrite = false): Builder
     {
         $user = $request->user();
 
-        // Material and pipe standards are company-wide reference data. Every
-        // authenticated department reads the same rows so Engineering's master
-        // data can be used by Material, Construction, QA/QC, etc.
-        if (in_array($res, $this->companyWide, true)) {
+        // Material and pipe standards are company-wide reference data for READ.
+        // Write access still respects department ownership (P-8).
+        if (! $forWrite && in_array($res, $this->companyWide, true)) {
             return $query;
         }
 
-        if (! $user || $user->isSuperAdmin() || $user->role === 'project_manager') {
+        if (! $user || $user->isSuperAdmin() || (! $forWrite && $user->role === 'project_manager')) {
             if ($user && in_array($res, $this->departmentScoped, true)) {
                 $filter = $this->requestedDepartment($request);
                 if ($filter !== null) {
@@ -502,7 +510,7 @@ class CrudController extends Controller
             return $query;
         }
 
-        $cross = $this->crossDepartment[$res] ?? null;
+        $cross = ($forWrite ? $this->crossDepartmentWrite : $this->crossDepartment)[$res] ?? null;
         if ($cross) {
             $allowed = is_array($cross)
                 ? collect($cross)->some(fn ($permission) => $user->hasPermission($permission))
@@ -1405,6 +1413,11 @@ class CrudController extends Controller
             return response()->json($obj, 201);
         }
 
+        if ($res === 'budget-items') {
+            unset($data['total_budget']);
+            $data['total_budget'] = $this->computeBudgetTotal($data);
+        }
+
         try {
             $obj = DB::transaction(function () use ($model, $data, $res) {
                 $created = $model::create($data);
@@ -1442,7 +1455,7 @@ class CrudController extends Controller
         $this->checkWrite($request, $res, 'update');
         [$model] = $this->resolve($res);
 
-        $obj = $this->scope($request, $model::query(), $res)->findOrFail($id);
+        $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
         $data = $request->all();
 
@@ -1817,6 +1830,11 @@ class CrudController extends Controller
             return response()->json(
                 $obj->fresh()->load(['user:id,name,email,role', 'project:id,job_no,name,client', 'assignedBy:id,name'])
             );
+        }
+
+        if ($res === 'budget-items') {
+            unset($data['total_budget']);
+            $data['total_budget'] = $this->computeBudgetTotal($data, $obj);
         }
 
         try {
@@ -2519,7 +2537,7 @@ class CrudController extends Controller
         $this->checkWrite($request, $res, 'delete');
         [$model] = $this->resolve($res);
 
-        $obj = $this->scope($request, $model::query(), $res)->findOrFail($id);
+        $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
         if ($res === 'projects') {
             $this->assertProjectEmpty($obj);
@@ -3819,7 +3837,7 @@ class CrudController extends Controller
     {
         $this->checkWrite($request, 'material-receivings', 'update');
 
-        $receiving = $this->scope($request, MaterialReceiving::query(), 'material-receivings')
+        $receiving = $this->scope($request, MaterialReceiving::query(), 'material-receivings', true)
             ->findOrFail($id);
 
         return response()->json(
@@ -3831,7 +3849,7 @@ class CrudController extends Controller
     {
         $this->checkWrite($request, 'material-storings', 'update');
 
-        $stock = $this->scope($request, MaterialStoring::query(), 'material-storings')
+        $stock = $this->scope($request, MaterialStoring::query(), 'material-storings', true)
             ->findOrFail($id);
 
         $data = $request->validate([
@@ -4388,7 +4406,6 @@ class CrudController extends Controller
         return in_array($res, $this->departmentScoped, true);
     }
 
-    // Ringkasan angka untuk Overview. Angka mengikuti departemen user, kecuali Superadmin & Project Manager.
     /**
      * Ringkasan Global Dashboard. Semua role yang punya dashboard.view melihat
      * angka yang sama (lintas departemen, hanya baca). Superadmin dan PM masih
@@ -4398,7 +4415,11 @@ class CrudController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->isSuperAdmin() || $user->hasPermission('dashboard.view'), 403);
+        abort_unless(
+            $user->isSuperAdmin() || $user->hasPermission('dashboard.view'),
+            403,
+            'Akses ditolak: butuh izin dashboard.view'
+        );
 
         $canFilterDepartment = $user->isSuperAdmin() || $user->role === 'project_manager';
         $summaryQuery = fn (Builder $query, string $res): Builder => $canFilterDepartment
@@ -4441,17 +4462,7 @@ class CrudController extends Controller
             'joints_by_status' => $by,
             // Satu baris per kombinasi status, shop/field, dan jenis erection.
             // Dashboard menghitung funnel, bobot, dan volume DI dari sini.
-            'joint_groups' => (clone $joints)
-                ->selectRaw('status, LOWER(COALESCE(shop_field, \'\')) as shop_field, erection_type, COUNT(*) as total, COALESCE(SUM(size_in), 0) as dia_inch')
-                ->groupBy('status', DB::raw('LOWER(COALESCE(shop_field, \'\'))'), 'erection_type')
-                ->get()
-                ->map(fn ($row): array => [
-                    'status' => $row->status,
-                    'shop_field' => $row->shop_field,
-                    'erection_type' => $row->erection_type,
-                    'total' => (int) $row->total,
-                    'dia_inch' => (float) $row->dia_inch,
-                ])->values(),
+            'joint_groups' => $this->overviewJointGroups($joints),
             'scopes' => (clone $scopes)->get(),
             'daily' => (clone $daily)->orderBy('prog_date')->get(),
             'drawings' => (clone $drawings)
@@ -4486,6 +4497,67 @@ class CrudController extends Controller
             'hse_total' => (clone $hse)->count(),
             'hse_open' => (clone $hse)->where('status', 'open')->count(),
         ]);
+    }
+
+    /**
+     * Satu baris per kombinasi status, shop/field, dan jenis erection.
+     * Joint REPAIR tidak punya tempat di funnel, jadi diberi `reached`:
+     * tahap terakhir yang sudah dilewati (VISUAL_OK bila visual lolos atau
+     * NDT gagal, selain itu WELDED, atau FITUP_OK untuk joint bolted).
+     */
+    private function overviewJointGroups(Builder $joints): \Illuminate\Support\Collection
+    {
+        $shopField = 'LOWER(COALESCE(shop_field, \'\'))';
+
+        $groups = (clone $joints)
+            ->where('status', '!=', 'REPAIR')
+            ->selectRaw("status, {$shopField} as shop_field, erection_type, COUNT(*) as total, COALESCE(SUM(size_in), 0) as dia_inch")
+            ->groupBy('status', DB::raw($shopField), 'erection_type')
+            ->get()
+            ->map(fn ($row): array => [
+                'status' => $row->status,
+                'reached' => $row->status,
+                'shop_field' => $row->shop_field,
+                'erection_type' => $row->erection_type,
+                'total' => (int) $row->total,
+                'dia_inch' => (float) $row->dia_inch,
+            ]);
+
+        $repairs = (clone $joints)
+            ->where('status', 'REPAIR')
+            ->with('inspections:id,joint_id,kind,result')
+            ->get()
+            ->groupBy(fn (Joint $joint): string => implode('|', [
+                $this->repairReachedStatus($joint),
+                strtolower((string) $joint->shop_field),
+                (string) $joint->erection_type,
+            ]))
+            ->map(fn ($rows, string $key): array => [
+                'status' => 'REPAIR',
+                'reached' => explode('|', $key)[0],
+                'shop_field' => strtolower((string) $rows->first()->shop_field),
+                'erection_type' => $rows->first()->erection_type,
+                'total' => $rows->count(),
+                'dia_inch' => (float) $rows->sum(fn (Joint $joint) => (float) $joint->size_in),
+            ]);
+
+        return $groups->concat($repairs->values())->values();
+    }
+
+    private function repairReachedStatus(Joint $joint): string
+    {
+        $inspections = $joint->inspections;
+        $passedVisual = strtoupper((string) $joint->visual) === 'PASS'
+            || $inspections->contains(fn ($i) => $i->kind === 'VISUAL' && $i->result === 'PASS');
+        $failedNdt = $inspections->contains(
+            fn ($i) => in_array(strtoupper((string) $i->kind), ['RT', 'PT', 'UT', 'PMI'], true) && $i->result === 'FAIL'
+        );
+
+        if ($passedVisual || $failedNdt) {
+            return 'VISUAL_OK';
+        }
+
+        return strtoupper((string) $joint->joint_type) === 'BOLTED' ? 'FITUP_OK' : 'WELDED';
     }
 
     public function lookupFitting(Request $request)
@@ -4584,33 +4656,82 @@ class CrudController extends Controller
         );
     }
 
+    private function computeBudgetTotal(array $data, ?BudgetItem $existing = null): float
+    {
+        $qty = (float) ($data['contract_qty'] ?? $existing?->contract_qty ?? 0);
+        $unitPrice = (float) ($data['unit_price'] ?? $existing?->unit_price ?? 0);
+        $labor = (float) ($data['labor_cost'] ?? $existing?->labor_cost ?? 0);
+        $equipment = (float) ($data['equipment_cost'] ?? $existing?->equipment_cost ?? 0);
+        $consumable = (float) ($data['consumable_cost'] ?? $existing?->consumable_cost ?? 0);
+
+        return round(($qty * $unitPrice) + $labor + $equipment + $consumable, 2);
+    }
+
     private function syncMilestoneActivities(ProjectMilestone $milestone, array $activities): void
     {
-        $milestone->activities()->delete();
-
+        $existing = $milestone->activities()->orderBy('id')->get()->keyBy('id');
+        $usedIds = [];
+        $keptIds = [];
         $startDate = $milestone->start_date ? Carbon::parse($milestone->start_date) : null;
+
         foreach ($activities as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
             $activityText = trim((string) ($row['activity'] ?? ''));
-            $timeStart = trim((string) ($row['time_start'] ?? '08:00'));
-            $timeEnd = trim((string) ($row['time_end'] ?? '17:00'));
             if ($activityText === '') {
                 continue;
             }
+            $timeStart = substr(trim((string) ($row['time_start'] ?? '08:00')), 0, 8);
+            $timeEnd = substr(trim((string) ($row['time_end'] ?? '17:00')), 0, 8);
             $dayNo = max(1, (int) ($row['day_number'] ?? 1));
             $workDate = ! empty($row['work_date'])
                 ? $row['work_date']
                 : ($startDate ? $startDate->copy()->addDays($dayNo - 1)->toDateString() : null);
 
-            $milestone->activities()->create([
+            $target = null;
+            $rowId = isset($row['id']) && is_numeric($row['id']) ? (int) $row['id'] : null;
+            if ($rowId && $existing->has($rowId) && ! in_array($rowId, $usedIds, true)) {
+                $target = $existing->get($rowId);
+            } else {
+                $shortText = substr($activityText, 0, 255);
+                $target = $existing->first(function (MilestoneActivity $item) use ($usedIds, $dayNo, $timeStart, $shortText): bool {
+                    return ! in_array($item->id, $usedIds, true)
+                        && (int) $item->day_number === $dayNo
+                        && (string) $item->time_start === $timeStart
+                        && (string) $item->activity === $shortText;
+                });
+            }
+
+            $attrs = [
                 'day_number' => $dayNo,
                 'work_date' => $workDate,
-                'time_start' => substr($timeStart, 0, 8),
-                'time_end' => substr($timeEnd, 0, 8),
+                'time_start' => $timeStart,
+                'time_end' => $timeEnd,
                 'activity' => substr($activityText, 0, 255),
                 'target_output' => isset($row['target_output']) ? substr((string) $row['target_output'], 0, 120) : null,
-                'is_done' => (bool) ($row['is_done'] ?? false),
-                'notes' => $row['notes'] ?? null,
-            ]);
+                'is_done' => array_key_exists('is_done', $row)
+                    ? (bool) $row['is_done']
+                    : ($target ? (bool) $target->is_done : false),
+                'notes' => array_key_exists('notes', $row)
+                    ? $row['notes']
+                    : $target?->notes,
+            ];
+
+            if ($target) {
+                $target->update($attrs);
+                $usedIds[] = $target->id;
+                $keptIds[] = $target->id;
+            } else {
+                $created = $milestone->activities()->create($attrs);
+                $keptIds[] = $created->id;
+            }
+        }
+
+        if ($keptIds === []) {
+            $milestone->activities()->delete();
+        } else {
+            $milestone->activities()->whereNotIn('id', $keptIds)->delete();
         }
     }
 }

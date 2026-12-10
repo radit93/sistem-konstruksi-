@@ -2914,7 +2914,8 @@ a:active,
     color: var(--pcm-muted);
 }
 
-.pcm-card__body {
+.pcm-card__body,
+.pcm-card > .card-body {
     padding: 1.125rem;
 }
 

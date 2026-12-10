@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { can } from '../../auth';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
+import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
 
 export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [], user, onToast }) {
     const [budgetList, setBudgetList] = useState([]);
@@ -10,6 +11,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
     const [search, setSearch] = useState('');
     const [filterCategory, setFilterCategory] = useState('ALL');
     const [showModal, setShowModal] = useState(false);
+    useModalDismiss(showModal, () => setShowModal(false));
     const [editingItem, setEditingItem] = useState(null);
     const [formLoading, setFormLoading] = useState(false);
     const [formError, setFormError] = useState('');
@@ -19,13 +21,12 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
         category: 'Direct Cost',
         scope_description: '',
         unit: 'DI',
-        contract_qty: 0,
-        unit_price: 0,
-        labor_cost: 0,
-        equipment_cost: 0,
-        consumable_cost: 0,
-        total_budget: 0,
-        actual_cost: 0,
+        contract_qty: '',
+        unit_price: '',
+        labor_cost: '',
+        equipment_cost: '',
+        consumable_cost: '',
+        actual_cost: '',
         currency: 'IDR'
     });
 
@@ -38,7 +39,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
             const data = await api.get(url);
             const rawList = Array.isArray(data) ? data : [];
             const filtered = project?.id
-                ? rawList.filter(b => Number(b.project_id) === Number(project.id) || (!b.project_id && Number(project.id) === 1))
+                ? rawList.filter(b => Number(b.project_id) === Number(project.id))
                 : rawList;
             setBudgetList(filtered);
         } catch (err) {
@@ -103,19 +104,18 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                 category: item.category || 'Direct Cost',
                 scope_description: item.scope_description || '',
                 unit: item.unit || 'DI',
-                contract_qty: item.contract_qty || 0,
-                unit_price: item.unit_price || 0,
-                labor_cost: item.labor_cost || 0,
-                equipment_cost: item.equipment_cost || 0,
-                consumable_cost: item.consumable_cost || 0,
-                total_budget: item.total_budget || 0,
-                actual_cost: item.actual_cost || 0,
+                contract_qty: item.contract_qty ?? '',
+                unit_price: item.unit_price ?? '',
+                labor_cost: item.labor_cost ?? '',
+                equipment_cost: item.equipment_cost ?? '',
+                consumable_cost: item.consumable_cost ?? '',
+                actual_cost: item.actual_cost ?? '',
                 currency: 'IDR'
             });
         } else {
             setEditingItem(null);
             setForm({
-                item_code: `BUD-${String(budgetList.length + 1).padStart(2, '0')}`,
+                item_code: '',
                 category: 'Direct Cost',
                 scope_description: '',
                 unit: 'DI',
@@ -124,13 +124,21 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                 labor_cost: '',
                 equipment_cost: '',
                 consumable_cost: '',
-                total_budget: '',
-                actual_cost: 0,
+                actual_cost: '',
                 currency: 'IDR'
             });
         }
         setShowModal(true);
     };
+
+    const computedTotalBudget = useMemo(() => {
+        const qty = parseFloat(form.contract_qty) || 0;
+        const unitPrice = parseFloat(form.unit_price) || 0;
+        const labor = parseFloat(form.labor_cost) || 0;
+        const equip = parseFloat(form.equipment_cost) || 0;
+        const cons = parseFloat(form.consumable_cost) || 0;
+        return Math.round(((qty * unitPrice) + labor + equip + cons) * 100) / 100;
+    }, [form.contract_qty, form.unit_price, form.labor_cost, form.equipment_cost, form.consumable_cost]);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -143,12 +151,15 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
         setFormLoading(true);
         try {
             const payload = {
-                ...form,
+                item_code: form.item_code.trim(),
+                category: form.category,
+                scope_description: form.scope_description.trim(),
+                unit: form.unit.trim() || 'DI',
+                currency: form.currency || 'IDR',
                 project_id: project?.id,
                 labor_cost: parseFloat(form.labor_cost) || 0,
                 equipment_cost: parseFloat(form.equipment_cost) || 0,
                 consumable_cost: parseFloat(form.consumable_cost) || 0,
-                total_budget: parseFloat(form.total_budget) || 0,
                 actual_cost: parseFloat(form.actual_cost) || 0,
                 contract_qty: parseFloat(form.contract_qty) || 0,
                 unit_price: parseFloat(form.unit_price) || 0,
@@ -199,7 +210,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                     <button
                         type="button"
                         className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                        style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                        style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                         onClick={() => handleOpenModal()}
                     >
                         + Tambah Item Anggaran
@@ -271,31 +282,31 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
             </div>
 
             {/* Table dengan Grid Rapi */}
-            <div className="card border shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', borderColor: '#cbd5e1' }}>
+            <div className="card border shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', borderColor: 'var(--pcm-line)' }}>
                 <div className="table-responsive">
-                    <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.82rem', borderColor: '#cbd5e1' }}>
-                        <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem', letterSpacing: '0.04em', borderColor: '#cbd5e1' }}>
-                            <tr style={{ backgroundColor: '#f8fafc' }}>
-                                <th className="ps-3 py-2.5 text-dark" style={{ width: '130px', borderColor: '#cbd5e1' }}>Item Code</th>
-                                <th className="py-2.5 text-dark" style={{ width: '110px', borderColor: '#cbd5e1' }}>Kategori</th>
-                                <th className="py-2.5 text-dark" style={{ minWidth: '320px', borderColor: '#cbd5e1' }}>Deskripsi Scope &amp; Komponen Biaya</th>
-                                <th className="py-2.5 text-center text-dark" style={{ width: '60px', borderColor: '#cbd5e1' }}>Unit</th>
-                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: '#cbd5e1' }}>Total Budget</th>
-                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: '#cbd5e1' }}>Actual Cost</th>
-                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: '#cbd5e1' }}>Sisa Anggaran</th>
-                                {canEdit && <th className="text-center pe-3 py-2.5 text-dark" style={{ width: '85px', borderColor: '#cbd5e1' }}>Aksi</th>}
+                    <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.82rem', borderColor: 'var(--pcm-line)' }}>
+                        <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.72rem', letterSpacing: '0.04em', borderColor: 'var(--pcm-line)' }}>
+                            <tr style={{ backgroundColor: 'var(--pcm-canvas)' }}>
+                                <th className="ps-3 py-2.5 text-dark" style={{ width: '130px', borderColor: 'var(--pcm-line)' }}>Item Code</th>
+                                <th className="py-2.5 text-dark" style={{ width: '110px', borderColor: 'var(--pcm-line)' }}>Kategori</th>
+                                <th className="py-2.5 text-dark" style={{ minWidth: '320px', borderColor: 'var(--pcm-line)' }}>Deskripsi Scope &amp; Komponen Biaya</th>
+                                <th className="py-2.5 text-center text-dark" style={{ width: '60px', borderColor: 'var(--pcm-line)' }}>Unit</th>
+                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Total Budget</th>
+                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Actual Cost</th>
+                                <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Sisa Anggaran</th>
+                                {canEdit && <th className="text-center pe-3 py-2.5 text-dark" style={{ width: '85px', borderColor: 'var(--pcm-line)' }}>Aksi</th>}
                             </tr>
                         </thead>
-                        <tbody style={{ borderColor: '#cbd5e1' }}>
+                        <tbody style={{ borderColor: 'var(--pcm-line)' }}>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 8 : 7} className="text-center py-4 text-muted" style={{ borderColor: '#cbd5e1' }}>
+                                    <td colSpan={canEdit ? 8 : 7} className="text-center py-4 text-muted" style={{ borderColor: 'var(--pcm-line)' }}>
                                         Memuat data anggaran biaya...
                                     </td>
                                 </tr>
                             ) : filteredBudget.length === 0 ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 8 : 7} className="text-center py-4 text-muted" style={{ borderColor: '#cbd5e1' }}>
+                                    <td colSpan={canEdit ? 8 : 7} className="text-center py-4 text-muted" style={{ borderColor: 'var(--pcm-line)' }}>
                                         Tidak ada data anggaran yang sesuai.
                                     </td>
                                 </tr>
@@ -311,13 +322,13 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                     const hasBreakdown = labor > 0 || equip > 0 || consum > 0;
                                     return (
                                         <tr key={b.id}>
-                                            <td className="ps-3 fw-bold font-monospace text-dark" style={{ borderColor: '#cbd5e1' }}>{b.item_code}</td>
-                                            <td style={{ borderColor: '#cbd5e1' }}>
-                                                <span className="badge px-2 py-1 text-dark border" style={{ backgroundColor: '#f1f5f9' }}>
+                                            <td className="ps-3 fw-bold font-monospace text-dark" style={{ borderColor: 'var(--pcm-line)' }}>{b.item_code}</td>
+                                            <td style={{ borderColor: 'var(--pcm-line)' }}>
+                                                <span className="badge px-2 py-1 text-dark border" style={{ backgroundColor: 'var(--pcm-primary-soft)' }}>
                                                     {b.category}
                                                 </span>
                                             </td>
-                                            <td style={{ borderColor: '#cbd5e1' }}>
+                                            <td style={{ borderColor: 'var(--pcm-line)' }}>
                                                 <div className="fw-semibold text-dark">{b.scope_description}</div>
                                                 {hasBreakdown && (
                                                     <div className="text-muted font-monospace mt-0.5" style={{ fontSize: '0.72rem' }}>
@@ -327,20 +338,20 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="text-center font-monospace" style={{ borderColor: '#cbd5e1' }}>{b.unit}</td>
-                                            <td className="text-end fw-bold text-dark font-monospace" style={{ borderColor: '#cbd5e1' }}>{formatRupiah(budget)}</td>
-                                            <td className="text-end fw-bold font-monospace" style={{ borderColor: '#cbd5e1' }}>
+                                            <td className="text-center font-monospace" style={{ borderColor: 'var(--pcm-line)' }}>{b.unit}</td>
+                                            <td className="text-end fw-bold text-dark font-monospace" style={{ borderColor: 'var(--pcm-line)' }}>{formatRupiah(budget)}</td>
+                                            <td className="text-end fw-bold font-monospace" style={{ borderColor: 'var(--pcm-line)' }}>
                                                 <span className={isOver ? 'text-danger' : 'text-success'}>
                                                     {formatRupiah(actual)}
                                                 </span>
                                             </td>
-                                            <td className="text-end fw-bold font-monospace" style={{ borderColor: '#cbd5e1' }}>
+                                            <td className="text-end fw-bold font-monospace" style={{ borderColor: 'var(--pcm-line)' }}>
                                                 <span className={variance < 0 ? 'text-danger' : 'text-dark'}>
                                                     {variance >= 0 ? `+${formatRupiah(variance)}` : formatRupiah(variance)}
                                                 </span>
                                             </td>
                                             {canEdit && (
-                                                <td className="text-center pe-3" style={{ borderColor: '#cbd5e1' }}>
+                                                <td className="text-center pe-3" style={{ borderColor: 'var(--pcm-line)' }}>
                                                     <button
                                                         type="button"
                                                         className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
@@ -362,9 +373,9 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
 
             {/* Modal Edit / Add */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }}>
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }} {...backdropProps(() => setShowModal(false))}>
                     <div className="modal-dialog modal-dialog-centered modal-lg">
-                        <div className="modal-content bg-white border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)', backgroundColor: '#ffffff' }}>
+                        <div className="modal-content bg-white border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)', backgroundColor: 'var(--pcm-surface)' }}>
                             <form onSubmit={handleSave}>
                                 <div className="modal-header border-bottom bg-white">
                                     <h5 className="modal-title fw-bold text-dark mb-0">
@@ -423,15 +434,10 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.labor_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const lc = parseFloat(val) || 0;
-                                                    const eq = parseFloat(form.equipment_cost) || 0;
-                                                    const cs = parseFloat(form.consumable_cost) || 0;
-                                                    setForm(prev => ({ ...prev, labor_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, labor_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
@@ -439,15 +445,10 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.equipment_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const eq = parseFloat(val) || 0;
-                                                    const lc = parseFloat(form.labor_cost) || 0;
-                                                    const cs = parseFloat(form.consumable_cost) || 0;
-                                                    setForm(prev => ({ ...prev, equipment_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, equipment_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
@@ -455,25 +456,20 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                             <input
                                                 type="number"
                                                 step="1"
+                                                min="0"
                                                 className="form-control font-monospace"
                                                 value={form.consumable_cost}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    const cs = parseFloat(val) || 0;
-                                                    const lc = parseFloat(form.labor_cost) || 0;
-                                                    const eq = parseFloat(form.equipment_cost) || 0;
-                                                    setForm(prev => ({ ...prev, consumable_cost: val, total_budget: lc + eq + cs }));
-                                                }}
+                                                onChange={(e) => setForm(prev => ({ ...prev, consumable_cost: e.target.value }))}
                                             />
                                         </div>
                                         <div className="col-6 col-md-3">
-                                            <label className="form-label small fw-bold">Total Budget (Rp)</label>
+                                            <label className="form-label small fw-bold">Total Budget (Otomatis)</label>
                                             <input
-                                                type="number"
-                                                step="1"
-                                                className="form-control fw-bold font-monospace"
-                                                value={form.total_budget}
-                                                onChange={(e) => setForm({ ...form, total_budget: e.target.value })}
+                                                type="text"
+                                                className="form-control fw-bold font-monospace bg-light"
+                                                value={formatRupiah(computedTotalBudget)}
+                                                readOnly
+                                                tabIndex={-1}
                                             />
                                         </div>
                                         <div className="col-12 col-md-6">
@@ -498,7 +494,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                             Batal
                                         </button>
-                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={formLoading}>
+                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} disabled={formLoading}>
                                             {formLoading ? 'Menyimpan...' : 'Simpan Anggaran'}
                                         </button>
                                     </div>

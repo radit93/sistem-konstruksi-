@@ -155,6 +155,11 @@ const FLOW = [
 
 const stageIndex = (status) => FLOW.findIndex((s) => s.key === status);
 
+/* Joint REPAIR tidak ada di FLOW. Server mengirim `reached` = tahap terakhir
+   yang sudah dilewati joint itu, jadi funnel tetap menghitungnya. */
+const reachedIndex = (g) => stageIndex(g.reached || g.status);
+
+
 const fmt = (value, digits = 1) => (
     Number(value || 0).toLocaleString('id-ID', {
         minimumFractionDigits: digits,
@@ -214,6 +219,8 @@ const ShowMore = ({ total, expanded, noun, onToggle }) => (total > PREVIEW_ROWS 
 export function OverviewTab({
     overview,
     projects = [],
+    activeProjectId = '',
+    onSetActiveProject,
     user,
     scopeLabel,
     loading,
@@ -245,6 +252,7 @@ export function OverviewTab({
     /* Semua angka di layar ini berasal dari /overview. Server mengirim
        ringkasan yang sama untuk setiap role, jadi dashboard tidak lagi
        bergantung pada register modul yang hanya boleh dibuka role tertentu. */
+    const activePid = activeProjectId ? Number(activeProjectId) : null;
     const groups = overview?.joint_groups || [];
     const scopeList = overview?.scopes || [];
     const drawingList = overview?.drawings || [];
@@ -267,9 +275,10 @@ export function OverviewTab({
     const isField = (g) => g.shop_field === 'field';
 
     const totalJoints = sumWhere(() => true);
-    // Joints that reached a stage or went past it.
-    const reachedAt = (index, scope = () => true) => sumWhere((g) => scope(g) && stageIndex(g.status) >= index);
+    // Joints that reached a stage or went past it (including REPAIR at its prior stage).
+    const reachedAt = (index, scope = () => true) => sumWhere((g) => scope(g) && reachedIndex(g) >= index);
     const stageCount = (key) => sumWhere((g) => g.status === key);
+    const repairCount = stageCount('REPAIR');
 
     const shopCount = sumWhere(isShop);
     const fieldCount = sumWhere(isField);
@@ -297,7 +306,7 @@ export function OverviewTab({
 
     // Diameter-inch volume, summed on the server per joint group.
     const totalDiaInch = sumWhere(() => true, 'dia_inch');
-    const weldedDiaInch = sumWhere((g) => stageIndex(g.status) >= 3, 'dia_inch');
+    const weldedDiaInch = sumWhere((g) => reachedIndex(g) >= 3, 'dia_inch');
 
     // Contract baseline, read from the scope register.
     const diScopes = scopeList.filter((s) => (s.unit || '').toUpperCase() === 'DI');
@@ -321,9 +330,12 @@ export function OverviewTab({
     const weightedProgress = milestones.reduce((sum, m) => sum + m.earned, 0);
 
     const projectList = projects || [];
-    // Dashboard ini menghitung seluruh project; job number hanya ditampilkan
-    // bila memang hanya ada satu project, supaya judul tidak menyesatkan.
-    const primaryProject = projectList.length === 1 ? projectList[0] : null;
+    const primaryProject = useMemo(() => {
+        if (activePid) {
+            return projectList.find((p) => Number(p.id) === activePid) || null;
+        }
+        return projectList.length === 1 ? projectList[0] : null;
+    }, [projectList, activePid]);
 
     const jobNo = primaryProject?.job_no || null;
     const clientName = primaryProject?.client || null;
@@ -410,8 +422,24 @@ export function OverviewTab({
                     <div className="pcm-page-head__aside mt-2">
                         <span className="pcm-note">ASME B31.3 Process Piping</span>
                         <span className="pcm-note">{departmentNote}</span>
-                        {projectList.length > 1 && (
-                            <span className="pcm-note">{projectList.length} proyek terdaftar</span>
+                        {projectList.length > 0 && onSetActiveProject ? (
+                            <PcmSelect
+                                aria-label="Pilih proyek di Overview"
+                                value={activeProjectId ? String(activeProjectId) : ''}
+                                onChange={(e) => onSetActiveProject(e.target.value)}
+                                style={{ minWidth: '13rem' }}
+                            >
+                                <option value="">Semua proyek ({projectList.length})</option>
+                                {projectList.map((p) => (
+                                    <option key={p.id} value={String(p.id)}>
+                                        {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
+                                    </option>
+                                ))}
+                            </PcmSelect>
+                        ) : (
+                            projectList.length > 1 && (
+                                <span className="pcm-note">{projectList.length} proyek terdaftar</span>
+                            )
                         )}
                     </div>
                 </div>
@@ -534,7 +562,7 @@ export function OverviewTab({
                             <div>
                                 <h2 className="pcm-card__title" id="flow-title">Posisi Pipeline Joint</h2>
                                 <small className="pcm-card__sub">
-                                    {totalJoints} joint di register. Angka adalah joint yang sudah mencapai tahap ini atau lebih jauh.
+                                    {totalJoints} joint di register{repairCount > 0 ? ` (${repairCount} repair)` : ''}. Angka adalah joint yang sudah mencapai tahap ini atau lebih jauh.
                                 </small>
                             </div>
                         </div>

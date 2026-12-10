@@ -127,7 +127,15 @@ export function ProjectReportSection({
         stockSummary: null,
     });
 
-    const canViewMaterial = Boolean(user?.is_superadmin) || can(user, 'stock.view');
+    const isSuper = Boolean(user?.is_superadmin);
+    const canViewMaterial = isSuper || can(user, 'stock.view');
+    const canViewScope = isSuper || can(user, 'scope.view');
+    const canViewBoqBom = isSuper || can(user, 'drawing.view') || canViewScope;
+    const canViewJoints = isSuper || can(user, 'joint.view') || can(user, 'inspection.view') || can(user, 'testpackage.view');
+    const canViewTestPackage = isSuper || can(user, 'testpackage.view') || can(user, 'inspection.view');
+    const canViewHse = isSuper || can(user, 'hse.view') || can(user, 'hse.write');
+    const canViewDaily = isSuper || canViewScope || can(user, 'progress.write');
+    const canViewMilestones = isSuper || can(user, 'milestone.view') || can(user, 'milestone.write');
 
     useEffect(() => {
         if (!project?.id) {
@@ -139,18 +147,15 @@ export function ProjectReportSection({
         }
         let alive = true;
         const pid = project.id;
+        const safeGet = (allowed, url) => (allowed ? api.get(url) : Promise.resolve(null));
         const requests = [
-            api.get(`/daily-progress?project_id=${pid}`),
-            api.get(`/project-milestones?project_id=${pid}`),
-            api.get(`/budget-items?project_id=${pid}`),
+            safeGet(canViewDaily || can(user, 'report.view'), `/daily-progress?project_id=${pid}`),
+            safeGet(canViewMilestones, `/project-milestones?project_id=${pid}`),
+            safeGet(canViewScope, `/budget-items?project_id=${pid}`),
+            safeGet(canViewMaterial, `/material-reports/receiving?project_id=${pid}`),
+            safeGet(canViewMaterial, `/material-reports/issuing?project_id=${pid}`),
+            safeGet(canViewMaterial, `/material-reports/stock?project_id=${pid}`),
         ];
-        if (canViewMaterial) {
-            requests.push(
-                api.get(`/material-reports/receiving?project_id=${pid}`),
-                api.get(`/material-reports/issuing?project_id=${pid}`),
-                api.get(`/material-reports/stock?project_id=${pid}`),
-            );
-        }
 
         Promise.allSettled(requests).then((results) => {
             if (!alive) return;
@@ -178,7 +183,7 @@ export function ProjectReportSection({
         return () => {
             alive = false;
         };
-    }, [project?.id, canViewMaterial]);
+    }, [project?.id, canViewMaterial, canViewDaily, canViewMilestones, canViewScope, user]);
 
     useEffect(() => {
         if (!printMode) return undefined;
@@ -433,41 +438,57 @@ export function ProjectReportSection({
                 <div className="d-flex flex-column gap-2 align-items-stretch align-items-lg-end">
                     <div className="d-flex flex-wrap align-items-center gap-2">
                         <span className="text-muted small fw-semibold">Cetak PDF:</span>
-                        <button type="button" className="btn btn-primary btn-sm fw-bold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} onClick={() => setPrintMode('summary')}>
+                        <button type="button" className="btn btn-primary btn-sm fw-bold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} onClick={() => setPrintMode('summary')}>
                             Ringkasan
                         </button>
-                        <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('daily')}>
-                            Daily Progress
-                        </button>
-                        <PcmSelect
-                            aria-label="Filter role milestone"
-                            className="pcm-report-role"
-                            value={milestoneRole}
-                            onChange={(e) => setMilestoneRole(e.target.value || 'ALL')}
-                        >
-                            {MILESTONE_ROLE_OPTIONS.map((opt) => (
-                                <option key={opt.code} value={opt.code}>{opt.label}</option>
-                            ))}
-                        </PcmSelect>
-                        <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('milestone')}>
-                            Milestone
-                        </button>
-                        <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('budget')}>
-                            Budgeting
-                        </button>
+                        {canViewDaily && (
+                            <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('daily')}>
+                                Daily Progress
+                            </button>
+                        )}
+                        {canViewMilestones && (
+                            <>
+                                <PcmSelect
+                                    aria-label="Filter role milestone"
+                                    className="pcm-report-role"
+                                    value={milestoneRole}
+                                    onChange={(e) => setMilestoneRole(e.target.value || 'ALL')}
+                                >
+                                    {MILESTONE_ROLE_OPTIONS.map((opt) => (
+                                        <option key={opt.code} value={opt.code}>{opt.label}</option>
+                                    ))}
+                                </PcmSelect>
+                                <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('milestone')}>
+                                    Milestone
+                                </button>
+                            </>
+                        )}
+                        {canViewScope && (
+                            <button type="button" className="btn btn-outline-primary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={() => setPrintMode('budget')}>
+                                Budgeting
+                            </button>
+                        )}
                     </div>
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <span className="text-muted small fw-semibold">Export CSV:</span>
-                        <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportScopesCsv}>
-                            Progres
-                        </button>
-                        <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportMaterialCsv}>
-                            Material
-                        </button>
-                        <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportJointsCsv}>
-                            Welding
-                        </button>
-                    </div>
+                    {(canViewScope || canViewMaterial || canViewJoints) && (
+                        <div className="d-flex flex-wrap align-items-center gap-2">
+                            <span className="text-muted small fw-semibold">Export CSV:</span>
+                            {canViewScope && (
+                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportScopesCsv}>
+                                    Progres
+                                </button>
+                            )}
+                            {canViewMaterial && (
+                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportMaterialCsv}>
+                                    Material
+                                </button>
+                            )}
+                            {canViewJoints && (
+                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportJointsCsv}>
+                                    Welding
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -476,42 +497,50 @@ export function ProjectReportSection({
 
             {/* Ringkasan KPI */}
             <div className="row g-3 mb-4">
-                <div className="col-6 col-md-3">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Progres Kontrak DI</span>
-                        <strong className="pcm-tile__value pcm-tile__value--primary">
-                            {summary.contractPct}%
-                            <span className="pcm-tile__unit">({summary.totalActualDI.toLocaleString('id-ID')} / {summary.totalContractDI.toLocaleString('id-ID')} DI)</span>
-                        </strong>
+                {canViewScope && (
+                    <div className="col-6 col-md-3">
+                        <div className="pcm-tile">
+                            <span className="pcm-tile__label">Progres Kontrak DI</span>
+                            <strong className="pcm-tile__value pcm-tile__value--primary">
+                                {summary.contractPct}%
+                                <span className="pcm-tile__unit">({summary.totalActualDI.toLocaleString('id-ID')} / {summary.totalContractDI.toLocaleString('id-ID')} DI)</span>
+                            </strong>
+                        </div>
                     </div>
-                </div>
-                <div className="col-6 col-md-3">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Nilai Teknis (BOQ + BOM)</span>
-                        <strong className="pcm-tile__value text-primary" style={{ fontSize: '1.25rem', overflowWrap: 'anywhere' }} title={formatRupiah(summary.totalTechValue)}>
-                            {formatRupiah(summary.totalTechValue)}
-                            <span className="pcm-tile__unit">BOQ {formatRupiah(summary.engBoqValue)}</span>
-                        </strong>
+                )}
+                {(canViewBoqBom || canViewMaterial) && (
+                    <div className="col-6 col-md-3">
+                        <div className="pcm-tile">
+                            <span className="pcm-tile__label">Nilai Teknis (BOQ + BOM)</span>
+                            <strong className="pcm-tile__value text-primary" style={{ fontSize: '1.25rem', overflowWrap: 'anywhere' }} title={formatRupiah(summary.totalTechValue)}>
+                                {formatRupiah(summary.totalTechValue)}
+                                <span className="pcm-tile__unit">BOQ {formatRupiah(summary.engBoqValue)}</span>
+                            </strong>
+                        </div>
                     </div>
-                </div>
-                <div className="col-6 col-md-3">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Test Package Hydrotest</span>
-                        <strong className="pcm-tile__value text-success">
-                            {summary.tpPass} / {summary.tpTotal}
-                            <span className="pcm-tile__unit">paket lulus uji</span>
-                        </strong>
+                )}
+                {canViewTestPackage && (
+                    <div className="col-6 col-md-3">
+                        <div className="pcm-tile">
+                            <span className="pcm-tile__label">Test Package Hydrotest</span>
+                            <strong className="pcm-tile__value text-success">
+                                {summary.tpPass} / {summary.tpTotal}
+                                <span className="pcm-tile__unit">paket lulus uji</span>
+                            </strong>
+                        </div>
                     </div>
-                </div>
-                <div className="col-6 col-md-3">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">HSE Safety Log</span>
-                        <strong className={`pcm-tile__value ${summary.hseOpen > 0 ? 'text-danger' : 'text-success'}`}>
-                            {summary.hseOpen} Open
-                            <span className="pcm-tile__unit">{summary.hseClosed} / {summary.hseTotal} closed</span>
-                        </strong>
+                )}
+                {canViewHse && (
+                    <div className="col-6 col-md-3">
+                        <div className="pcm-tile">
+                            <span className="pcm-tile__label">HSE Safety Log</span>
+                            <strong className={`pcm-tile__value ${summary.hseOpen > 0 ? 'text-danger' : 'text-success'}`}>
+                                {summary.hseOpen} Open
+                                <span className="pcm-tile__unit">{summary.hseClosed} / {summary.hseTotal} closed</span>
+                            </strong>
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
 
             {/* Ringkasan Detail */}
@@ -527,7 +556,7 @@ export function ProjectReportSection({
                                     <span>Total Joint Welded ({summary.welded} / {summary.totalJoints})</span>
                                     <span>{summary.weldPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-primary" style={{ width: `${summary.weldPct}%` }}></div>
                                 </div>
                             </div>
@@ -536,7 +565,7 @@ export function ProjectReportSection({
                                     <span>Lolos Inspeksi Visual ({summary.visualOk} / {summary.totalJoints})</span>
                                     <span>{summary.visualPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-info" style={{ width: `${summary.visualPct}%` }}></div>
                                 </div>
                             </div>
@@ -545,7 +574,7 @@ export function ProjectReportSection({
                                     <span>Lolos NDT / Radiography ({summary.ndtOk} / {summary.totalJoints})</span>
                                     <span>{summary.ndtPct}%</span>
                                 </div>
-                                <div className="progress" style={{ height: '8px', backgroundColor: '#e2e8f0' }}>
+                                <div className="progress" style={{ height: '8px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                     <div className="progress-bar bg-success" style={{ width: `${summary.ndtPct}%` }}></div>
                                 </div>
                             </div>

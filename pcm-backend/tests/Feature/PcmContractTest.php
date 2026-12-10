@@ -44,6 +44,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -122,6 +123,7 @@ class PcmContractTest extends TestCase
 
     private function token(string $role): string
     {
+        RateLimiter::clear('login-ip|127.0.0.1');
         // project_manager memakai alamat manager@ supaya login lama tetap jalan.
         $email = $role === 'project_manager' ? 'manager@pcm.local' : "$role@pcm.local";
         $res = $this->postJson('/api/login', ['email' => $email, 'password' => 'pcm123']);
@@ -3065,8 +3067,16 @@ class PcmContractTest extends TestCase
     {
         $this->rolledBack(function () {
             [, $drawing] = $this->auditProject();
-            $this->actAs('qaqc');
+            $joint = $this->auditJoint($drawing);
 
+            // D-6: QA/QC dicabut joint.write, cukup joint.view + inspeksi.
+            $this->actAs('qaqc');
+            $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 9,
+            ])->assertForbidden();
+            $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertForbidden();
+
+            $this->actAs('fabrication');
             $this->postJson('/api/joints', [
                 'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'seq' => 9, 'status' => 'NDT_OK',
             ])->assertStatus(422)->assertJsonValidationErrors('status');
@@ -3076,10 +3086,7 @@ class PcmContractTest extends TestCase
             ])->assertCreated()->json();
             $this->assertSame('PLANNED', $created['status']);
 
-            $joint = $this->auditJoint($drawing);
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertStatus(422);
-
-            $this->actAs('fabrication');
             $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'welder' => 'W-1'])->assertOk()->assertJsonPath('welder', 'W-1');
             $this->assertNull($joint->fresh()->visual);
             $this->actAs('qaqc');
@@ -3095,18 +3102,23 @@ class PcmContractTest extends TestCase
             $inspect('RT', 'FAIL');
             $this->assertSame(['REPAIR', 'R-001', 1], [$joint->fresh()->status, $joint->fresh()->repair_no, (int) $joint->fresh()->repair_cycle]);
 
-            // Setelah gagal, sambungan wajib dilas ulang lalu visual diulang.
+            // Setelah gagal, sambungan wajib dilas ulang (oleh Fabrication) lalu visual diulang (oleh QA/QC).
             $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'PASS'])->assertStatus(422);
+            $this->actAs('fabrication');
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertOk()->assertJsonPath('repair_status', 'CLOSED');
+            $this->actAs('qaqc');
             $this->postJson('/api/inspections', ['joint_id' => $joint->id, 'kind' => 'RT', 'result' => 'PASS'])->assertStatus(422);
 
             $inspect('VISUAL', 'FAIL');
             $this->assertSame(2, (int) $joint->fresh()->repair_cycle);
+            $this->actAs('fabrication');
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertOk();
 
             // Kegagalan ketiga tetap tercatat, tetapi sambungan harus dipotong.
+            $this->actAs('qaqc');
             $inspect('VISUAL', 'FAIL');
             $this->assertSame('CUT_OUT', $joint->fresh()->repair_status);
+            $this->actAs('fabrication');
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'WELDED'])->assertStatus(422);
         });
     }
@@ -3140,6 +3152,7 @@ class PcmContractTest extends TestCase
             $this->putJson("/api/inspections/{$visual['id']}", ['result' => 'PASS'])->assertOk();
             $this->assertSame('VISUAL_OK', $joint->fresh()->status);
 
+            $this->actAs('fabrication');
             $this->deleteJson("/api/joints/{$joint->id}")->assertStatus(422);
             $this->deleteJson("/api/joints/{$other->id}")->assertOk();
         });
@@ -4290,6 +4303,201 @@ class PcmContractTest extends TestCase
             $this->assertSame(3, $overviewA['test_packages_passed']);
             $this->assertSame(2, $overviewA['hse_total']);
             $this->assertSame(1, $overviewA['hse_open']);
+        });
+    }
+
+    public function test_pm_resources_are_isolated_per_project_without_legacy_fallback(): void
+    {
+        $this->rolledBack(function () {
+            [$projectA, $drawingA] = $this->auditProject();
+            [$projectB, $drawingB] = $this->auditProject();
+            $pm = $this->actAs('project_manager');
+            $pmoDept = Department::query()->where('code', 'PMO')->value('id');
+
+            $scopeA = Scope::create(['project_id' => $projectA->id, 'scope' => 'Scope A', 'unit' => 'DI', 'contract_qty' => 10, 'cumulative_qty' => 2, 'department_id' => $pmoDept]);
+            $scopeB = Scope::create(['project_id' => $projectB->id, 'scope' => 'Scope B', 'unit' => 'DI', 'contract_qty' => 20, 'cumulative_qty' => 4, 'department_id' => $pmoDept]);
+
+            $dailyA = DailyProgress::create(['project_id' => $projectA->id, 'prog_date' => '2026-12-01', 'scope' => 'Scope A', 'qty' => 2, 'department_id' => $pmoDept]);
+            $dailyB = DailyProgress::create(['project_id' => $projectB->id, 'prog_date' => '2026-12-01', 'scope' => 'Scope B', 'qty' => 4, 'department_id' => $pmoDept]);
+
+            $budgetA = BudgetItem::create(['project_id' => $projectA->id, 'item_code' => 'BUD-A-'.uniqid(), 'scope_description' => 'Budget A', 'total_budget' => 1000, 'department_id' => $pmoDept]);
+            $budgetB = BudgetItem::create(['project_id' => $projectB->id, 'item_code' => 'BUD-B-'.uniqid(), 'scope_description' => 'Budget B', 'total_budget' => 2000, 'department_id' => $pmoDept]);
+
+            $msA = ProjectMilestone::create(['project_id' => $projectA->id, 'user_id' => $pm->id, 'code' => 'MS-A', 'name' => 'MS A', 'department_id' => $pmoDept]);
+            $msB = ProjectMilestone::create(['project_id' => $projectB->id, 'user_id' => $pm->id, 'code' => 'MS-B', 'name' => 'MS B', 'department_id' => $pmoDept]);
+
+            $this->assertSame([$scopeA->id], array_column($this->getJson("/api/scopes?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$scopeB->id], array_column($this->getJson("/api/scopes?project_id={$projectB->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$dailyA->id], array_column($this->getJson("/api/daily-progress?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$budgetA->id], array_column($this->getJson("/api/budget-items?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertSame([$msA->id], array_column($this->getJson("/api/project-milestones?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+            $this->assertNotContains($msB->id, array_column($this->getJson("/api/project-milestones?project_id={$projectA->id}")->assertOk()->json(), 'id'));
+        });
+    }
+
+    public function test_budget_item_total_is_computed_on_server(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $this->actAs('project_manager');
+
+            $created = $this->postJson('/api/budget-items', [
+                'project_id' => $project->id,
+                'item_code' => 'BUD-CALC-'.uniqid(),
+                'scope_description' => 'Fabrikasi Pipa',
+                'contract_qty' => 2,
+                'unit_price' => 150000,
+                'labor_cost' => 500000,
+                'equipment_cost' => 250000,
+                'consumable_cost' => 100000,
+                'total_budget' => 999999999,
+            ])->assertCreated()->json();
+
+            $this->assertEquals(1150000, (float) $created['total_budget']);
+
+            $updated = $this->putJson("/api/budget-items/{$created['id']}", [
+                'labor_cost' => 600000,
+                'total_budget' => 1,
+            ])->assertOk()->json();
+
+            $this->assertEquals(1250000, (float) $updated['total_budget']);
+        });
+    }
+
+    public function test_milestone_update_upserts_activities_without_deleting_ids_or_progress(): void
+    {
+        $this->rolledBack(function () {
+            [$project] = $this->auditProject();
+            $pm = $this->actAs('project_manager');
+
+            $created = $this->postJson('/api/project-milestones', [
+                'project_id' => $project->id,
+                'user_id' => $pm->id,
+                'code' => 'MS-UPSERT-'.uniqid(),
+                'name' => 'Upsert Test',
+                'start_date' => '2026-12-01',
+                'target_date' => '2026-12-05',
+                'activities' => [
+                    ['day_number' => 1, 'time_start' => '08:00', 'time_end' => '10:00', 'activity' => 'Aktivitas 1'],
+                    ['day_number' => 1, 'time_start' => '10:00', 'time_end' => '12:00', 'activity' => 'Aktivitas 2'],
+                ],
+            ])->assertCreated()->json();
+
+            $act1 = $created['activities'][0];
+            $act2 = $created['activities'][1];
+
+            $this->patchJson("/api/milestone-activities/{$act1['id']}/toggle", ['is_done' => true])->assertOk();
+            $this->patchJson("/api/milestone-activities/{$act1['id']}/note", ['notes' => 'Catatan awal'])->assertOk();
+
+            $updated = $this->putJson("/api/project-milestones/{$created['id']}", [
+                'name' => 'Upsert Test Edited',
+                'activities' => [
+                    ['id' => $act1['id'], 'day_number' => 1, 'time_start' => '08:00', 'time_end' => '10:00', 'activity' => 'Aktivitas 1 Revisi'],
+                    ['day_number' => 2, 'time_start' => '08:00', 'time_end' => '11:00', 'activity' => 'Aktivitas 3 Baru'],
+                ],
+            ])->assertOk()->json();
+
+            $this->assertCount(2, $updated['activities']);
+            $kept = collect($updated['activities'])->firstWhere('id', $act1['id']);
+            $this->assertNotNull($kept);
+            $this->assertSame('Aktivitas 1 Revisi', $kept['activity']);
+            $this->assertTrue((bool) $kept['is_done']);
+            $this->assertSame('Catatan awal', $kept['notes']);
+            $this->assertNull(collect($updated['activities'])->firstWhere('id', $act2['id']));
+        });
+    }
+
+    public function test_read_cross_department_does_not_widen_write_scope_p8(): void
+    {
+        $this->rolledBack(function () {
+            [, $drawing] = $this->auditProject();
+            $matRole = Role::query()->where('code', 'material')->firstOrFail();
+            $drawWriteId = Permission::query()->where('code', 'drawing.write')->value('id');
+            $matRole->permissions()->syncWithoutDetaching([$drawWriteId]);
+
+            // Material punya stock.view (baca lintas dept ke drawings), namun tidak boleh ubah/hapus drawing milik ENG.
+            $this->actAs('material');
+            $this->getJson('/api/drawings')->assertOk();
+            $this->putJson("/api/drawings/{$drawing->id}", ['title' => 'Dibajak MAT'])->assertNotFound();
+            $this->deleteJson("/api/drawings/{$drawing->id}")->assertNotFound();
+        });
+    }
+
+    public function test_security_login_ip_throttle_sanctum_cors_and_friendly_errors_p9_p10_p12(): void
+    {
+        $this->rolledBack(function () {
+            // P-9: expiry token Sanctum default 12 jam (720 menit) dan konfigurasi CORS dibatasi.
+            $this->assertSame(720, (int) config('sanctum.expiration'));
+            $this->assertNotContains('*', config('cors.allowed_origins'));
+
+            // P-9: throttle login per IP meski email berbeda-beda.
+            RateLimiter::clear('login-ip|127.0.0.1');
+            for ($i = 1; $i <= 20; $i++) {
+                $this->postJson('/api/login', [
+                    'email' => "brute{$i}@pcm.local",
+                    'password' => 'salah',
+                ])->assertStatus(401);
+            }
+            $this->postJson('/api/login', [
+                'email' => 'brute21@pcm.local',
+                'password' => 'salah',
+            ])->assertStatus(429);
+            RateLimiter::clear('login-ip|127.0.0.1');
+
+            // P-10: /overview wajib dashboard.view.
+            $matRole = Role::query()->where('code', 'material')->firstOrFail();
+            $dashId = Permission::query()->where('code', 'dashboard.view')->value('id');
+            $matRole->permissions()->detach($dashId);
+            $this->actAs('material');
+            $resp403 = $this->getJson('/api/overview')->assertForbidden()->json('message');
+            $this->assertStringNotContainsString('dashboard.view', $resp403);
+            $matRole->permissions()->syncWithoutDetaching([$dashId]);
+
+            // P-10: admin tidak boleh ubah email/departemen diri sendiri dan level role konsisten (>=).
+            $admin = User::query()->where('email', 'engineer@pcm.local')->firstOrFail();
+            $engRole = Role::query()->where('code', 'engineer')->firstOrFail();
+            $grantIds = Permission::query()->whereIn('code', ['user.create', 'user.update'])->pluck('id');
+            $engRole->permissions()->syncWithoutDetaching($grantIds);
+            $otherDept = Department::query()->where('code', 'MAT')->value('id');
+            $this->actAs('engineer');
+
+            $this->putJson("/api/admin/users/{$admin->id}", ['email' => 'baru@pcm.local'])->assertForbidden();
+            $this->putJson("/api/admin/users/{$admin->id}", ['department_id' => $otherDept])->assertForbidden();
+            $this->postJson('/api/admin/users', [
+                'name' => 'Setara', 'email' => 'setara@pcm.local', 'password' => 'rahasia123', 'role' => 'engineer',
+            ])->assertForbidden();
+
+            // P-12: 404 tidak membocorkan nama class model App\Models\... dan validasi berbahasa Indonesia.
+            $resp404 = $this->getJson('/api/drawings/999999')->assertNotFound()->json('message');
+            $this->assertStringNotContainsString('App\\Models', (string) $resp404);
+
+            $errMsg = $this->postJson('/api/drawings', [])->assertStatus(422)->json('message');
+            $this->assertStringContainsString('wajib diisi', $errMsg);
+        });
+    }
+
+    public function test_access_decisions_d1_d5_d6_d7_p11(): void
+    {
+        $this->rolledBack(function () {
+            // D-6: qaqc tidak lagi punya joint.write, tapi punya joint.view + inspection.write + report.view.
+            $qaqc = User::query()->where('email', 'qaqc@pcm.local')->firstOrFail();
+            $this->assertFalse($qaqc->hasPermission('joint.write'));
+            $this->assertTrue($qaqc->hasPermission('joint.view'));
+            $this->assertTrue($qaqc->hasPermission('inspection.write'));
+            $this->assertTrue($qaqc->hasPermission('report.view'));
+
+            // D-7: role operasional memiliki report.view.
+            foreach (['engineer', 'material', 'fabrication', 'testpackage', 'hse'] as $code) {
+                $email = "{$code}@pcm.local";
+                $u = User::query()->where('email', $email)->firstOrFail();
+                $this->assertTrue($u->hasPermission('report.view'), "{$code} harus punya report.view");
+            }
+
+            // D-5: Daily Progress tetap PM, bukan fabrication.
+            $fab = User::query()->where('email', 'fabrication@pcm.local')->firstOrFail();
+            $pm = User::query()->where('email', 'manager@pcm.local')->firstOrFail();
+            $this->assertFalse($fab->hasPermission('progress.write'));
+            $this->assertTrue($pm->hasPermission('progress.write'));
         });
     }
 }

@@ -35,7 +35,7 @@ class AccessCatalog
     {
         return [
             ['code' => 'superadmin',      'name' => 'Super Admin',      'level' => 100, 'description' => 'Mengatur seluruh sistem dan semua departemen'],
-            ['code' => 'project_manager', 'name' => 'Project Manager',  'level' => 80,  'description' => 'Mengawasi job. Lihat semua project dan role, hanya baca'],
+            ['code' => 'project_manager', 'name' => 'Project Manager',  'level' => 80,  'description' => 'Admin proyek: mengawasi semua project dan mengelola BOQ, budget, progres, milestone, dan persetujuan HSE'],
             ['code' => 'engineer',        'name' => 'Engineer',         'level' => 60,  'description' => 'Register isometrik dan folder proyek'],
             ['code' => 'material',        'name' => 'Material Control', 'level' => 50,  'description' => 'Stok pipa, heat number, mutasi gudang'],
             ['code' => 'fabrication',     'name' => 'Fabrication',      'level' => 50,  'description' => 'Fit-up, pengelasan, dan erection'],
@@ -140,6 +140,7 @@ class AccessCatalog
                 'dashboard.view',
                 'drawing.view', 'drawing.write',
                 'milestone.view', 'milestone.write',
+                'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
             ],
 
@@ -148,6 +149,7 @@ class AccessCatalog
                 'stock.view', 'stock.write',
                 'material_inspection.view',
                 'milestone.view', 'milestone.write',
+                'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
             ],
 
@@ -155,15 +157,17 @@ class AccessCatalog
                 'dashboard.view',
                 'joint.view', 'joint.write',
                 'milestone.view', 'milestone.write',
+                'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
             ],
 
             'qaqc' => [
                 'dashboard.view',
-                'joint.write', 'joint.cross',
+                'joint.view', 'joint.cross',
                 'inspection.view', 'inspection.write',
                 'material_inspection.view', 'material_inspection.write',
                 'milestone.view', 'milestone.write',
+                'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
             ],
 
@@ -174,8 +178,9 @@ class AccessCatalog
                 // Paket uji disusun dari joint milik Construction dan diverifikasi
                 // lewat laporan QC. Tanpa dua izin ini role Test Package hanya
                 // melihat paket kosong dan tidak bisa menilai kesiapan.
-                'joint.view', 'joint.cross', 'inspection.view',
+                'inspection.view',
                 'milestone.view', 'milestone.write',
+                'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
             ],
 
@@ -184,6 +189,7 @@ class AccessCatalog
                 'hse.view', 'hse.write', 'hse.approve',
                 'hse.hazard.report', 'hse.hazard.respond',
                 'milestone.view', 'milestone.write',
+                'report.view',
             ],
         ];
     }

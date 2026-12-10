@@ -29,8 +29,8 @@ status colour stands for a real state, never for decoration.
 
 | Token | Value | Role | Reason |
 | --- | --- | --- | --- |
-| `--pcm-primary` | `#1d4ed8` | Brand accent: actions, links, active state | Already the brand blue of the sidebar (`#1e40af`) and of the existing Tailwind config. No new colour invented. |
-| `--pcm-primary-dark` | `#1e40af` | Hover and emphasis of the accent | Same hue, one step darker, so emphasis stays inside the brand. |
+| `--pcm-primary` | `#1e40af` | Brand accent: actions, links, active state | Already the brand blue of the sidebar (`#1e40af`) and of the existing `main.css` tokens. No new colour invented. |
+| `--pcm-primary-dark` | `#1e3a8a` | Hover and emphasis of the accent | Same hue, one step darker, matching `--pcm-primary-dark` in `main.css`. |
 | `--pcm-navy` to `--pcm-navy-deep` | `#0d3b66` to `#001e3d` | Page header surface | The established identity band, already used by the Overview page. Same hue family, so it reads as one product (R-20). |
 | neutrals | slate steps | Surfaces, text, borders | Neutral, so it does not count against the palette limit. |
 | `--pcm-success` | `#15803d` | Real state: active / approved | Green is the domain convention for "accepted" in QC records. |

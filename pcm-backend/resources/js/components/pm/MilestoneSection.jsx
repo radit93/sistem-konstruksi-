@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { localDate } from '../../dates';
 import { can } from '../../auth';
 import { PcmSelect } from '../SearchSelect';
+import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
 
 const ROLE_OPTIONS = [
     'Welder',
@@ -196,6 +197,9 @@ export function MilestoneSection({
     const [scheduleDayFilter, setScheduleDayFilter] = useState('ALL');
     const [togglingId, setTogglingId] = useState(null);
 
+    useModalDismiss(showModal, () => setShowModal(false));
+    useModalDismiss(Boolean(scheduleModalItem), () => setScheduleModalItem(null));
+
     const isManager = Boolean(user?.is_superadmin) || user?.role === 'project_manager' || can(user, 'scope.view');
     const canWrite = can(user, 'milestone.write') || can(user, 'scope.write');
     const isPmAccountFlow = isManager && pmViewMode === 'BY_ACCOUNT';
@@ -240,7 +244,7 @@ export function MilestoneSection({
                 const data = await api.get(url);
                 const raw = Array.isArray(data) ? data : [];
                 const filtered = project?.id
-                    ? raw.filter(m => Number(m.project_id) === Number(project.id) || (!m.project_id && Number(project.id) === 1))
+                    ? raw.filter(m => Number(m.project_id) === Number(project.id))
                     : raw;
                 setMilestones(filtered);
             }
@@ -303,7 +307,7 @@ export function MilestoneSection({
                 const accMem = projectMembers.filter(pm => Number(pm.user_id) === Number(acc.id));
                 const projIdSet = new Set();
                 accMs.forEach(m => {
-                    const pid = Number(m.project_id || (projects[0]?.id || 0));
+                    const pid = Number(m.project_id);
                     if (pid > 0) projIdSet.add(pid);
                 });
                 accMem.forEach(pm => {
@@ -382,7 +386,8 @@ export function MilestoneSection({
         milestones
             .filter(m => Number(m.user_id) === Number(selectedAccount.id))
             .forEach(m => {
-                const pid = Number(m.project_id || (projects[0]?.id || 1));
+                const pid = Number(m.project_id);
+                if (!pid) return;
                 const entry = ensureProj(pid, m.project);
                 if (entry) entry.milestones.push(m);
             });
@@ -451,13 +456,13 @@ export function MilestoneSection({
             if (!selectedAccountId || !selectedPmProjectId) return [];
             return milestones.filter(m =>
                 Number(m.user_id) === Number(selectedAccountId) &&
-                (Number(m.project_id) === Number(selectedPmProjectId) || (!m.project_id && Number(selectedPmProjectId) === 1))
+                Number(m.project_id) === Number(selectedPmProjectId)
             );
         }
         if (isManager) {
             if (!project?.id) return milestones;
             return milestones.filter(m =>
-                Number(m.project_id) === Number(project.id) || (!m.project_id && Number(project.id) === 1)
+                Number(m.project_id) === Number(project.id)
             );
         }
         return milestones;
@@ -753,6 +758,7 @@ export function MilestoneSection({
                 activities: activitiesDraft
                     .filter(a => (a.activity || '').trim() !== '')
                     .map(a => ({
+                        ...(a.id ? { id: a.id } : {}),
                         day_number: Number(a.day_number) || 1,
                         time_start: a.time_start || '08:00',
                         time_end: a.time_end || '17:00',
@@ -889,7 +895,7 @@ export function MilestoneSection({
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                            style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                            style={{ borderRadius: 'var(--pcm-radius-control)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                             onClick={() => handleOpenModal()}
                         >
                             + Input Milestone &amp; Jadwal Kerja
@@ -932,7 +938,7 @@ export function MilestoneSection({
                         <div className="col-6 col-md-3">
                             <div className="pcm-tile h-100">
                                 <span className="pcm-tile__label">Total Milestone Pekerja</span>
-                                <strong className="pcm-tile__value" style={{ color: '#b45309' }}>
+                                <strong className="pcm-tile__value" style={{ color: 'var(--pcm-warning)' }}>
                                     {accountDirectory.reduce((s, a) => s + a.milestoneCount, 0)}
                                     <span className="pcm-tile__unit">rencana</span>
                                 </strong>
@@ -979,7 +985,7 @@ export function MilestoneSection({
 
                     <div className="card border-0 shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
                         <div className="table-responsive">
-                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: '#cbd5e1' }}>
+                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: 'var(--pcm-line)' }}>
                                 <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.7rem', letterSpacing: '0.04em' }}>
                                     <tr>
                                         <th className="ps-3 py-3" style={{ width: '50px' }}>No</th>
@@ -1023,7 +1029,7 @@ export function MilestoneSection({
                                                         <div className="text-muted small">{acc.email}</div>
                                                     </td>
                                                     <td>
-                                                        <span className="badge px-2 py-1 fw-semibold text-dark border me-1" style={{ backgroundColor: '#f1f5f9', borderRadius: 'var(--pcm-radius-chip)' }}>
+                                                        <span className="badge px-2 py-1 fw-semibold text-dark border me-1" style={{ backgroundColor: 'var(--pcm-primary-soft)', borderRadius: 'var(--pcm-radius-chip)' }}>
                                                             {acc.role_name}
                                                         </span>
                                                         {acc.department?.code && (
@@ -1044,7 +1050,7 @@ export function MilestoneSection({
                                                             <span>{acc.totalSlots > 0 ? `${acc.doneSlots}/${acc.totalSlots}` : '-'}</span>
                                                             <span>{acc.totalSlots > 0 ? `${slotPct}%` : '-'}</span>
                                                         </div>
-                                                        <div className="progress" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
+                                                        <div className="progress" style={{ height: '6px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                             <div
                                                                 className={`progress-bar ${slotPct >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                                 style={{ width: `${slotPct}%` }}
@@ -1055,7 +1061,7 @@ export function MilestoneSection({
                                                         <button
                                                             type="button"
                                                             className="btn btn-primary btn-sm px-3 py-1 fw-bold"
-                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                            style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 setSelectedAccountId(acc.id);
@@ -1110,7 +1116,7 @@ export function MilestoneSection({
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                 onClick={() => {
                                     const targetProjId = accountProjects[0]?.id || projects[0]?.id;
                                     if (targetProjId) setSelectedPmProjectId(targetProjId);
@@ -1137,7 +1143,7 @@ export function MilestoneSection({
 
                     <div className="card border-0 shadow-sm mb-3" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
                         <div className="table-responsive">
-                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: '#cbd5e1' }}>
+                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.85rem', borderColor: 'var(--pcm-line)' }}>
                                 <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.7rem', letterSpacing: '0.04em' }}>
                                     <tr>
                                         <th className="ps-3 py-3" style={{ width: '110px' }}>Job No</th>
@@ -1159,7 +1165,7 @@ export function MilestoneSection({
                                                     <button
                                                         type="button"
                                                         className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                        style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                         onClick={() => {
                                                             setSelectedPmProjectId(projects[0].id);
                                                             handleOpenModal();
@@ -1184,7 +1190,7 @@ export function MilestoneSection({
                                                 </td>
                                                 <td>
                                                     {proj.rolesUsed.length > 0 ? proj.rolesUsed.map(r => (
-                                                        <span key={r} className="badge px-2 py-0.5 text-dark border me-1" style={{ backgroundColor: '#f1f5f9', fontSize: '0.72rem' }}>
+                                                        <span key={r} className="badge px-2 py-0.5 text-dark border me-1" style={{ backgroundColor: 'var(--pcm-primary-soft)', fontSize: '0.72rem' }}>
                                                             {r}
                                                         </span>
                                                     )) : (
@@ -1202,7 +1208,7 @@ export function MilestoneSection({
                                                         <span>{proj.totalSlots > 0 ? `${proj.doneSlots}/${proj.totalSlots} slot` : 'Belum ada slot'}</span>
                                                         <span>{proj.pct}%</span>
                                                     </div>
-                                                    <div className="progress" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
+                                                    <div className="progress" style={{ height: '6px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                         <div
                                                             className={`progress-bar ${proj.pct >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                             style={{ width: `${proj.pct}%` }}
@@ -1213,7 +1219,7 @@ export function MilestoneSection({
                                                     <button
                                                         type="button"
                                                         className="btn btn-primary btn-sm px-3 py-1 fw-bold"
-                                                        style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                        style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             setSelectedPmProjectId(proj.id);
@@ -1317,7 +1323,7 @@ export function MilestoneSection({
                         <div className="col-6 col-md-3">
                             <div className="pcm-tile h-100">
                                 <span className="pcm-tile__label">Sedang Berjalan</span>
-                                <strong className="pcm-tile__value" style={{ color: '#b45309' }}>
+                                <strong className="pcm-tile__value" style={{ color: 'var(--pcm-warning)' }}>
                                     {stats.inProgress}
                                     <span className="pcm-tile__unit">aktif</span>
                                 </strong>
@@ -1336,12 +1342,12 @@ export function MilestoneSection({
 
                     {/* Auto Hold-Point Readiness Tracker (Khusus Mode Baseline Proyek) */}
                     {isManager && pmViewMode === 'BASELINE' && liveGates.length > 0 && (
-                        <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)', borderLeft: '4px solid #1e40af' }}>
+                        <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)', borderLeft: '4px solid var(--pcm-primary)' }}>
                             <div className="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
                                 <span className="small fw-bold text-uppercase text-primary">
                                     Kesiapan Gerbang Proyek Otomatis (Live Data Lintas Departemen)
                                 </span>
-                                <span className="badge px-2.5 py-1 fw-bold" style={{ backgroundColor: '#0f172a', color: '#ffffff', borderRadius: 'var(--pcm-radius-chip)' }}>
+                                <span className="badge px-2.5 py-1 fw-bold" style={{ backgroundColor: 'var(--pcm-ink)', color: 'var(--pcm-surface)', borderRadius: 'var(--pcm-radius-chip)' }}>
                                     Auto-Synced
                                 </span>
                             </div>
@@ -1351,13 +1357,13 @@ export function MilestoneSection({
                                         <div key={g.code} className="col-12 col-sm-6 col-md-3">
                                             <div className="p-3 rounded border bg-light h-100">
                                                 <div className="d-flex justify-content-between align-items-center mb-1">
-                                                    <span className="badge px-2 py-1 fw-bold" style={{ backgroundColor: '#1e40af', color: '#ffffff', borderRadius: 'var(--pcm-radius-chip)' }}>
+                                                    <span className="badge px-2 py-1 fw-bold" style={{ backgroundColor: 'var(--pcm-primary)', color: 'var(--pcm-surface)', borderRadius: 'var(--pcm-radius-chip)' }}>
                                                         {g.code}
                                                     </span>
                                                     <strong className="small text-dark font-monospace">{g.pct}%</strong>
                                                 </div>
                                                 <div className="fw-bold small text-dark mb-1">{g.title}</div>
-                                                <div className="progress mb-1" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
+                                                <div className="progress mb-1" style={{ height: '6px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                     <div
                                                         className={`progress-bar ${g.pct >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                         style={{ width: `${g.pct}%` }}
@@ -1430,7 +1436,7 @@ export function MilestoneSection({
                     {/* Table */}
                     <div className="card border-0 shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
                         <div className="table-responsive">
-                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: '#cbd5e1' }}>
+                            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: 'var(--pcm-line)' }}>
                                 <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.7rem', letterSpacing: '0.04em' }}>
                                     <tr>
                                         <th className="ps-3 py-3" style={{ width: '100px' }}>Kode</th>
@@ -1483,7 +1489,7 @@ export function MilestoneSection({
                                                     </td>
                                                     <td>
                                                         <div className="fw-bold text-dark">{m.user?.name || m.pic_lead || '-'}</div>
-                                                        <span className="badge px-2 py-0.5 text-dark border" style={{ backgroundColor: '#f1f5f9', fontSize: '0.7rem' }}>
+                                                        <span className="badge px-2 py-0.5 text-dark border" style={{ backgroundColor: 'var(--pcm-primary-soft)', fontSize: '0.7rem' }}>
                                                             {m.project_role || 'Team Member'}
                                                         </span>
                                                     </td>
@@ -1500,7 +1506,7 @@ export function MilestoneSection({
                                                             <span>{acts.length > 0 ? `${doneCount}/${acts.length} slot` : 'Belum ada slot'}</span>
                                                             <span>{actPct}%</span>
                                                         </div>
-                                                        <div className="progress" style={{ height: '6px', backgroundColor: '#e2e8f0' }}>
+                                                        <div className="progress" style={{ height: '6px', backgroundColor: 'var(--pcm-line-soft)' }}>
                                                             <div
                                                                 className={`progress-bar ${actPct >= 100 ? 'bg-success' : 'bg-primary'}`}
                                                                 style={{ width: `${actPct}%` }}
@@ -1517,7 +1523,7 @@ export function MilestoneSection({
                                                                         : 'text-dark border'
                                                             }`}
                                                             style={{
-                                                                backgroundColor: isInProgress ? '#1e40af' : (!isDone ? '#f1f5f9' : undefined),
+                                                                backgroundColor: isInProgress ? 'var(--pcm-primary)' : (!isDone ? 'var(--pcm-primary-soft)' : undefined),
                                                                 borderRadius: 'var(--pcm-radius-chip)'
                                                             }}
                                                         >
@@ -1529,7 +1535,7 @@ export function MilestoneSection({
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-primary btn-sm px-2 py-1 fw-bold"
-                                                                style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                                style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                                 onClick={() => {
                                                                     setScheduleDayFilter('ALL');
                                                                     setScheduleModalError('');
@@ -1574,7 +1580,7 @@ export function MilestoneSection({
 
             {/* MODAL DETAIL & CHECKLIST JADWAL HARIAN + PER JAM */}
             {scheduleModalItem && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1065 }}>
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1065 }} {...backdropProps(() => setScheduleModalItem(null))}>
                     <div className="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)' }}>
                             <div className="modal-header border-bottom">
@@ -1646,7 +1652,7 @@ export function MilestoneSection({
                                                             Hari ke-{group.day} {group.date ? `(${group.date})` : ''}
                                                         </span>
                                                         <div className="d-flex align-items-center gap-2">
-                                                            <span className="badge bg-primary font-monospace" style={{ backgroundColor: '#1e40af' }}>
+                                                            <span className="badge bg-primary font-monospace" style={{ backgroundColor: 'var(--pcm-primary)' }}>
                                                                 Total {formatHoursLabel(dayHours)} ({group.items.length} blok)
                                                             </span>
                                                             <span className="badge bg-white text-dark border font-monospace">
@@ -1655,7 +1661,7 @@ export function MilestoneSection({
                                                         </div>
                                                     </div>
                                                     <div className="table-responsive">
-                                                        <table className="table table-bordered table-sm align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: '#cbd5e1' }}>
+                                                        <table className="table table-bordered table-sm align-middle mb-0" style={{ fontSize: '0.84rem', borderColor: 'var(--pcm-line)' }}>
                                                             <thead className="table-light small text-muted text-uppercase" style={{ fontSize: '0.7rem' }}>
                                                                 <tr>
                                                                     <th className="text-center" style={{ width: '56px' }}>Cek</th>
@@ -1671,7 +1677,7 @@ export function MilestoneSection({
                                                                     return (
                                                                         <tr
                                                                             key={act.id}
-                                                                            style={{ cursor: canWrite ? 'pointer' : 'default', backgroundColor: act.is_done ? '#f0fdf4' : '#ffffff' }}
+                                                                            style={{ cursor: canWrite ? 'pointer' : 'default', backgroundColor: act.is_done ? 'var(--pcm-success-soft)' : 'var(--pcm-surface)' }}
                                                                             onClick={() => { if (canWrite && togglingId !== act.id) handleToggleActivity(act); }}
                                                                         >
                                                                             <td className="text-center" onClick={(e) => e.stopPropagation()}>
@@ -1694,7 +1700,7 @@ export function MilestoneSection({
                                                                             <td className={`fw-semibold ${act.is_done ? 'text-decoration-line-through text-muted' : 'text-dark'}`}>
                                                                                 <div>{act.activity}</div>
                                                                                 {act.notes && (
-                                                                                    <div className="mt-1 px-2 py-1 rounded border small" style={{ backgroundColor: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' }}>
+                                                                                    <div className="mt-1 px-2 py-1 rounded border small" style={{ backgroundColor: 'var(--pcm-danger-soft)', borderColor: 'var(--pcm-danger-line)', color: 'var(--pcm-danger)' }}>
                                                                                         <strong>Note / Teguran PM:</strong> {act.notes}
                                                                                     </div>
                                                                                 )}
@@ -1726,7 +1732,7 @@ export function MilestoneSection({
 
             {/* MODAL ADD / EDIT MILESTONE + RENCANA PER HARI & PER JAM */}
             {showModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1060 }}>
+                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.65)', zIndex: 1060 }} {...backdropProps(() => setShowModal(false))}>
                     <div className="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
                         <div className="modal-content border-0 shadow" style={{ borderRadius: 'var(--pcm-radius-card)' }}>
                             <form onSubmit={handleSave}>
@@ -1996,7 +2002,7 @@ export function MilestoneSection({
                                                     );
                                                 })()}
                                             </div>
-                                            <button type="button" className="btn btn-primary btn-sm px-2.5 py-1 fw-bold" style={{ backgroundColor: '#1e40af' }} onClick={handleAddSlot}>
+                                            <button type="button" className="btn btn-primary btn-sm px-2.5 py-1 fw-bold" style={{ backgroundColor: 'var(--pcm-primary)' }} onClick={handleAddSlot}>
                                                 + Tambah Blok Jam
                                             </button>
                                         </div>
@@ -2007,7 +2013,7 @@ export function MilestoneSection({
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
-                                                <table className="table table-bordered table-sm align-middle mb-0" style={{ borderColor: '#cbd5e1' }}>
+                                                <table className="table table-bordered table-sm align-middle mb-0" style={{ borderColor: 'var(--pcm-line)' }}>
                                                     <thead className="table-light small text-muted text-uppercase" style={{ fontSize: '0.72rem' }}>
                                                         <tr>
                                                             <th className="text-center" style={{ width: '44px' }}>No</th>
@@ -2093,7 +2099,7 @@ export function MilestoneSection({
                                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowModal(false)}>
                                             Batal
                                         </button>
-                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={formLoading}>
+                                        <button type="submit" className="btn btn-primary btn-sm fw-bold px-3" style={{ backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }} disabled={formLoading}>
                                             {formLoading ? 'Menyimpan...' : 'Simpan Milestone & Jadwal'}
                                         </button>
                                     </div>

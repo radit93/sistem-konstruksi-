@@ -16,7 +16,7 @@ class AccessDeniedMessage
 
     public static function friendly(string $message): string
     {
-        if (! str_starts_with($message, 'Akses ditolak')) {
+        if (! preg_match(self::CODE_PATTERN, $message, $firstMatch)) {
             return $message;
         }
 

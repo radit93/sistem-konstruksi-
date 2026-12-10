@@ -16,7 +16,11 @@ const PARAM_CATEGORY_LABELS = {
     storage_site: 'Lokasi Simpan',
     storage_area_WORKSHOP: 'Area Simpan - Workshop Sendiri',
     storage_area_SUBCON: 'Area Simpan - Sub Con',
-    storage_area_IN_SITE: 'Area Simpan - In Site'
+    storage_area_IN_SITE: 'Area Simpan - In Site',
+    welder: 'Welder (stencil)',
+    wps: 'WPS',
+    welding_process: 'Proses Las',
+    qc_inspector: 'Inspector QC'
 };
 
 const GROUP_LABELS = {

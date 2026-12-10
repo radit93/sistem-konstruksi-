@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { FabricationTab } from './FabricationTab';
 import { ProjectGuard } from './ProjectGuard';
-import { ConstructionProjectSwitcher } from './construction/ConstructionProjectSwitcher';
+import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 
 export function ConstructionLayout({ projects, joints, user, onReload, activeProjectId, onSetActiveProject, onSelectTab }) {
     const projectJoints = useMemo(() => {
@@ -27,11 +27,10 @@ export function ConstructionLayout({ projects, joints, user, onReload, activePro
                 joints={projectJoints}
                 user={user}
                 onReload={onReload}
-                projectSwitcher={(
-                    <ConstructionProjectSwitcher
+                projectBadge={(
+                    <ConstructionActiveProject
                         projects={projects}
                         activeProjectId={activeProjectId}
-                        onSetActiveProject={onSetActiveProject}
                     />
                 )}
             />

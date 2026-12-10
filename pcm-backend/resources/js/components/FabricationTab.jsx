@@ -11,28 +11,31 @@ import {
     formatJointSpec,
     JOINT_STATUS_LABELS,
     jointStatusOptions,
-    pickConstructionFields
+    MasterSelect,
+    pickConstructionFields,
+    useJointMasters
 } from './ConstructionChecklist';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip } from './construction/jointUi';
+import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
 const isShop = j => (j.shop_field || '').toLowerCase() === 'shop';
 export const jointLabel = j => j.spool_no || `#${j.seq ?? j.id}`;
 
-const matchesSearch = (joint, query) => {
+export const matchesSearch = (joint, query) => {
     if (!query) return true;
     return [joint.drawing_no, joint.line_no, joint.spool_no, joint.welder, joint.item_a, joint.item_b]
         .some(value => String(value || '').toLowerCase().includes(query))
         || String(joint.seq ?? '').includes(query);
 };
 
-export function FabricationTab({ joints, user, onReload, projectSwitcher = null }) {
+export function FabricationTab({ joints, user, onReload, projectBadge = null }) {
     const [search, setSearch] = useState('');
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
         status: '',
         welder: '',
+        wps: '',
         fit_date: '',
         weld_date: '',
     });
@@ -40,12 +43,15 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
     const [error, setError] = useState('');
 
     const canEdit = can(user, 'joint.write');
+    const masters = useJointMasters();
 
     const shopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
+    const isoFilter = useIsoFilter(shopJoints);
+    const isoJoints = isoFilter.scoped;
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
-        return shopJoints.filter(joint => matchesSearch(joint, query));
-    }, [shopJoints, search]);
+        return isoJoints.filter(joint => matchesSearch(joint, query));
+    }, [isoJoints, search]);
 
     const openEdit = (j) => {
         setError('');
@@ -53,6 +59,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
         setEditData({
             status: j.status || '',
             welder: j.welder || '',
+            wps: j.wps || '',
             fit_date: toDateInput(j.fit_date),
             weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
@@ -85,6 +92,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                 description="Fabrikasi spool di bengkel (shop weld): fit-up, welder, dan tanggal pengelasan per joint."
                 actions={(
                     <>
+                        {projectBadge}
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
@@ -98,25 +106,16 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                 )}
             />
 
-            <ConstructionKpiCards items={shopJoints} readyLabel="Siap kirim ke lapangan" />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Siap kirim ke lapangan" scopeNote={isoFilter.iso ? `ISO ${isoFilter.iso}` : 'Pada project aktif'} />
 
-            <div className="pcm-toolbar mb-3">
-                <div className="pcm-toolbar__grow">
-                    <input
-                        type="search"
-                        className="form-control form-control-sm"
-                        style={{ maxWidth: '26rem' }}
-                        placeholder="Cari drawing, line, spool, seq, welder, atau komponen"
-                        aria-label="Cari joint Construction Shop"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                    />
-                    {projectSwitcher}
-                </div>
-                <span className="pcm-cell-sub">
-                    Menampilkan <strong>{filtered.length}</strong> dari {shopJoints.length} joint
-                </span>
-            </div>
+            <JointToolbar
+                search={search}
+                setSearch={setSearch}
+                searchLabel="Cari joint Construction Shop"
+                isoFilter={isoFilter}
+                total={shopJoints.length}
+                shown={filtered.length}
+            />
 
             <div className="pcm-card">
                 <div className="table-responsive">
@@ -173,7 +172,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                                     <td colSpan="7" className="text-center py-4 pcm-cell-sub">
                                         {shopJoints.length === 0
                                             ? 'Belum ada joint shop weld di project ini. Joint dibuat otomatis dari Welding Map Engineering.'
-                                            : 'Tidak ada joint yang cocok dengan pencarian.'}
+                                            : 'Tidak ada joint yang sesuai dengan pencarian atau filter ISO.'}
                                     </td>
                                 </tr>
                             )}
@@ -192,6 +191,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                     submitting={loading}
                     submitLabel="Simpan Perubahan"
                 >
+                    <RepairReasonPanel joint={selectedJoint} formatDate={formatDateId} />
                     <div className="mb-3">
                         <label className="form-label small fw-semibold">Status Tahapan Joint</label>
                         <PcmSelect
@@ -209,14 +209,25 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                             Pilihan status mengikuti izin role dan tahap joint saat ini.
                         </small>
                     </div>
-                    <div className="mb-3">
-                        <label className="form-label small fw-semibold">Welder ID / Stencil</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            value={editData.welder}
-                            onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                        />
+                    <div className="row g-2 mb-3">
+                        <div className="col-6">
+                            <MasterSelect
+                                category="welder"
+                                label="Welder ID / Stencil"
+                                value={editData.welder}
+                                onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                                masters={masters}
+                            />
+                        </div>
+                        <div className="col-6">
+                            <MasterSelect
+                                category="wps"
+                                label="WPS"
+                                value={editData.wps}
+                                onChange={e => setEditData({ ...editData, wps: e.target.value })}
+                                masters={masters}
+                            />
+                        </div>
                     </div>
                     <div className="row g-2 mb-3">
                         <div className="col-6">
@@ -239,7 +250,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                         </div>
                     </div>
 
-                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
+                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} masters={masters} />
                 </JointModal>
             )}
         </div>

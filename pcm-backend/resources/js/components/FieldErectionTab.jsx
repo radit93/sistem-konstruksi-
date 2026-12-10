@@ -1,22 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
-import { toDateInput } from '../dates';
-import { jointLabel } from './FabricationTab';
+import { formatDateId, toDateInput } from '../dates';
+import { jointLabel, matchesSearch } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip } from './construction/jointUi';
-import { ConstructionProjectSwitcher } from './construction/ConstructionProjectSwitcher';
+import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
+import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 import {
     ConstructionChecklistSection,
     ConstructionKpiCards,
     downloadConstructionCsv,
     emptyConstructionFields,
     formatJointSpec,
-    formatNps,
     JOINT_STATUS_LABELS,
     jointStatusOptions,
-    pickConstructionFields
+    MasterSelect,
+    pickConstructionFields,
+    useJointMasters
 } from './ConstructionChecklist';
 
 const isField = j => (j.shop_field || '').toLowerCase() === 'field';
@@ -32,7 +33,6 @@ export const ERECTION_TYPES = [
 
 const erectionTypeLabel = (value) => ERECTION_TYPES.find(t => t.value === value)?.label || value || '-';
 
-const NPS_OPTIONS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24];
 
 const emptyNewJoint = () => ({
     drawing_no: '',
@@ -40,13 +40,53 @@ const emptyNewJoint = () => ({
     spool_no: '',
     seq: '',
     size_in: '',
-    item_a: '',
-    spec_a: '',
-    item_b: '',
-    spec_b: '',
+    bom_a_id: '',
+    bom_b_id: '',
     erection_type: 'ASSEMBLY',
     joint_type: 'BW'
 });
+
+/** Label baris BOM di dropdown material: spool, item, komponen, ukuran, spec. */
+const bomOptionLabel = (row) => [
+    row.spool_no,
+    row.item_no ? `Item ${row.item_no}` : null,
+    [row.component_type, row.size, row.rating_sch].filter(Boolean).join(' '),
+    row.material_spec,
+].filter(Boolean).join(' · ');
+
+/**
+ * Material isometrik dari BOM Engineering. Dibaca ulang setiap kali drawing
+ * di form Tambah Joint berganti.
+ */
+function useDrawingBom(drawingId) {
+    const [state, setState] = useState({ rows: [], loading: false, error: '' });
+
+    useEffect(() => {
+        if (!drawingId) {
+            setState({ rows: [], loading: false, error: '' });
+            return undefined;
+        }
+        let alive = true;
+        setState({ rows: [], loading: true, error: '' });
+        api.get(`/bill-of-materials?drawing_id=${encodeURIComponent(drawingId)}`)
+            .then((data) => {
+                if (!alive) return;
+                const rows = (Array.isArray(data) ? data : [])
+                    .filter((row) => String(row.drawing_id) === String(drawingId))
+                    .sort((a, b) => String(a.spool_no || '').localeCompare(String(b.spool_no || ''), undefined, { numeric: true })
+                        || String(a.item_no || '').localeCompare(String(b.item_no || ''), undefined, { numeric: true }));
+                setState({ rows, loading: false, error: '' });
+            })
+            .catch((err) => {
+                if (alive) setState({ rows: [], loading: false, error: err.message || 'BOM gagal dimuat.' });
+            });
+        return () => {
+            alive = false;
+        };
+    }, [drawingId]);
+
+    return state;
+}
 
 export function FieldErectionTab({
     projects = [],
@@ -84,6 +124,7 @@ export function FieldErectionTab({
     const [createError, setCreateError] = useState('');
 
     const canEdit = can(user, 'joint.write');
+    const masters = useJointMasters();
 
     const activeProject = useMemo(
         () => projects.find(project => String(project.id) === String(activeProjectId)) || null,
@@ -106,17 +147,47 @@ export function FieldErectionTab({
         return items.filter(joint => allowedWorkTypes.includes(String(joint.erection_type || '')));
     }, [projectJoints, allowedWorkTypes]);
 
+    const isoFilter = useIsoFilter(fieldJoints);
+    const isoJoints = isoFilter.scoped;
+    const [search, setSearch] = useState('');
+    const visibleJoints = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return isoJoints.filter(joint => matchesSearch(joint, query));
+    }, [isoJoints, search]);
+
     const openEdit = (j) => {
         setError('');
         setSelectedJoint(j);
         setEditData({
             status: j.status || '',
             welder: j.welder || '',
+            wps: j.wps || '',
             fit_date: toDateInput(j.fit_date),
             weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
             ...pickConstructionFields(j)
         });
+    };
+
+    const newDrawing = newJoint
+        ? projectDrawings.find(d => d.drawing_no === newJoint.drawing_no) || null
+        : null;
+    const bom = useDrawingBom(newDrawing?.id || '');
+    const bomSpools = useMemo(
+        () => [...new Set(bom.rows.map(row => row.spool_no).filter(Boolean))],
+        [bom.rows]
+    );
+    const bomById = (id) => bom.rows.find(row => String(row.id) === String(id)) || null;
+    const materialA = newJoint ? bomById(newJoint.bom_a_id) : null;
+    const materialB = newJoint ? bomById(newJoint.bom_b_id) : null;
+    const bomEmpty = Boolean(newDrawing) && !bom.loading && !bom.error && bom.rows.length === 0;
+
+    /** Seq berikutnya yang belum dipakai di drawing + spool ini. */
+    const nextSeq = (drawingNo, spoolNo) => {
+        const used = projectJoints
+            .filter(j => j.drawing_no === drawingNo && String(j.spool_no || '') === String(spoolNo || ''))
+            .map(j => Number(j.seq) || 0);
+        return String((used.length ? Math.max(...used) : 0) + 1);
     };
 
     const openCreate = () => {
@@ -147,7 +218,11 @@ export function FieldErectionTab({
         e.preventDefault();
         if (!newJoint) return;
         if (!newJoint.drawing_no) {
-            setCreateError('Drawing isometrik wajib dipilih.');
+            setCreateError('ISO drawing wajib dipilih.');
+            return;
+        }
+        if (!newJoint.bom_a_id || !newJoint.bom_b_id) {
+            setCreateError('Material A dan Material B wajib dipilih dari BOM.');
             return;
         }
         setCreateError('');
@@ -158,7 +233,8 @@ export function FieldErectionTab({
                 status: 'PLANNED',
                 project_id: activeProjectId,
                 seq: newJoint.seq === '' ? null : Number(newJoint.seq),
-                size_in: newJoint.size_in === '' ? null : Number(newJoint.size_in),
+                bom_a_id: Number(newJoint.bom_a_id),
+                bom_b_id: Number(newJoint.bom_b_id),
                 joint_type: newJoint.erection_type === 'BOLTED' ? 'BOLTED' : newJoint.joint_type
             };
             await api.post('/joints', payload);
@@ -188,15 +264,6 @@ export function FieldErectionTab({
         : 'Assembly dan bolted connection lapangan per project';
 
     const isFillPage = pageLabel === 'Construction Fill';
-    const fieldInput = (name, extra = {}) => (
-        <input
-            type="text"
-            className="form-control"
-            value={newJoint[name]}
-            onChange={e => setNewJoint({ ...newJoint, [name]: e.target.value })}
-            {...extra}
-        />
-    );
 
     return (
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
@@ -205,12 +272,16 @@ export function FieldErectionTab({
                 description={`${pageDescription}.`}
                 actions={(
                     <>
+                        <ConstructionActiveProject
+                            projects={projects}
+                            activeProjectId={activeProjectId}
+                        />
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
-                            disabled={fieldJoints.length === 0}
+                            disabled={visibleJoints.length === 0}
                             onClick={() => downloadConstructionCsv(
-                                fieldJoints,
+                                visibleJoints,
                                 isFillPage ? 'construction-fill.csv' : 'field-erection.csv',
                                 isFillPage ? 'Data Construction Fill' : 'Data Field Erection'
                             )}
@@ -228,20 +299,16 @@ export function FieldErectionTab({
                 )}
             />
 
-            <ConstructionKpiCards items={fieldJoints} readyLabel="Kesiapan hydrotest" />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Kesiapan hydrotest" scopeNote={isoFilter.iso ? `ISO ${isoFilter.iso}` : 'Pada project aktif'} />
 
-            <div className="pcm-toolbar mb-3">
-                <div className="pcm-toolbar__grow">
-                    <ConstructionProjectSwitcher
-                        projects={projects}
-                        activeProjectId={activeProjectId}
-                        onSetActiveProject={onSetActiveProject}
-                    />
-                </div>
-                <span className="pcm-cell-sub">
-                    <strong>{fieldJoints.length}</strong> joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' / ')}
-                </span>
-            </div>
+            <JointToolbar
+                search={search}
+                setSearch={setSearch}
+                searchLabel={`Cari joint ${pageLabel}`}
+                isoFilter={isoFilter}
+                total={fieldJoints.length}
+                shown={visibleJoints.length}
+            />
 
             <div className="pcm-card">
                 <div className="table-responsive">
@@ -258,7 +325,7 @@ export function FieldErectionTab({
                             </tr>
                         </thead>
                         <tbody>
-                            {fieldJoints.map(j => (
+                            {visibleJoints.map(j => (
                                 <tr key={j.id}>
                                     <td className="ps-3">
                                         <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>
@@ -295,11 +362,15 @@ export function FieldErectionTab({
                                     </td>
                                 </tr>
                             ))}
-                            {fieldJoints.length === 0 && (
+                            {visibleJoints.length === 0 && (
                                 <tr>
                                     <td colSpan="7" className="text-center py-4 pcm-cell-sub">
-                                        Belum ada joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' atau ')} di project ini.
-                                        {canEdit && <> Gunakan <strong>Tambah Joint</strong> untuk membuatnya.</>}
+                                        {fieldJoints.length === 0 ? (
+                                            <>
+                                                Belum ada joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' atau ')} di project ini.
+                                                {canEdit && <> Gunakan <strong>Tambah Joint</strong> untuk membuatnya.</>}
+                                            </>
+                                        ) : 'Tidak ada joint yang sesuai dengan pencarian atau filter ISO.'}
                                     </td>
                                 </tr>
                             )}
@@ -311,22 +382,34 @@ export function FieldErectionTab({
             {newJoint && (
                 <JointModal
                     title={`Tambah Joint ${erectionTypeLabel(newJoint.erection_type)}`}
-                    subtitle="Joint baru selalu berstatus PLANNED."
+                    subtitle="Status awal: PLANNED."
                     error={createError}
                     onClose={() => setNewJoint(null)}
                     onSubmit={handleCreate}
                     submitting={loading}
                     submitLabel="Simpan Joint"
+                    submitDisabled={!newDrawing || bom.loading || bom.rows.length === 0 || !newJoint.bom_a_id || !newJoint.bom_b_id}
                 >
                     <div className="row g-2">
                         <div className="col-12">
-                            <label className="form-label small fw-semibold">Drawing Isometrik *</label>
+                            <label className="form-label small fw-semibold">ISO Drawing *</label>
                             <PcmSelect
                                 value={newJoint.drawing_no}
-                                onChange={e => setNewJoint({ ...newJoint, drawing_no: e.target.value })}
+                                onChange={e => {
+                                    const drawing = projectDrawings.find(d => d.drawing_no === e.target.value);
+                                    setNewJoint({
+                                        ...newJoint,
+                                        drawing_no: e.target.value,
+                                        line_no: drawing?.line_no || '',
+                                        spool_no: '',
+                                        seq: '',
+                                        bom_a_id: '',
+                                        bom_b_id: ''
+                                    });
+                                }}
                                 required
                             >
-                                <option value="">-- Pilih Drawing --</option>
+                                <option value="">-- Pilih ISO Drawing --</option>
                                 {projectDrawings.map(d => (
                                     <option key={d.id} value={d.drawing_no}>
                                         {d.drawing_no} · {d.line_no || '-'}
@@ -335,7 +418,7 @@ export function FieldErectionTab({
                             </PcmSelect>
                         </div>
                         <div className="col-6">
-                            <label className="form-label small fw-semibold">Jenis Pekerjaan *</label>
+                            <label className="form-label small fw-semibold">Work Type *</label>
                             <PcmSelect
                                 value={newJoint.erection_type}
                                 onChange={e => setNewJoint({ ...newJoint, erection_type: e.target.value })}
@@ -346,7 +429,7 @@ export function FieldErectionTab({
                             </PcmSelect>
                         </div>
                         <div className="col-6">
-                            <label className="form-label small fw-semibold">Jenis Sambungan *</label>
+                            <label className="form-label small fw-semibold">Joint Type *</label>
                             <PcmSelect
                                 value={newJoint.erection_type === 'BOLTED' ? 'BOLTED' : newJoint.joint_type}
                                 onChange={e => setNewJoint({ ...newJoint, joint_type: e.target.value })}
@@ -359,55 +442,118 @@ export function FieldErectionTab({
                                 <option value="BOLTED">Bolted Connection</option>
                             </PcmSelect>
                         </div>
-                        <div className="col-6">
+                        <div className="col-12">
                             <label className="form-label small fw-semibold">Line No</label>
-                            {fieldInput('line_no')}
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Spool No</label>
-                            {fieldInput('spool_no', { placeholder: 'SP-01' })}
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Seq Joint</label>
                             <input
-                                type="number"
-                                min="1"
-                                className="form-control"
-                                value={newJoint.seq}
-                                onChange={e => setNewJoint({ ...newJoint, seq: e.target.value })}
+                                type="text"
+                                className="form-control pcm-code"
+                                value={newJoint.line_no || ''}
+                                placeholder={newJoint.drawing_no ? 'No line in ISO register' : 'Otomatis'}
+                                readOnly
+                                aria-describedby="fe-line-hint"
                             />
+                            <small id="fe-line-hint" className="pcm-cell-sub">Source: Engineering ISO register.</small>
                         </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Size (NPS)</label>
-                            <PcmSelect
-                                value={newJoint.size_in}
-                                onChange={e => setNewJoint({ ...newJoint, size_in: e.target.value })}
-                            >
-                                <option value="">-- Pilih Size --</option>
-                                {NPS_OPTIONS.map(nps => (
-                                    <option key={nps} value={nps}>{formatNps(nps)}</option>
-                                ))}
-                            </PcmSelect>
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Item A</label>
-                            {fieldInput('item_a', { placeholder: 'Pipe' })}
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Spec A</label>
-                            {fieldInput('spec_a', { placeholder: 'A106-B' })}
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Item B</label>
-                            {fieldInput('item_b', { placeholder: 'Elbow' })}
-                        </div>
-                        <div className="col-6">
-                            <label className="form-label small fw-semibold">Spec B</label>
-                            {fieldInput('spec_b', { placeholder: 'A234-WPB' })}
+                        <div className="col-12">
+                            <div className="pcm-form-section mt-1">
+                                <span className="pcm-form-section__title">MATERIAL (BOM)</span>
+                                {!newDrawing && (
+                                    <p className="pcm-cell-sub mb-0">Pilih ISO drawing untuk menampilkan BOM.</p>
+                                )}
+                                {newDrawing && bom.loading && (
+                                    <p className="pcm-cell-sub mb-0">Loading BOM {newDrawing.drawing_no}...</p>
+                                )}
+                                {newDrawing && bom.error && (
+                                    <div className="pcm-alert mb-0" role="alert">{bom.error}</div>
+                                )}
+                                {bomEmpty && (
+                                    <div className="pcm-alert mb-0" role="alert">
+                                        BOM {newDrawing.drawing_no} belum tersedia. Engineering wajib melengkapi BOM
+                                        sebelum joint dapat dibuat.
+                                    </div>
+                                )}
+                                {newDrawing && bom.rows.length > 0 && (
+                                    <div className="row g-3">
+                                        <div className="col-6">
+                                            <label className="form-label small fw-semibold">Spool No</label>
+                                            <PcmSelect
+                                                value={newJoint.spool_no}
+                                                onChange={e => setNewJoint({
+                                                    ...newJoint,
+                                                    spool_no: e.target.value,
+                                                    seq: e.target.value ? nextSeq(newJoint.drawing_no, e.target.value) : ''
+                                                })}
+                                                ariaLabel="Spool No"
+                                            >
+                                                <option value="">-- Pilih Spool --</option>
+                                                {bomSpools.map(spool => <option key={spool} value={spool}>{spool}</option>)}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-6">
+                                            <label className="form-label small fw-semibold">Joint Seq</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                className="form-control"
+                                                value={newJoint.seq}
+                                                placeholder="Otomatis"
+                                                onChange={e => setNewJoint({ ...newJoint, seq: e.target.value })}
+                                            />
+                                        </div>
+                                        <div className="col-12">
+                                            <label className="form-label small fw-semibold">Material A *</label>
+                                            <PcmSelect
+                                                value={newJoint.bom_a_id}
+                                                onChange={e => setNewJoint({ ...newJoint, bom_a_id: e.target.value })}
+                                                ariaLabel="Material A"
+                                            >
+                                                <option value="">-- Pilih item BOM --</option>
+                                                {bom.rows.map(row => <option key={row.id} value={String(row.id)}>{bomOptionLabel(row)}</option>)}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-12">
+                                            <label className="form-label small fw-semibold">Material B *</label>
+                                            <PcmSelect
+                                                value={newJoint.bom_b_id}
+                                                onChange={e => setNewJoint({ ...newJoint, bom_b_id: e.target.value })}
+                                                ariaLabel="Material B"
+                                            >
+                                                <option value="">-- Pilih item BOM --</option>
+                                                {bom.rows.map(row => <option key={row.id} value={String(row.id)}>{bomOptionLabel(row)}</option>)}
+                                            </PcmSelect>
+                                        </div>
+                                        <div className="col-6">
+                                            <label className="form-label small fw-semibold">Size (NPS)</label>
+                                            <input
+                                                type="text"
+                                                className="form-control pcm-code"
+                                                value={materialA?.size || materialB?.size || ''}
+                                                placeholder="Otomatis"
+                                                readOnly
+                                            />
+                                        </div>
+                                        <div className="col-6">
+                                            <label className="form-label small fw-semibold">Rating / Sch</label>
+                                            <input
+                                                type="text"
+                                                className="form-control pcm-code"
+                                                value={materialA?.rating_sch || materialB?.rating_sch || ''}
+                                                placeholder="Otomatis"
+                                                readOnly
+                                            />
+                                        </div>
+                                        <div className="col-12">
+                                            <small className="pcm-cell-sub">
+                                                Item, spec, dan size otomatis dari Engineering BOM.
+                                            </small>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                         <div className="col-12">
                             <small className="pcm-cell-sub">
-                                Lokasi shop/field ditentukan otomatis dari jenis pekerjaan yang dipilih.
+                                Lokasi Shop/Field otomatis sesuai Work Type.
                             </small>
                         </div>
                     </div>
@@ -424,6 +570,7 @@ export function FieldErectionTab({
                     submitting={loading}
                     submitLabel="Simpan Perubahan"
                 >
+                    <RepairReasonPanel joint={selectedJoint} formatDate={formatDateId} />
                     <div className="mb-3">
                         <label className="form-label small fw-semibold">Status Tahapan Joint</label>
                         <PcmSelect
@@ -444,14 +591,25 @@ export function FieldErectionTab({
                     </div>
                     {!selectedBolted && (
                         <>
-                            <div className="mb-3">
-                                <label className="form-label small fw-semibold">Welder Lapangan</label>
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    value={editData.welder}
-                                    onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                />
+                            <div className="row g-2 mb-3">
+                                <div className="col-6">
+                                    <MasterSelect
+                                        category="welder"
+                                        label="Welder Lapangan"
+                                        value={editData.welder}
+                                        onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                                        masters={masters}
+                                    />
+                                </div>
+                                <div className="col-6">
+                                    <MasterSelect
+                                        category="wps"
+                                        label="WPS"
+                                        value={editData.wps}
+                                        onChange={e => setEditData({ ...editData, wps: e.target.value })}
+                                        masters={masters}
+                                    />
+                                </div>
                             </div>
                             <div className="row g-2 mb-3">
                                 <div className="col-6">
@@ -480,6 +638,7 @@ export function FieldErectionTab({
                         editData={editData}
                         setEditData={setEditData}
                         showWelding={!selectedBolted}
+                        masters={masters}
                     />
                 </JointModal>
             )}

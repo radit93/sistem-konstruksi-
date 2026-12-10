@@ -2218,21 +2218,39 @@ class PcmContractTest extends TestCase
      * Joint lapangan baru dibuat dari sisi Fabrication (erection): project dan
      * shop/field diisi server dari drawing + jenis pekerjaan.
      */
+    /**
+     * Baris BOM untuk joint lapangan: materialnya wajib dipilih dari BOM drawing.
+     */
+    private function fieldJointBomRow(Drawing $drawing, string $itemNo, string $component, string $spec): BillOfMaterial
+    {
+        return BillOfMaterial::query()->create([
+            'project_id' => $drawing->project_id,
+            'drawing_id' => $drawing->id,
+            'spool_no' => 'SP-TEST',
+            'item_no' => $itemNo,
+            'component_type' => $component,
+            'description' => "{$component} 4\"",
+            'size' => '4"',
+            'material_spec' => $spec,
+            'qty' => 1,
+            'unit' => 'pcs',
+        ]);
+    }
+
     public function test_fabrication_creates_field_joint_with_automatic_repair_number(): void
     {
         $fab = $this->token('fabrication');
         $drawing = Drawing::query()->whereNotNull('project_id')->firstOrFail();
+        $pipe = $this->fieldJointBomRow($drawing, 'J-9101-A', 'Pipe', 'A106-B');
+        $flange = $this->fieldJointBomRow($drawing, 'J-9101-B', 'Flange', 'A105');
 
         $created = $this->postJson('/api/joints', [
             'drawing_no' => $drawing->drawing_no,
             'line_no' => 'TEST-LINE',
             'spool_no' => 'SP-TEST',
             'seq' => 9101,
-            'size_in' => 4,
-            'item_a' => 'Pipe',
-            'spec_a' => 'A106-B',
-            'item_b' => 'Flange',
-            'spec_b' => 'A105',
+            'bom_a_id' => $pipe->id,
+            'bom_b_id' => $flange->id,
             'erection_type' => 'ASSEMBLY',
             'joint_type' => 'BW',
             'status' => 'PLANNED',
@@ -2270,14 +2288,15 @@ class PcmContractTest extends TestCase
     {
         $fab = $this->token('fabrication');
         $drawing = Drawing::query()->whereNotNull('project_id')->firstOrFail();
+        $flange = $this->fieldJointBomRow($drawing, 'J-9102-A', 'Flange', 'A105');
+        $valve = $this->fieldJointBomRow($drawing, 'J-9102-B', 'Valve', 'A216 WCB');
 
         $created = $this->postJson('/api/joints', [
             'drawing_no' => $drawing->drawing_no,
             'spool_no' => 'SP-BOLT',
             'seq' => 9102,
-            'size_in' => 6,
-            'item_a' => 'Flange',
-            'item_b' => 'Valve',
+            'bom_a_id' => $flange->id,
+            'bom_b_id' => $valve->id,
             'erection_type' => 'BOLTED',
             'status' => 'PLANNED',
         ], ['Authorization' => "Bearer {$fab}"])->assertCreated()->json();
@@ -2564,7 +2583,8 @@ class PcmContractTest extends TestCase
         $fab = $this->token('fabrication');
         $this->getJson('/api/joints', ['Authorization' => "Bearer {$fab}"])->assertOk();
         $this->getJson('/api/inspections', ['Authorization' => "Bearer {$fab}"])->assertForbidden();
-        $this->getJson('/api/bill-of-materials', ['Authorization' => "Bearer {$fab}"])->assertForbidden();
+        // Fabrication membaca BOM untuk memilih material joint lapangan (Track J).
+        $this->getJson('/api/bill-of-materials', ['Authorization' => "Bearer {$fab}"])->assertOk();
     }
 
     public function test_track_c_material_receiving_rejects_negative_qty(): void
@@ -3087,6 +3107,7 @@ class PcmContractTest extends TestCase
             $this->assertSame('PLANNED', $created['status']);
 
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertStatus(422);
+            SystemParameter::create(['category' => 'welder', 'code' => 'W-1', 'name' => 'W-1', 'is_active' => true]);
             $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'welder' => 'W-1'])->assertOk()->assertJsonPath('welder', 'W-1');
             $this->assertNull($joint->fresh()->visual);
             $this->actAs('qaqc');

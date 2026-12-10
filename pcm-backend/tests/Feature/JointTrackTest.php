@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\BillOfMaterial;
 use App\Models\Department;
 use App\Models\Drawing;
 use App\Models\Inspection;
 use App\Models\Joint;
 use App\Models\Project;
+use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
@@ -83,6 +85,8 @@ class JointTrackTest extends TestCase
                 'project_id' => $drawing->project_id, 'pkg_no' => 'TP-J2-'.uniqid(), 'status' => 'READY_FOR_TEST',
             ]);
             $package->joints()->attach($joint->id);
+            $this->registerMaster('welder', ['W-02', 'W-03']);
+            $this->registerMaster('wps', ['WPS-99']);
             $this->actAs('fabrication');
 
             // Sebelum uji dimulai identitas masih bisa dikoreksi.
@@ -133,6 +137,131 @@ class JointTrackTest extends TestCase
         });
     }
 
+    public function test_welder_wps_process_and_inspector_must_come_from_master(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $joint = $this->makeJoint($drawing, ['status' => 'ISSUED', 'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA']);
+            $this->registerMaster('welder', ['W-11']);
+            $this->registerMaster('wps', ['WPS-11']);
+            $this->registerMaster('welding_process', ['GTAW']);
+            $this->registerMaster('qc_inspector', ['QC-11']);
+            SystemParameter::create(['category' => 'welder', 'code' => 'W-OFF', 'name' => 'W-OFF', 'is_active' => false]);
+            $this->actAs('fabrication');
+
+            foreach ([
+                'welder' => 'W-ASAL',
+                'repair_welder' => 'W-ASAL',
+                'wps' => 'WPS-ASAL',
+                'welding_process' => 'GTAW+SMAW',
+                'fitup_inspector' => 'QC-ASAL',
+            ] as $field => $value) {
+                $this->putJson("/api/joints/{$joint->id}", [$field => $value])
+                    ->assertStatus(422)->assertJsonValidationErrors($field);
+            }
+
+            // Master nonaktif diperlakukan sama dengan belum terdaftar.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-OFF'])
+                ->assertStatus(422)->assertJsonValidationErrors('welder');
+
+            // Nilai lama yang tidak diubah tetap boleh dikirim ulang oleh form.
+            $this->putJson("/api/joints/{$joint->id}", [
+                'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA', 'construction_remarks' => 'cek',
+            ])->assertOk();
+
+            $this->putJson("/api/joints/{$joint->id}", [
+                'welder' => 'W-11', 'repair_welder' => 'W-11', 'wps' => 'WPS-11',
+                'welding_process' => 'GTAW', 'fitup_inspector' => 'QC-11',
+            ])->assertOk()
+                ->assertJsonPath('welder', 'W-11')
+                ->assertJsonPath('wps', 'WPS-11')
+                ->assertJsonPath('welding_process', 'GTAW')
+                ->assertJsonPath('fitup_inspector', 'QC-11');
+
+            // Kosong tetap boleh: belum diketahui bukan berarti salah.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => ''])->assertOk();
+        });
+    }
+
+    public function test_new_field_joint_takes_line_no_from_its_drawing(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $drawing->update(['line_no' => '6"-P-1001-A1A']);
+            $pipe = $this->makeBomRow($drawing, ['component_type' => 'Pipe']);
+            $this->actAs('fabrication');
+
+            $created = $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no,
+                'seq' => 5, 'erection_type' => 'FILL_WELD', 'line_no' => 'KETIK-BEBAS',
+                'bom_a_id' => $pipe->id, 'bom_b_id' => $pipe->id,
+            ])->assertCreated()->json();
+
+            $this->assertSame('6"-P-1001-A1A', $created['line_no']);
+        });
+    }
+
+    public function test_new_field_joint_takes_its_materials_from_the_drawing_bom(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $pipe = $this->makeBomRow($drawing, ['component_type' => 'Pipe', 'size' => '1-1/2"', 'material_spec' => 'ASTM A106 Gr. B']);
+            $flange = $this->makeBomRow($drawing, ['item_no' => '2', 'component_type' => 'Flange WN', 'size' => '4"', 'material_spec' => 'ASTM A105']);
+            $otherDrawingRow = $this->makeBomRow($this->makeDrawing('J-DWG-LAIN'));
+            $this->actAs('fabrication');
+            $base = ['project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'spool_no' => 'SP-01', 'seq' => 7, 'erection_type' => 'ASSEMBLY'];
+
+            $this->postJson('/api/joints', $base + ['item_a' => 'Ketik bebas', 'spec_a' => 'Random'])
+                ->assertStatus(422)->assertJsonValidationErrors(['bom_a_id', 'bom_b_id']);
+
+            $this->postJson('/api/joints', $base + ['bom_a_id' => $pipe->id, 'bom_b_id' => $otherDrawingRow->id])
+                ->assertStatus(422)->assertJsonValidationErrors('bom_b_id');
+
+            $created = $this->postJson('/api/joints', $base + [
+                'bom_a_id' => $pipe->id, 'bom_b_id' => $flange->id, 'item_a' => 'Ketik bebas', 'size_in' => 99,
+            ])->assertCreated()->json();
+
+            $this->assertSame(['Pipe', 'ASTM A106 Gr. B', 'Flange WN', 'ASTM A105'], [$created['item_a'], $created['spec_a'], $created['item_b'], $created['spec_b']]);
+            $this->assertEqualsWithDelta(1.5, (float) $created['size_in'], 0.001);
+        });
+    }
+
+    public function test_fabrication_can_read_but_not_change_the_bom(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $row = $this->makeBomRow($drawing);
+            $this->actAs('fabrication');
+
+            $this->getJson('/api/bill-of-materials?drawing_id='.$drawing->id)
+                ->assertOk()->assertJsonFragment(['id' => $row->id]);
+            $this->putJson('/api/bill-of-materials/'.$row->id, ['qty' => 99])->assertForbidden();
+        });
+    }
+
+    public function test_joint_from_welding_map_does_not_guess_welding_process(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $this->postJson('/api/welding-maps', $this->mapPayload($drawing))->assertCreated();
+
+            $joint = Joint::where('drawing_no', $drawing->drawing_no)->firstOrFail();
+            $this->assertNull($joint->method);
+            $this->assertNull($joint->welding_process);
+        });
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     */
+    private function registerMaster(string $category, array $names): void
+    {
+        foreach ($names as $name) {
+            SystemParameter::create(['category' => $category, 'code' => $name, 'name' => $name, 'is_active' => true]);
+        }
+    }
+
     private function assertDuplicateRejected(\Closure $insert): void
     {
         DB::statement('SAVEPOINT joint_duplicate');
@@ -166,6 +295,27 @@ class JointTrackTest extends TestCase
         return Drawing::create([
             'project_id' => $project->id,
             'drawing_no' => $drawingNo,
+            'department_id' => Department::query()->where('code', 'ENG')->value('id'),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function makeBomRow(Drawing $drawing, array $attributes = []): BillOfMaterial
+    {
+        return BillOfMaterial::create($attributes + [
+            'project_id' => $drawing->project_id,
+            'drawing_id' => $drawing->id,
+            'spool_no' => 'SP-01',
+            'item_no' => '1',
+            'component_type' => 'Pipe',
+            'description' => 'Pipe 4" Sch 40',
+            'size' => '4"',
+            'rating_sch' => 'Sch 40',
+            'material_spec' => 'ASTM A106 Gr. B',
+            'qty' => 6,
+            'unit' => 'meter',
             'department_id' => Department::query()->where('code', 'ENG')->value('id'),
         ]);
     }

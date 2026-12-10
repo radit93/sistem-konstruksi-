@@ -4634,3 +4634,9 @@ input[style*="uppercase"]::placeholder {
         max-width: none;
     }
 }
+
+/* Kolom Aksi: tombol berjajar satu baris, tidak menumpuk dua baris.
+   Tabel tetap bisa digeser ke samping bila lebar. */
+.table td:has(> .btn + .btn) {
+    white-space: nowrap;
+}

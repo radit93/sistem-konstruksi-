@@ -27,7 +27,7 @@ export function ConstructionLayout({ projects, joints, user, onReload, activePro
                 joints={projectJoints}
                 user={user}
                 onReload={onReload}
-                projectSwitcher={(
+                projectBadge={(
                     <ConstructionActiveProject
                         projects={projects}
                         activeProjectId={activeProjectId}

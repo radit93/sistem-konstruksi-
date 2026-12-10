@@ -2,10 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
 import { formatDateId, toDateInput } from '../dates';
-import { jointLabel } from './FabricationTab';
+import { jointLabel, matchesSearch } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
-import { ConstructionPageHeader, IsoFilter, JointModal, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
+import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 import {
     ConstructionChecklistSection,
@@ -111,6 +111,11 @@ export function FieldErectionTab({
 
     const isoFilter = useIsoFilter(fieldJoints);
     const isoJoints = isoFilter.scoped;
+    const [search, setSearch] = useState('');
+    const visibleJoints = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return isoJoints.filter(joint => matchesSearch(joint, query));
+    }, [isoJoints, search]);
 
     const openEdit = (j) => {
         setError('');
@@ -212,12 +217,16 @@ export function FieldErectionTab({
                 description={`${pageDescription}.`}
                 actions={(
                     <>
+                        <ConstructionActiveProject
+                            projects={projects}
+                            activeProjectId={activeProjectId}
+                        />
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
-                            disabled={isoJoints.length === 0}
+                            disabled={visibleJoints.length === 0}
                             onClick={() => downloadConstructionCsv(
-                                isoJoints,
+                                visibleJoints,
                                 isFillPage ? 'construction-fill.csv' : 'field-erection.csv',
                                 isFillPage ? 'Data Construction Fill' : 'Data Field Erection'
                             )}
@@ -237,18 +246,14 @@ export function FieldErectionTab({
 
             <ConstructionKpiCards items={isoJoints} readyLabel="Kesiapan hydrotest" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
 
-            <div className="pcm-toolbar mb-3">
-                <div className="pcm-toolbar__grow">
-                    <ConstructionActiveProject
-                        projects={projects}
-                        activeProjectId={activeProjectId}
-                    />
-                    <IsoFilter {...isoFilter} total={fieldJoints.length} />
-                </div>
-                <span className="pcm-cell-sub">
-                    <strong>{isoJoints.length}</strong>{isoFilter.iso ? ` dari ${fieldJoints.length}` : ''} joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' / ')}
-                </span>
-            </div>
+            <JointToolbar
+                search={search}
+                setSearch={setSearch}
+                searchLabel={`Cari joint ${pageLabel}`}
+                isoFilter={isoFilter}
+                total={fieldJoints.length}
+                shown={visibleJoints.length}
+            />
 
             <div className="pcm-card">
                 <div className="table-responsive">
@@ -265,7 +270,7 @@ export function FieldErectionTab({
                             </tr>
                         </thead>
                         <tbody>
-                            {isoJoints.map(j => (
+                            {visibleJoints.map(j => (
                                 <tr key={j.id}>
                                     <td className="ps-3">
                                         <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>
@@ -302,11 +307,15 @@ export function FieldErectionTab({
                                     </td>
                                 </tr>
                             ))}
-                            {fieldJoints.length === 0 && (
+                            {visibleJoints.length === 0 && (
                                 <tr>
                                     <td colSpan="7" className="text-center py-4 pcm-cell-sub">
-                                        Belum ada joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' atau ')} di project ini.
-                                        {canEdit && <> Gunakan <strong>Tambah Joint</strong> untuk membuatnya.</>}
+                                        {fieldJoints.length === 0 ? (
+                                            <>
+                                                Belum ada joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' atau ')} di project ini.
+                                                {canEdit && <> Gunakan <strong>Tambah Joint</strong> untuk membuatnya.</>}
+                                            </>
+                                        ) : 'Tidak ada joint yang cocok dengan pencarian atau filter isometrik.'}
                                     </td>
                                 </tr>
                             )}

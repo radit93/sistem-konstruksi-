@@ -2872,6 +2872,64 @@ a:active,
     justify-content: center;
 }
 
+/* Toolbar layar Fabrication (Construction Shop, Fill, Field Erection).
+   Ukuran sama dengan toolbar Welding Map: semua kontrol 40px, dropdown
+   lebar tetap, jumlah joint lebar tetap, jadi tidak bergeser saat filter
+   atau angka berubah. */
+.pcm-jointbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: .75rem;
+}
+
+.pcm-jointbar__search.pcm-search {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+}
+
+.pcm-jointbar .pcm-filter-input,
+.pcm-jointbar .pcm-searchselect__input {
+    height: 40px !important;
+    min-height: 40px !important;
+    box-sizing: border-box !important;
+    font-size: .875rem;
+}
+
+.pcm-jointbar__iso.pcm-searchselect {
+    flex: 0 0 17rem;
+    width: 17rem;
+}
+
+.pcm-jointbar__iso .pcm-searchselect__input {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pcm-jointbar__count {
+    flex: 0 0 7.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+    .pcm-jointbar {
+        flex-wrap: wrap;
+    }
+
+    .pcm-jointbar__search.pcm-search,
+    .pcm-jointbar__iso.pcm-searchselect {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .pcm-jointbar__count {
+        flex: 1 1 100%;
+        text-align: left;
+    }
+}
+
 /* Material A/B: Material Group, Kategori, Size, Sch, Spesifikasi sejajar. */
 .wm-form-grid--5 {
     grid-template-columns: repeat(5, minmax(0, 1fr));

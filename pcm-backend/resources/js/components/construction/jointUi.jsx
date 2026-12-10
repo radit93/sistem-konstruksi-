@@ -139,19 +139,56 @@ export function useIsoFilter(items) {
 
 export function IsoFilter({ iso, setIso, options, total }) {
     return (
-        <div style={{ minWidth: '16rem' }}>
-            <PcmSelect
-                value={iso}
-                onChange={(e) => setIso(e.target.value)}
-                ariaLabel="Filter isometrik"
-            >
-                <option value="">Semua isometrik ({total} joint)</option>
-                {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.value} ({option.count} joint)
-                    </option>
-                ))}
-            </PcmSelect>
+        <PcmSelect
+            className="pcm-jointbar__iso"
+            value={iso}
+            onChange={(e) => setIso(e.target.value)}
+            ariaLabel="Filter isometrik"
+        >
+            <option value="">Semua isometrik ({total})</option>
+            {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                    {option.value} ({option.count})
+                </option>
+            ))}
+        </PcmSelect>
+    );
+}
+
+function IconSearch() {
+    return (
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
+        </svg>
+    );
+}
+
+/**
+ * Toolbar seragam untuk Construction Shop, Construction Fill, dan Field
+ * Erection: cari, filter isometrik, dan jumlah joint. Ukuran kontrol tetap
+ * (tinggi 40px, dropdown 17rem) seperti toolbar Welding Map Engineering,
+ * jadi tidak bergeser saat pilihan atau angka berubah.
+ */
+export function JointToolbar({ search, setSearch, searchLabel, isoFilter, total, shown }) {
+    return (
+        <div className="pcm-toolbar pcm-jointbar mb-3">
+            <div className="pcm-search pcm-jointbar__search">
+                <span className="pcm-search__icon"><IconSearch /></span>
+                <input
+                    type="search"
+                    className="form-control form-control-sm pcm-filter-input"
+                    placeholder="Cari drawing, line, spool, seq, welder, atau komponen"
+                    aria-label={searchLabel}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                />
+            </div>
+            <IsoFilter {...isoFilter} total={total} />
+            <span className="pcm-count pcm-jointbar__count" aria-live="polite">
+                <strong>{shown}</strong> / {total} joint
+            </span>
         </div>
     );
 }

@@ -15,21 +15,21 @@ import {
     pickConstructionFields,
     useJointMasters
 } from './ConstructionChecklist';
-import { ConstructionPageHeader, IsoFilter, JointModal, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
+import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
 const isShop = j => (j.shop_field || '').toLowerCase() === 'shop';
 export const jointLabel = j => j.spool_no || `#${j.seq ?? j.id}`;
 
-const matchesSearch = (joint, query) => {
+export const matchesSearch = (joint, query) => {
     if (!query) return true;
     return [joint.drawing_no, joint.line_no, joint.spool_no, joint.welder, joint.item_a, joint.item_b]
         .some(value => String(value || '').toLowerCase().includes(query))
         || String(joint.seq ?? '').includes(query);
 };
 
-export function FabricationTab({ joints, user, onReload, projectSwitcher = null }) {
+export function FabricationTab({ joints, user, onReload, projectBadge = null }) {
     const [search, setSearch] = useState('');
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
@@ -92,6 +92,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                 description="Fabrikasi spool di bengkel (shop weld): fit-up, welder, dan tanggal pengelasan per joint."
                 actions={(
                     <>
+                        {projectBadge}
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
@@ -107,25 +108,14 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
 
             <ConstructionKpiCards items={isoJoints} readyLabel="Siap kirim ke lapangan" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
 
-            <div className="pcm-toolbar mb-3">
-                <div className="pcm-toolbar__grow">
-                    <input
-                        type="search"
-                        className="form-control form-control-sm"
-                        style={{ maxWidth: '26rem' }}
-                        placeholder="Cari drawing, line, spool, seq, welder, atau komponen"
-                        aria-label="Cari joint Construction Shop"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                    />
-                    <IsoFilter {...isoFilter} total={shopJoints.length} />
-                    {projectSwitcher}
-                </div>
-                <span className="pcm-cell-sub">
-                    Menampilkan <strong>{filtered.length}</strong> dari {shopJoints.length} joint
-                    {isoFilter.iso ? ` · isometrik ${isoFilter.iso}` : ''}
-                </span>
-            </div>
+            <JointToolbar
+                search={search}
+                setSearch={setSearch}
+                searchLabel="Cari joint Construction Shop"
+                isoFilter={isoFilter}
+                total={shopJoints.length}
+                shown={filtered.length}
+            />
 
             <div className="pcm-card">
                 <div className="table-responsive">

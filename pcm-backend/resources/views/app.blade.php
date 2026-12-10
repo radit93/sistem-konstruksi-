@@ -100,9 +100,10 @@
 
     <!-- React App Bundle. Versi ikut waktu ubah berkas supaya browser tidak
          memakai bundel lama setelah deploy. -->
-    {{-- Tombol auto login demo hanya aktif jika APP_ENV=local DAN PCM_DEMO_LOGIN=true,
-         supaya password demo tidak pernah terkirim ke staging/produksi atau lokal tanpa flag eksplisit. --}}
-    @if(app()->isLocal() && config('app.demo_login'))
+    {{-- Tombol auto login demo aktif bila PCM_DEMO_LOGIN=true, di lokal maupun
+         server. Password demo ikut terkirim ke setiap pengunjung halaman login,
+         jadi matikan flag ini di server yang memakai data sungguhan. --}}
+    @if(config('app.demo_login'))
         @php
             $demoAccounts = [
                 ['email' => 'superadmin@pcm.local', 'label' => 'Super Admin'],

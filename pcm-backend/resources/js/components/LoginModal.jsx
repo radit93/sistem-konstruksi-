@@ -116,7 +116,7 @@ export function LoginModal({ onLoginSuccess }) {
                 {demoAccounts.length > 0 && (
                     <section className="pcm-login__demo" aria-labelledby="pcm-login-demo-title">
                         <h2 id="pcm-login-demo-title" className="pcm-login__demo-title">
-                            Auto login demo <span>(lokal)</span>
+                            Auto login demo
                         </h2>
                         <div className="pcm-login__demo-grid">
                             {demoAccounts.map((account) => (

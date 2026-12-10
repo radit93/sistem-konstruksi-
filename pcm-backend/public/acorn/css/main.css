@@ -4362,3 +4362,22 @@ input[style*="uppercase"]::placeholder {
 .btn-close.btn-close-white {
     filter: invert(1) grayscale(1) brightness(2);
 }
+
+@media (max-width: 575.98px) {
+    /* Angka ringkas QA/QC & Test Package: grid 2 kolom yang rata. */
+    .pcm-qc-stats {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .pcm-qc-stats > * {
+        min-width: 0 !important;
+    }
+
+    /* Dropdown filter selebar layar. */
+    .pcm-qc-toolbar > .pcm-searchselect {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+}

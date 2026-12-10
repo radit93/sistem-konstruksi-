@@ -4,7 +4,7 @@ import { confirmDelete } from '../../confirm';
 import { SearchSelect } from '../SearchSelect';
 import { buildPlantAreaOptions } from '../masterParameters';
 import {
-    DateRangeFilter, EmptyState, Field, FilterField, HseFilters, HseModal, PhotoLink, SHIFTS,
+    DateRangeFilter, EmptyState, Field, FilterField, HseFilters, HseModal, LocationSelect, PhotoLink, SHIFTS,
     SectionToolbar, fmtDate, fmtNumber, inDateRange, labelOf, matchesSearch,
     submitHseForm, today, useHseFilters,
 } from './HseShared';
@@ -264,10 +264,10 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                         </Field>
 
                         <Field label="Lokasi">
-                            <input
-                                className="form-control"
+                            <LocationSelect
                                 value={form.location}
-                                onChange={(event) => setForm({ ...form, location: event.target.value })}
+                                onChange={(value) => setForm({ ...form, location: value })}
+                                existingValues={editing?.location ? [editing.location] : []}
                             />
                         </Field>
 

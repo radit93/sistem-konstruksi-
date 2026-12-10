@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
-    DateRangeFilter, EmptyState, Field, HseFilters, HseModal, LOG_KINDS, LOG_STATUS,
+    DateRangeFilter, EmptyState, Field, HAZARD_SEVERITIES, HseFilters, HseModal, LOG_KINDS, LOG_STATUS, LocationSelect,
     PhotoLink, SectionToolbar, StatusBadge, StatusFilter, fmtDate, inDateRange, labelOf,
     matchesSearch, submitHseForm, today, useHseFilters,
 } from './HseShared';
@@ -17,6 +17,7 @@ const emptyForm = () => ({
     status: 'open',
     pic: '',
     due_date: '',
+    is_lti: false,
 });
 
 const KIND_TONE = {
@@ -66,6 +67,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
             status: row.status || 'open',
             pic: row.pic || '',
             due_date: row.due_date ? String(row.due_date).slice(0, 10) : '',
+            is_lti: Boolean(row.is_lti),
         });
         setPhoto(null);
         setError('');
@@ -175,6 +177,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                         <span className={`pcm-chip ${KIND_TONE[row.kind] || 'pcm-chip--neutral'}`}>
                                             {labelOf(LOG_KINDS, row.kind)}
                                         </span>
+                                        {row.is_lti && <div className="pcm-chip pcm-chip--danger mt-1">LTI</div>}
                                     </td>
                                     <td style={{ minWidth: 220 }}>
                                         <div className="text-dark">{row.description || '-'}</div>
@@ -244,13 +247,32 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                         </Field>
 
                         <Field label="Lokasi / area">
-                            <input
-                                className="form-control"
-                                placeholder="Contoh: Shop Fabrikasi / Line MPP-AB"
+                            <LocationSelect
                                 value={form.location}
-                                onChange={(event) => setForm({ ...form, location: event.target.value })}
+                                onChange={(value) => setForm({ ...form, location: value })}
+                                existingValues={editing?.location ? [editing.location] : []}
+                                ariaLabel="Lokasi / area"
                             />
                         </Field>
+
+                        {form.kind === 'incident' && (
+                            <Field
+                                label="Lost Time Injury (LTI)"
+                                className="col-12"
+                                hint="Centang bila korban kehilangan hari kerja. LTI mereset hitungan safe man-hours."
+                            >
+                                <div className="form-check">
+                                    <input
+                                        id="hse-log-lti"
+                                        type="checkbox"
+                                        className="form-check-input"
+                                        checked={form.is_lti}
+                                        onChange={(event) => setForm({ ...form, is_lti: event.target.checked })}
+                                    />
+                                    <label className="form-check-label" htmlFor="hse-log-lti">Insiden ini LTI</label>
+                                </div>
+                            </Field>
+                        )}
 
                         <Field label="Tingkat keparahan">
                             <select
@@ -258,10 +280,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                 value={form.severity}
                                 onChange={(event) => setForm({ ...form, severity: event.target.value })}
                             >
-                                <option value="LOW">Low</option>
-                                <option value="MEDIUM">Medium</option>
-                                <option value="HIGH">High</option>
-                                <option value="CRITICAL">Critical</option>
+                                {HAZARD_SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                             </select>
                         </Field>
 

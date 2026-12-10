@@ -51,6 +51,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/overview', [CrudController::class, 'overview']);
     Route::get('/hse-summary', [CrudController::class, 'hseSummary']);
     Route::get('/hse-pic-options', [CrudController::class, 'hsePicOptions']);
+    Route::get('/hse-options', [CrudController::class, 'hseOptions']);
     Route::post('/hse-permits/{id}/approve', [CrudController::class, 'approveHsePermit']);
     Route::post('/hse-permits/{id}/reject', [CrudController::class, 'rejectHsePermit']);
     Route::get('/material-requirements', [CrudController::class, 'materialRequirements']);

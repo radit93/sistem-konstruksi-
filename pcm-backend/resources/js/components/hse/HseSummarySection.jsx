@@ -113,6 +113,7 @@ export function HseSummarySection({
     const tbm = summary.tbm || {};
     const hazard = summary.hazards || {};
     const permit = summary.permits || {};
+    const lti = summary.lti || {};
 
     const overdueRows = hazards.filter(isOverdue);
     const expiringRows = permits.filter((row) => {
@@ -128,11 +129,14 @@ export function HseSummarySection({
             {periodCard}
 
             <div className="row g-3 mb-4">
+                {/* Safe man-hours dihitung sejak LTI terakhir (log insiden bertanda LTI). */}
                 <KpiCard
                     label="Safe man-hours"
-                    value={fmtNumber(manhours.total, 2)}
+                    value={fmtNumber(lti.since_last_lti ?? manhours.total, 2)}
                     unit="jam"
-                    note={`${fmtNumber(manhours.this_month, 2)} jam bulan ini · ${manhours.days_recorded || 0} hari tercatat`}
+                    note={lti.last_lti_date
+                        ? `Sejak LTI terakhir ${fmtDate(lti.last_lti_date)} · ${fmtNumber(lti.days_without_lti, 0)} hari tanpa LTI`
+                        : `Belum ada LTI · ${fmtNumber(manhours.this_month, 2)} jam bulan ini · ${manhours.days_recorded || 0} hari tercatat`}
                 />
                 <KpiCard
                     label="Toolbox meeting"

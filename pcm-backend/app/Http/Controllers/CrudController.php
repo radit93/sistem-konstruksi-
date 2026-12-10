@@ -40,11 +40,13 @@ use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
+use App\Services\HseService;
 use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
 use App\Support\MaterialText;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -337,6 +339,9 @@ class CrudController extends Controller
         // Construction harus terlihat oleh HSE dan sebaliknya. Hak tulis tetap
         // dijaga per baris di updateHseHazard().
         'hse-hazards' => ['hse.view', 'hse.hazard.report'],
+        // D-4 (a): pelaksana melihat register permit HSE agar tahu izin yang
+        // aktif. Hak ubah tetap dibatasi per baris (permit milik sendiri).
+        'hse-permits' => ['hse.view', 'hse.permit.request'],
     ];
 
     /**
@@ -346,6 +351,7 @@ class CrudController extends Controller
     private array $crossDepartmentWrite = [
         'joints' => 'joint.cross',
         'material-inspections' => 'material_inspection.write',
+        'hse-permits' => ['hse.write', 'hse.permit.request'],
     ];
 
     /**
@@ -363,7 +369,7 @@ class CrudController extends Controller
         'inspections' => ['inspection.view', 'inspection.write'],
         'test-packages' => ['testpackage.view', 'testpackage.write', 'inspection.view', 'inspection.write'],
         'hse' => ['hse.view', 'hse.write'],
-        'hse-permits' => ['hse.view', 'hse.write'],
+        'hse-permits' => ['hse.view', 'hse.write', 'hse.permit.request'],
         'hse-hazards' => ['hse.view', 'hse.write', 'hse.hazard.report'],
         'hse-tbm' => ['hse.view', 'hse.write'],
         'hse-manhours' => ['hse.view', 'hse.write'],
@@ -440,6 +446,11 @@ class CrudController extends Controller
         if ($res === 'joints' && $action === 'update'
             && ! $user->hasPermission($permission)
             && $user->hasPermission('testpackage.write')) {
+            return;
+        }
+
+        if ($res === 'hse-permits' && ! $user->hasPermission($permission)
+            && $user->hasPermission('hse.permit.request')) {
             return;
         }
 
@@ -725,7 +736,7 @@ class CrudController extends Controller
                 $q->where('severity', $request->severity);
             }
             if ($request->boolean('overdue')) {
-                $q->where('status', '!=', 'CLOSED')
+                $q->whereIn('status', ['OPEN', 'IN_PROGRESS', 'REOPENED'])
                     ->whereNotNull('due_date')
                     ->whereDate('due_date', '<', now(self::HSE_TIMEZONE)->toDateString());
             }
@@ -742,6 +753,7 @@ class CrudController extends Controller
                 });
             }
         } elseif ($res === 'hse-permits') {
+            app(HseService::class)->expirePermits();
             if ($request->filled('status')) {
                 $q->where('status', $request->status);
             }
@@ -1265,8 +1277,21 @@ class CrudController extends Controller
                 ],
             ];
 
+            if ($res === 'hse-permits' && ! $request->user()->hasPermission('hse.write')
+                && trim((string) ($data['applicant_name'] ?? '')) === '') {
+                // Pemohon (D-4) yang tidak mengisi nama tercatat atas nama akunnya.
+                $data['applicant_name'] = $request->user()->name;
+                $request->merge(['applicant_name' => $data['applicant_name']]);
+            }
+
             if (isset($hseRules[$res])) {
                 $request->validate($hseRules[$res]);
+            }
+
+            $this->assertHseCodes($res, $data);
+
+            if ($res === 'hse') {
+                $data['is_lti'] = ($data['kind'] ?? null) === 'incident' && filter_var($data['is_lti'] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
 
             if (empty($data['project_id'])) {
@@ -1293,6 +1318,9 @@ class CrudController extends Controller
             }
 
             if ($res === 'hse-permits') {
+                // Permit milik modul HSE walau diajukan pelaksana (D-4), supaya
+                // tetap muncul di register HSE.
+                $data['department_id'] = Department::query()->where('code', 'HSE')->value('id');
                 // Permit baru selalu PENDING; persetujuan hanya lewat endpoint approve.
                 $data['status'] = 'PENDING';
                 $data['approved_by'] = null;
@@ -1420,20 +1448,21 @@ class CrudController extends Controller
             $data['total_budget'] = $this->computeBudgetTotal($data);
         }
 
-        try {
-            $obj = DB::transaction(function () use ($model, $data, $res) {
-                $created = $model::create($data);
+        $numberColumn = ['hse' => 'log_no', 'hse-permits' => 'permit_no', 'hse-hazards' => 'hazard_no'][$res] ?? null;
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $obj = $this->createRecord($model, $data, $res);
+                break;
+            } catch (QueryException $exception) {
+                if ($numberColumn && $attempt < 3
+                    && app(HseService::class)->isDuplicateNumber($exception, $numberColumn)) {
+                    $prefix = preg_replace('/\d+$/', '', (string) $data[$numberColumn]);
+                    $data[$numberColumn] = app(HseService::class)->nextNumber($model, $numberColumn, $prefix);
 
-                if ($res === 'welding-maps') {
-                    $this->syncWeldingMapToJoint($created);
-                } elseif ($res === 'drawings') {
-                    $this->syncFitupSpecsToBom($created);
+                    continue;
                 }
-
-                return $created;
-            });
-        } catch (QueryException $exception) {
-            $this->throwDuplicateException($exception);
+                $this->throwDuplicateException($exception);
+            }
         }
 
         if ($res === 'joints') {
@@ -1444,6 +1473,25 @@ class CrudController extends Controller
         }
 
         return response()->json($obj, 201);
+    }
+
+    /**
+     * @param  class-string<Model>  $model
+     * @param  array<string, mixed>  $data
+     */
+    private function createRecord(string $model, array $data, string $res): Model
+    {
+        return DB::transaction(function () use ($model, $data, $res) {
+            $created = $model::create($data);
+
+            if ($res === 'welding-maps') {
+                $this->syncWeldingMapToJoint($created);
+            } elseif ($res === 'drawings') {
+                $this->syncFitupSpecsToBom($created);
+            }
+
+            return $created;
+        });
     }
 
     public function update(Request $request, string $res, int $id)
@@ -1495,6 +1543,16 @@ class CrudController extends Controller
             return $this->updateTestPackage($request, $obj, $data);
         }
 
+        if (in_array($res, ['hse', 'hse-permits', 'hse-tbm'], true)) {
+            $this->assertHseCodes($res, $data, $obj->getAttributes());
+        }
+
+        if ($res === 'hse' && (array_key_exists('is_lti', $data) || array_key_exists('kind', $data))) {
+            $kind = $data['kind'] ?? $obj->kind;
+            $data['is_lti'] = $kind === 'incident'
+                && filter_var($data['is_lti'] ?? $obj->is_lti, FILTER_VALIDATE_BOOLEAN);
+        }
+
         if ($res === 'hse-permits') {
             $data = $this->prepareHsePermitUpdate($request, $obj, $data);
         }
@@ -1534,6 +1592,12 @@ class CrudController extends Controller
             if ($res === 'hse-tbm' && is_string($data['attendee_list'] ?? null)) {
                 $decoded = json_decode($data['attendee_list'], true);
                 $data['attendee_list'] = is_array($decoded) ? $decoded : null;
+            }
+            // Sama dengan saat membuat: jumlah kosong diisi dari daftar hadir.
+            if ($res === 'hse-tbm'
+                && empty($data['attendees_count'])
+                && is_array($data['attendee_list'] ?? null)) {
+                $data['attendees_count'] = count($data['attendee_list']);
             }
             $data = $this->storeHseUpload($request, $data, 'photo_file', 'photo_path');
         }
@@ -1874,7 +1938,10 @@ class CrudController extends Controller
         $hazard = $this->scope($request, HseHazard::query(), 'hse-hazards')->findOrFail($id);
 
         $isHse = $user->hasPermission('hse.write') || $user->hasPermission('hse.approve');
-        $isPic = $hazard->pic_user_id !== null && (int) $hazard->pic_user_id === (int) $user->id;
+        $canVerify = $user->hasPermission('hse.approve');
+        $isPic = $hazard->pic_user_id !== null
+            && (int) $hazard->pic_user_id === (int) $user->id
+            && $user->hasPermission('hse.hazard.respond');
 
         abort_unless(
             $isHse || $isPic,
@@ -1896,9 +1963,15 @@ class CrudController extends Controller
             $data = array_intersect_key($data, array_flip([
                 'corrective_action', 'status', 'photo_after_file',
             ]));
+        } else {
+            $this->assertHseCodes('hse-hazards', $data, $hazard->getAttributes());
         }
 
         $nextStatus = $data['status'] ?? null;
+        if ($nextStatus === $hazard->status) {
+            $nextStatus = null;
+            unset($data['status']);
+        }
 
         if ($nextStatus !== null
             && ! in_array($nextStatus, ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED'], true)) {
@@ -1913,6 +1986,22 @@ class CrudController extends Controller
 
         if ($nextStatus !== null && ! $isHse && ! in_array($nextStatus, ['IN_PROGRESS', 'RESOLVED'], true)) {
             abort(403, 'PIC hanya dapat memulai atau menyelesaikan tindakan perbaikan.');
+        }
+
+        // Penutupan dan pembukaan kembali hanya lewat verifikasi HSE, setelah
+        // PIC menandai temuan selesai (Resolved) beserta bukti perbaikan.
+        if (in_array($nextStatus, ['CLOSED', 'REOPENED'], true)) {
+            abort_unless($canVerify, 403, 'Hanya HSE dengan hak verifikasi yang dapat menutup atau membuka kembali temuan.');
+        }
+        if ($nextStatus === 'CLOSED' && $hazard->status !== 'RESOLVED') {
+            throw ValidationException::withMessages([
+                'status' => 'Temuan hanya bisa ditutup setelah PIC menandai Resolved.',
+            ]);
+        }
+        if ($nextStatus === 'REOPENED' && ! in_array($hazard->status, ['RESOLVED', 'CLOSED'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Hanya temuan Resolved atau Closed yang bisa dibuka kembali.',
+            ]);
         }
 
         if (in_array($nextStatus, ['RESOLVED', 'CLOSED'], true)) {
@@ -1988,6 +2077,22 @@ class CrudController extends Controller
             'status' => ['sometimes', 'in:PENDING,APPROVED,REJECTED,CLOSED'],
         ]);
 
+        // D-4 (a): pemohon hanya mengubah permit miliknya. Isi permit bisa
+        // diubah selama belum disetujui; setelah disetujui pemohon hanya
+        // boleh menutupnya ketika pekerjaan selesai.
+        if (! $request->user()->hasPermission('hse.write')) {
+            $this->assertOwnPermit($request, $permit);
+            $closing = ($data['status'] ?? null) === 'CLOSED';
+            if (! $closing && ! in_array($permit->status, ['PENDING', 'REJECTED'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Permit yang sudah disetujui tidak bisa diubah pemohon. Ajukan permit baru bila lingkup berubah.',
+                ]);
+            }
+            if ($closing) {
+                $data = ['status' => 'CLOSED'];
+            }
+        }
+
         unset($data['approved_by'], $data['approved_at'], $data['permit_no'], $data['created_by']);
 
         $validFrom = Carbon::parse($data['valid_from'] ?? $permit->valid_from);
@@ -2011,10 +2116,18 @@ class CrudController extends Controller
             ]);
         }
 
-        if ($next === 'CLOSED' && $permit->status !== 'APPROVED') {
+        if ($next === 'CLOSED' && ! in_array($permit->status, HseService::PERMIT_LIVE, true)) {
             throw ValidationException::withMessages([
                 'status' => 'Permit hanya bisa ditutup setelah disetujui.',
             ]);
+        }
+
+        // Permit ditolak yang diperbaiki, atau permit kedaluwarsa yang
+        // diperpanjang, kembali menunggu persetujuan HSE.
+        if (! array_key_exists('status', $data)
+            && ($permit->status === 'REJECTED' || ($permit->status === 'EXPIRED' && $validTo->isFuture()))) {
+            $next = 'PENDING';
+            $data['rejection_reason'] = null;
         }
 
         $termsChanged = ! $validFrom->equalTo(Carbon::parse($permit->valid_from))
@@ -2135,12 +2248,69 @@ class CrudController extends Controller
             'Akses ditolak: butuh izin hse.write atau hse.approve'
         );
 
+        // PIC dibatasi ke anggota project bila project punya daftar anggota.
+        // Email ikut dikirim supaya dua akun bernama sama bisa dibedakan.
+        $projectId = $request->filled('project_id') ? (int) $request->project_id : null;
+        $memberIds = $projectId
+            ? ProjectMember::query()->where('project_id', $projectId)->pluck('user_id')
+            : collect();
+
         return response()->json(
             User::query()
                 ->where('is_active', true)
+                ->when($memberIds->isNotEmpty(), fn ($query) => $query->whereIn('id', $memberIds))
                 ->with('department:id,code,name')
                 ->orderBy('name')
-                ->get(['id', 'name', 'role', 'department_id'])
+                ->get(['id', 'name', 'email', 'role', 'department_id'])
+        );
+    }
+
+    /**
+     * Daftar pilihan HSE dari master (system_parameters), dipakai form dan
+     * validasi server agar keduanya selalu sama.
+     */
+    public function hseOptions(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user && collect(['hse.view', 'hse.write', 'hse.hazard.report', 'hse.permit.request'])
+                ->some(fn ($permission) => $user->hasPermission($permission)),
+            403,
+            'Akses ditolak: butuh akses modul HSE.'
+        );
+
+        return response()->json(app(HseService::class)->options());
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $current
+     */
+    private function assertHseCodes(string $res, array $data, array $current = []): void
+    {
+        $fields = [
+            'hse' => ['kind' => 'log_kinds'],
+            'hse-permits' => ['permit_type' => 'permit_types'],
+            'hse-hazards' => ['category' => 'hazard_categories', 'severity' => 'hazard_severities'],
+            'hse-tbm' => ['shift' => 'shifts'],
+        ][$res] ?? [];
+
+        if ($fields) {
+            app(HseService::class)->assertCodes($data, $fields, $current);
+        }
+    }
+
+    private function assertOwnPermit(Request $request, HsePermit $permit): void
+    {
+        $user = $request->user();
+        if ($user->hasPermission('hse.write')) {
+            return;
+        }
+
+        abort_unless(
+            (int) $permit->created_by === (int) $user->id,
+            403,
+            'Akses ditolak: pemohon hanya dapat mengelola permit yang diajukannya sendiri.'
         );
     }
 
@@ -2166,11 +2336,15 @@ class CrudController extends Controller
 
         $openStatuses = ['OPEN', 'IN_PROGRESS', 'REOPENED'];
         $today = now(self::HSE_TIMEZONE)->toDateString();
+        $month = now(self::HSE_TIMEZONE);
+        $service = app(HseService::class);
+        $service->expirePermits($projectId);
 
         $hazards = $withProject($this->scope($request, HseHazard::query(), 'hse-hazards'));
         $permits = $withProject($this->scope($request, HsePermit::query(), 'hse-permits'));
         $tbm = $withProject($this->scope($request, HseTbm::query(), 'hse-tbm'));
         $manhours = $withProject($this->scope($request, HseManhour::query(), 'hse-manhours'));
+        $logs = $withProject($this->scope($request, HseLog::query(), 'hse'));
 
         return response()->json([
             'project_id' => $projectId,
@@ -2198,17 +2372,13 @@ class CrudController extends Controller
                         $query->whereNull('valid_to')->orWhere('valid_to', '>=', now());
                     })
                     ->count(),
-                'expired' => (clone $permits)
-                    ->where('status', 'APPROVED')
-                    ->whereNotNull('valid_to')
-                    ->where('valid_to', '<', now())
-                    ->count(),
+                'expired' => (clone $permits)->where('status', 'EXPIRED')->count(),
             ],
             'tbm' => [
                 'total' => (clone $tbm)->count(),
                 'this_month' => (clone $tbm)
-                    ->whereYear('tbm_date', now()->year)
-                    ->whereMonth('tbm_date', now()->month)
+                    ->whereYear('tbm_date', $month->year)
+                    ->whereMonth('tbm_date', $month->month)
                     ->count(),
                 'last_date' => (clone $tbm)->max('tbm_date'),
                 'attendees_total' => (int) (clone $tbm)->sum('attendees_count'),
@@ -2216,25 +2386,18 @@ class CrudController extends Controller
             'manhours' => [
                 'total' => round((float) (clone $manhours)->sum('manhours'), 2),
                 'this_month' => round((float) (clone $manhours)
-                    ->whereYear('work_date', now()->year)
-                    ->whereMonth('work_date', now()->month)
+                    ->whereYear('work_date', $month->year)
+                    ->whereMonth('work_date', $month->month)
                     ->sum('manhours'), 2),
                 'days_recorded' => (clone $manhours)->distinct()->count('work_date'),
             ],
+            'lti' => $service->safeManhours($logs, $manhours),
         ]);
     }
 
     private function nextHseNumber(string $modelClass, string $column, string $prefix): string
     {
-        $sequence = $modelClass::query()->where($column, 'like', $prefix.'%')->count() + 1;
-
-        do {
-            $number = $prefix.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
-            $exists = $modelClass::query()->where($column, $number)->exists();
-            $sequence++;
-        } while ($exists);
-
-        return $number;
+        return app(HseService::class)->nextNumber($modelClass, $column, $prefix);
     }
 
     public function downloadDrawingFile(Request $request, int $id): StreamedResponse
@@ -2557,9 +2720,18 @@ class CrudController extends Controller
             return $this->destroyInspection($obj);
         }
 
-        if ($res === 'hse-permits' && in_array($obj->status, ['APPROVED', 'CLOSED'], true)) {
+        if ($res === 'hse-permits') {
+            if (in_array($obj->status, ['APPROVED', 'EXPIRED', 'CLOSED'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Permit yang sudah disetujui atau ditutup tidak bisa dihapus.',
+                ]);
+            }
+            $this->assertOwnPermit($request, $obj);
+        }
+
+        if ($res === 'hse-hazards' && $obj->status === 'CLOSED') {
             throw ValidationException::withMessages([
-                'status' => 'Permit yang sudah disetujui atau ditutup tidak bisa dihapus.',
+                'status' => 'Temuan yang sudah diverifikasi dan ditutup tidak bisa dihapus. Buka kembali bila perlu dikoreksi.',
             ]);
         }
 

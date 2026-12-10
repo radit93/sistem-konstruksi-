@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
-    DateRangeFilter, EmptyState, Field, HseFilters, HseModal, PhotoLink, PERMIT_STATUS, PERMIT_TYPES,
+    DateRangeFilter, EmptyState, Field, HseFilters, HseModal, LineSelect, LocationSelect, PhotoLink,
+    PERMIT_STATUS, PERMIT_TYPES,
     SectionToolbar, StatusBadge, StatusFilter, fmtDateTime, fromInputDateTime, inDateRange, labelOf,
     localDateOf, matchesSearch, submitHseForm, toInputDateTime, useHseFilters,
 } from './HseShared';
 
 const emptyForm = () => ({
-    permit_type: 'HOT_WORK',
+    permit_type: '',
     work_location: '',
     line_no: '',
     work_scope: '',
@@ -20,13 +21,21 @@ const emptyForm = () => ({
     notes: '',
 });
 
+/* Server mengubah APPROVED yang lewat masa berlaku menjadi EXPIRED; cek
+   waktu di browser menutup jeda sampai data dimuat ulang. */
 const isPermitExpired = (row) => {
+    if (row.status === 'EXPIRED') return true;
     if (row.status !== 'APPROVED' || !row.valid_to) return false;
     const end = new Date(row.valid_to).getTime();
     return !Number.isNaN(end) && end < Date.now();
 };
 
-export function HsePermitSection({ rows = [], project, canEdit, canApprove, onReload, onPrint }) {
+export function HsePermitSection({
+    rows = [], project, user, canEdit, canRequest = false, canApprove, onReload, onPrint,
+}) {
+    /* D-4 (a): HSE mengelola semua permit; pemohon hanya permit miliknya. */
+    const isOwner = (row) => user && String(row.created_by) === String(user.id);
+    const canModify = (row) => canEdit || (canRequest && isOwner(row));
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(emptyForm());
@@ -49,7 +58,8 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
 
     const openCreate = () => {
         setEditing(null);
-        setForm(emptyForm());
+        /* Pemohon (D-4) mengajukan atas namanya sendiri; HSE mengisi manual. */
+        setForm({ ...emptyForm(), applicant_name: canEdit ? '' : (user?.name || '') });
         setAttachment(null);
         setError('');
         setShowModal(true);
@@ -58,7 +68,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
     const openEdit = (row) => {
         setEditing(row);
         setForm({
-            permit_type: row.permit_type || 'HOT_WORK',
+            permit_type: row.permit_type || '',
             work_location: row.work_location || '',
             line_no: row.line_no || '',
             work_scope: row.work_scope || '',
@@ -170,7 +180,7 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                 <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
                     <i className="cs-file me-1"></i> Cetak / PDF
                 </button>
-                {canEdit && (
+                {(canEdit || canRequest) && (
                     <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
                         <i className="cs-plus me-1"></i> Ajukan permit
                     </button>
@@ -211,13 +221,13 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                 <th>Masa berlaku</th>
                                 <th>Status</th>
                                 <th>Lampiran</th>
-                                {(canEdit || canApprove) && <th className="text-end">Aksi</th>}
+                                {(canEdit || canApprove || canRequest) && <th className="text-end">Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={canEdit || canApprove ? 8 : 7}
+                                    colSpan={canEdit || canApprove || canRequest ? 8 : 7}
                                     message={filters.active
                                         ? 'Tidak ada permit yang cocok dengan filter. Ubah kata kunci atau reset filter.'
                                         : 'Belum ada permit untuk project ini.'}
@@ -245,13 +255,15 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                         </td>
                                         <td>
                                             <StatusBadge value={row.status} list={PERMIT_STATUS} />
-                                            {expired && <div className="pcm-chip pcm-chip--danger mt-1">Kedaluwarsa</div>}
+                                            {expired && row.status !== 'EXPIRED' && (
+                                                <div className="pcm-chip pcm-chip--warning mt-1">Kedaluwarsa</div>
+                                            )}
                                             {row.rejection_reason && (
                                                 <div className="text-danger small mt-1">{row.rejection_reason}</div>
                                             )}
                                         </td>
                                         <td><PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Dokumen" /></td>
-                                        {(canEdit || canApprove) && (
+                                        {(canEdit || canApprove || canRequest) && (
                                             <td className="text-end text-nowrap">
                                                 {canApprove && row.status === 'PENDING' && (
                                                     <>
@@ -267,19 +279,21 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                                                         </button>
                                                     </>
                                                 )}
-                                                {canEdit && (
+                                                {canModify(row) && (
                                                     <>
-                                                        {row.status !== 'CLOSED' && (
+                                                        {/* Pemohon hanya mengubah permit yang belum disetujui;
+                                                            HSE boleh mengubah selama belum ditutup. */}
+                                                        {(canEdit ? row.status !== 'CLOSED' : ['PENDING', 'REJECTED'].includes(row.status)) && (
                                                             <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                                Ubah
+                                                                {row.status === 'REJECTED' ? 'Perbaiki & ajukan' : 'Ubah'}
                                                             </button>
                                                         )}
-                                                        {row.status === 'APPROVED' && (
+                                                        {['APPROVED', 'EXPIRED'].includes(row.status) && (
                                                             <button type="button" className="btn btn-sm btn-outline-secondary me-1" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
                                                                 Tutup
                                                             </button>
                                                         )}
-                                                        {!['APPROVED', 'CLOSED'].includes(row.status) && (
+                                                        {['PENDING', 'REJECTED'].includes(row.status) && (
                                                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
                                                                 Hapus
                                                             </button>
@@ -319,28 +333,29 @@ export function HsePermitSection({ rows = [], project, canEdit, canApprove, onRe
                         <Field label="Jenis pekerjaan" required>
                             <select
                                 className="form-select"
+                                required
                                 value={form.permit_type}
                                 onChange={(event) => setForm({ ...form, permit_type: event.target.value })}
                             >
+                                <option value="">Pilih jenis pekerjaan…</option>
                                 {PERMIT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                             </select>
                         </Field>
 
                         <Field label="Lokasi kerja" required>
-                            <input
-                                className="form-control"
-                                required
-                                placeholder="Area / unit"
+                            <LocationSelect
                                 value={form.work_location}
-                                onChange={(event) => setForm({ ...form, work_location: event.target.value })}
+                                onChange={(value) => setForm({ ...form, work_location: value })}
+                                existingValues={editing?.work_location ? [editing.work_location] : []}
+                                ariaLabel="Lokasi kerja"
                             />
                         </Field>
 
                         <Field label="Line / ISO number">
-                            <input
-                                className="form-control"
+                            <LineSelect
+                                projectId={project?.id}
                                 value={form.line_no}
-                                onChange={(event) => setForm({ ...form, line_no: event.target.value })}
+                                onChange={(value) => setForm({ ...form, line_no: value })}
                             />
                         </Field>
 

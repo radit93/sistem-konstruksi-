@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
+import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import {
     DateRangeFilter, EmptyState, Field, FilterField, HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS,
-    HseFilters, HseModal, PhotoLink, SectionToolbar, StatusBadge, StatusFilter, fmtDate, inDateRange,
+    HseFilters, HseModal, LocationSelect, PhotoLink, SectionToolbar, StatusBadge, StatusFilter, fmtDate, inDateRange,
     isOverdue, labelOf, matchesSearch, submitHseForm, today, useHseFilters,
 } from './HseShared';
 
@@ -73,12 +74,14 @@ export function HseHazardSection({
         if (!canManage) return undefined;
         let alive = true;
 
-        api.get('/hse-pic-options')
+        /* PIC dibatasi ke anggota project (bila project punya daftar anggota). */
+        const query = project?.id ? `?project_id=${project.id}` : '';
+        api.get(`/hse-pic-options${query}`)
             .then((list) => { if (alive) setPicOptions(Array.isArray(list) ? list : []); })
             .catch(() => { if (alive) setPicOptions([]); });
 
         return () => { alive = false; };
-    }, [canManage]);
+    }, [canManage, project?.id]);
 
     const usersById = useMemo(() => {
         const map = {};
@@ -231,7 +234,9 @@ export function HseHazardSection({
         }
     };
 
-    const isPic = (row) => row.pic_user_id && String(row.pic_user_id) === String(user?.id);
+    const isPic = (row) => row.pic_user_id
+        && String(row.pic_user_id) === String(user?.id)
+        && can(user, 'hse.hazard.respond');
 
     return (
         <div>
@@ -366,7 +371,9 @@ export function HseHazardSection({
                                                     Verifikasi
                                                 </button>
                                             )}
-                                            {canManage && (
+                                            {/* Temuan tertutup adalah catatan audit: buka kembali
+                                                lewat Verifikasi bila perlu dikoreksi. */}
+                                            {canManage && row.status !== 'CLOSED' && (
                                                 <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
                                                     Hapus
                                                 </button>
@@ -421,12 +428,13 @@ export function HseHazardSection({
                                 </Field>
 
                                 <Field label="Lokasi" required>
-                                    <input
-                                        className="form-control"
-                                        required
-                                        placeholder="Area, line, atau spool"
+                                    {/* Area dari master Plant Area; lokasi lebih rinci (line,
+                                        spool) tetap boleh diketik. */}
+                                    <LocationSelect
                                         value={form.location}
-                                        onChange={(event) => setForm({ ...form, location: event.target.value })}
+                                        onChange={(value) => setForm({ ...form, location: value })}
+                                        existingValues={selected?.location ? [selected.location] : []}
+                                        allowCustom
                                     />
                                 </Field>
 
@@ -518,7 +526,7 @@ export function HseHazardSection({
                                                     <option value="">Pilih user…</option>
                                                     {picOptions.map((option) => (
                                                         <option key={option.id} value={option.id}>
-                                                            {option.name} - {option.department?.code || option.role}
+                                                            {option.name} · {option.email || option.department?.code || option.role}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -640,9 +648,12 @@ export function HseHazardSection({
                                                 <option value="IN_PROGRESS">In progress</option>
                                                 <option value="RESOLVED">Resolved - bukti perbaikan sudah diunggah</option>
                                             </>
-                                        ) : HAZARD_STATUS.map(([value, label]) => (
-                                            <option key={value} value={value}>{label}</option>
-                                        ))}
+                                        ) : HAZARD_STATUS
+                                            /* Closed dan Reopened hanya lewat tombol Verifikasi. */
+                                            .filter(([value]) => !['CLOSED', 'REOPENED'].includes(value) || value === selected?.status)
+                                            .map(([value, label]) => (
+                                                <option key={value} value={value}>{label}</option>
+                                            ))}
                                     </select>
                                 </Field>
 

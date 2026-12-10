@@ -5,7 +5,7 @@ import { ProjectGuard } from './ProjectGuard';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePrintStyles,
     LOG_KINDS, PERMIT_TYPES, PERMIT_STATUS, PrintSheet, SHIFTS,
-    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, localDateOf, monthRange,
+    fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, loadHseOptions, localDateOf, monthRange,
 } from './hse/HseShared';
 import { HseSummarySection } from './hse/HseSummarySection';
 import { HseLogSection } from './hse/HseLogSection';
@@ -42,12 +42,23 @@ export function HseTab({
     const canEdit = can(user, 'hse.write');
     const canApprove = can(user, 'hse.approve');
     const canReport = can(user, 'hse.hazard.report') || canEdit;
+    /* D-4 (a): pelaksana mengajukan permit, HSE menyetujui. */
+    const canRequestPermit = can(user, 'hse.permit.request') || canEdit;
 
-    /* Role non-HSE tetap boleh membuka layar hazard (satu-satunya sub-menu
-       yang terlihat untuk mereka). Section lain hanya untuk hse.view. */
+    /* Role non-HSE hanya membuka layar hazard dan, bila boleh mengajukan
+       PTW, layar permit. Section lain hanya untuk hse.view. */
+    const requested = SECTION_TABS[currentSection];
     const tab = canViewHse
-        ? (SECTION_TABS[currentSection] || 'summary')
-        : 'hazard';
+        ? (requested || 'summary')
+        : (requested === 'permit' && canRequestPermit ? 'permit' : 'hazard');
+
+    /* Daftar pilihan (jenis permit, kategori hazard, dll.) dari master. */
+    const [, setOptionsVersion] = useState(0);
+    useEffect(() => {
+        let alive = true;
+        loadHseOptions().then((ok) => { if (alive && ok) setOptionsVersion((v) => v + 1); });
+        return () => { alive = false; };
+    }, []);
 
     const [printMode, setPrintMode] = useState(null);
     const [projectSummary, setProjectSummary] = useState(hseSummary);
@@ -123,6 +134,11 @@ export function HseTab({
     useEffect(() => {
         if (!canViewHse || !activeProjectId) {
             setProjectSummary(null);
+            return undefined;
+        }
+
+        if (hseSummary && String(hseSummary.project_id) === String(activeProjectId)) {
+            setProjectSummary(hseSummary);
             return undefined;
         }
 
@@ -213,7 +229,7 @@ export function HseTab({
         return <ProjectGuard projects={projects} onSelectProject={onSetActiveProject} />;
     }
 
-    if (!canViewHse && !canReport) {
+    if (!canViewHse && !canReport && !canRequestPermit) {
         return (
             <div className="alert alert-light border">
                 Akun ini tidak memiliki akses HSE. Hubungi Super Admin untuk izin <code>hse.view</code> atau
@@ -309,12 +325,13 @@ export function HseTab({
                     />
                 )}
 
-                {tab === 'permit' && canViewHse && (
+                {tab === 'permit' && (canViewHse || canRequestPermit) && (
                     <HsePermitSection
                         rows={permits}
                         project={activeProject}
                         user={user}
                         canEdit={canEdit}
+                        canRequest={canRequestPermit}
                         canApprove={canApprove}
                         onReload={onReload}
                         onPrint={printButton('permit')}

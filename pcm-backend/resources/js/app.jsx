@@ -204,6 +204,7 @@ function App() {
                 || currentPermissions.includes('hse.view')
                 || currentPermissions.includes('hse.write');
             const canReportHazard = isSuper || currentPermissions.includes('hse.hazard.report');
+            const canRequestPermit = isSuper || currentPermissions.includes('hse.permit.request');
 
             const third = await Promise.all([
                 loadResource('/scopes', setScopes),
@@ -223,11 +224,12 @@ function App() {
                     loadResource(`/hse-summary${pq}`, setHseSummary, null),
                     loadResource(`/hse-hazards${pq}`, setHseHazards),
                 ]
-                : canReportHazard
-                    // Role pelapor tidak punya akses modul HSE lengkap, jadi
-                    // cukup register hazard; KPI penuh tidak perlu diambil.
-                    ? [loadResource(`/hse-hazards${pq}`, setHseHazards)]
-                    : [];
+                // Role pelapor tidak punya akses modul HSE lengkap, jadi cukup
+                // register hazard dan, untuk pemohon PTW (D-4), register permit.
+                : [
+                    ...(canReportHazard ? [loadResource(`/hse-hazards${pq}`, setHseHazards)] : []),
+                    ...(canRequestPermit ? [loadResource(`/hse-permits${pq}`, setHsePermits)] : []),
+                ];
 
             const fourth = await Promise.all(hseRequests);
 

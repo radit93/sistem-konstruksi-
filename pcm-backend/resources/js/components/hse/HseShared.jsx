@@ -1,6 +1,8 @@
 import React from 'react';
 import { api, notify } from '../../api';
 import { localDate } from '../../dates';
+import { SearchSelect } from '../SearchSelect';
+import { buildPlantAreaOptions } from '../masterParameters';
 
 /* -------------------------------------------------------------------------
  * Kosakata HSE
@@ -22,6 +24,7 @@ export const PERMIT_STATUS = [
     ['PENDING', 'Menunggu persetujuan'],
     ['APPROVED', 'Disetujui'],
     ['REJECTED', 'Ditolak'],
+    ['EXPIRED', 'Kedaluwarsa'],
     ['CLOSED', 'Ditutup'],
 ];
 
@@ -76,9 +79,129 @@ const STATUS_TONE = {
     PENDING: 'pcm-chip--warning',
     APPROVED: 'pcm-chip--success',
     REJECTED: 'pcm-chip--danger',
+    EXPIRED: 'pcm-chip--warning',
     open: 'pcm-chip--danger',
     closed: 'pcm-chip--success',
 };
+
+/* Daftar pilihan di atas hanya cadangan. Isi sebenarnya dari master
+   (Administrasi -> Parameters, kategori hse_*) lewat /hse-options, yang juga
+   dipakai server untuk validasi. Array diganti isinya di tempat supaya semua
+   impor yang sudah ada otomatis ikut master. */
+const OPTION_LISTS = {
+    permit_types: PERMIT_TYPES,
+    hazard_categories: HAZARD_CATEGORIES,
+    hazard_severities: HAZARD_SEVERITIES,
+    log_kinds: LOG_KINDS,
+    shifts: SHIFTS,
+};
+
+let optionsRequest = null;
+
+export function loadHseOptions() {
+    if (!optionsRequest) {
+        optionsRequest = api.get('/hse-options')
+            .then((data) => {
+                Object.entries(OPTION_LISTS).forEach(([key, list]) => {
+                    const next = Array.isArray(data?.[key]) ? data[key] : null;
+                    if (next && next.length) list.splice(0, list.length, ...next);
+                });
+                return true;
+            })
+            .catch(() => {
+                optionsRequest = null;
+                return false;
+            });
+    }
+    return optionsRequest;
+}
+
+/* Master Plant Area dipakai semua kolom lokasi HSE, sama dengan man-hours
+   dan Engineering. Dimuat sekali per sesi halaman. */
+let plantAreaRequest = null;
+
+export function usePlantAreas(existingValues = []) {
+    const [parameters, setParameters] = React.useState([]);
+    const [loaded, setLoaded] = React.useState(false);
+
+    React.useEffect(() => {
+        let alive = true;
+        if (!plantAreaRequest) {
+            plantAreaRequest = api.get('/system-parameters').catch((err) => {
+                plantAreaRequest = null;
+                throw err;
+            });
+        }
+        plantAreaRequest
+            .then((data) => { if (alive) setParameters(Array.isArray(data) ? data : []); })
+            .catch(() => { if (alive) setParameters([]); })
+            .finally(() => { if (alive) setLoaded(true); });
+        return () => { alive = false; };
+    }, []);
+
+    const extrasKey = existingValues.join('|');
+    const options = React.useMemo(
+        () => buildPlantAreaOptions(parameters, existingValues.map((v) => String(v || '').trim()).filter(Boolean)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [parameters, extrasKey]
+    );
+
+    return { options, loaded };
+}
+
+export function LocationSelect({ value, onChange, existingValues = [], ariaLabel = 'Lokasi', allowCustom = false }) {
+    const { options, loaded } = usePlantAreas(existingValues);
+    return (
+        <SearchSelect
+            value={value || ''}
+            onChange={onChange}
+            options={options}
+            placeholder={loaded ? 'Pilih area plant…' : 'Memuat area…'}
+            disabled={!loaded}
+            allowCustom={allowCustom || (loaded && options.length === 0)}
+            ariaLabel={ariaLabel}
+        />
+    );
+}
+
+/* Line number dari master Line List project (Engineering). */
+export function LineSelect({ projectId, value, onChange }) {
+    const [lines, setLines] = React.useState([]);
+    const [loaded, setLoaded] = React.useState(false);
+
+    React.useEffect(() => {
+        let alive = true;
+        if (!projectId) return undefined;
+        api.get(`/line-services?project_id=${projectId}`)
+            .then((data) => { if (alive) setLines(Array.isArray(data) ? data : []); })
+            .catch(() => { if (alive) setLines([]); })
+            .finally(() => { if (alive) setLoaded(true); });
+        return () => { alive = false; };
+    }, [projectId]);
+
+    const options = React.useMemo(() => {
+        const list = lines.map((line) => ({
+            value: line.line_no,
+            label: line.service_name ? `${line.line_no} · ${line.service_name}` : line.line_no,
+        }));
+        if (value && !list.some((option) => option.value === value)) {
+            list.push({ value, label: `${value} (data lama)` });
+        }
+        return list;
+    }, [lines, value]);
+
+    return (
+        <SearchSelect
+            value={value || ''}
+            onChange={onChange}
+            options={options}
+            placeholder={loaded ? 'Pilih line dari Line List…' : 'Memuat line…'}
+            disabled={!loaded}
+            allowCustom={loaded && lines.length === 0}
+            ariaLabel="Line / ISO number"
+        />
+    );
+}
 
 export const labelOf = (list, value) => {
     if (!value) return '-';

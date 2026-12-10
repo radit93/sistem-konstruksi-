@@ -302,14 +302,14 @@ export const ROLE_SIDEBAR_MENUS = [
     {
         id: 'hse',
         label: 'HSE Safety',
-        anyOf: ['hse.view', 'hse.hazard.report'],
+        anyOf: ['hse.view', 'hse.hazard.report', 'hse.permit.request'],
         desc: 'Hazard, Permit, TBM, Man-hours & Safety Log',
         // Satu anak = satu layar, sama seperti departemen lain. Role yang
         // hanya boleh melapor hazard tetap melihat sub-menu itu saja.
         children: [
             { id: 'hse_summary', label: 'Ringkasan', perm: 'hse.view', desc: 'KPI HSE project: man-hours, hazard, permit, dan TBM' },
             { id: 'hse_log', label: 'Log Harian', perm: 'hse.view', desc: 'Briefing, inspeksi, induksi, dan kejadian lapangan' },
-            { id: 'hse_permit', label: 'Permit (PTW)', perm: 'hse.view', desc: 'Permit to work dan persetujuannya' },
+            { id: 'hse_permit', label: 'Permit (PTW)', anyOf: ['hse.view', 'hse.permit.request'], desc: 'Permit to work dan persetujuannya' },
             { id: 'hse_hazard', label: 'Hazard & Temuan', anyOf: ['hse.view', 'hse.hazard.report'], desc: 'Laporan hazard, PIC, dan verifikasi HSE' },
             { id: 'hse_tbm', label: 'Toolbox Meeting', perm: 'hse.view', desc: 'Toolbox meeting beserta daftar peserta' },
             { id: 'hse_manhours', label: 'Safe Man-hours', perm: 'hse.view', desc: 'Jam kerja aman per hari dan area' },

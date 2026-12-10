@@ -3,7 +3,7 @@ import { api } from '../api';
 import { confirmDelete } from '../confirm';
 import { PcmSelect } from './SearchSelect';
 
-const SECTIONS = ['project', 'users', 'roles', 'access', 'departments'];
+const SECTIONS = ['project', 'users', 'roles', 'access', 'departments', 'parameters'];
 
 /* Label kategori pada menu Master Parameter. */
 const PARAM_CATEGORY_LABELS = {

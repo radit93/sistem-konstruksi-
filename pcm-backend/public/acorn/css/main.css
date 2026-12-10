@@ -56,9 +56,9 @@ button.btn-sm,
 
 /* ==========================================================================
    SIDEBAR BIRU DENGAN MENU PUTIH BERKONTRAS TINGGI & NON-ROUNDED
-   - Latar belakang sidebar solid BIRU (#1e40af)
+   - Latar belakang sidebar solid BIRU (#1e3a8a)
    - Menu-menunya PUTIH (#ffffff)
-   - Menu aktif berlatar belakang PUTIH murni (#ffffff) dengan teks biru pekat (#1e40af)
+   - Menu aktif berlatar belakang PUTIH murni (#ffffff) dengan teks biru pekat (#1e3a8a)
    - Menu tidak aktif memiliki teks PUTIH bersih (#ffffff)
    - Seluruh elemen 0px border-radius (non-rounded)
    - Role lain dihapus total saat login
@@ -66,13 +66,13 @@ button.btn-sm,
 #nav,
 .nav-container,
 .nav-content {
-    background-color: #1e40af !important;
-    background: #1e40af !important;
+    background-color: #1e3a8a !important;
+    background: #1e3a8a !important;
     border-radius: 0 !important;
 }
 
 #nav {
-    border-right: 1px solid #1d4ed8 !important;
+    border-right: 1px solid #1e40af !important;
     box-shadow: 2px 0 6px rgba(0, 0, 0, 0.15) !important;
 }
 
@@ -103,8 +103,8 @@ button.btn-sm,
 
 /* Container Sidebar - Rapat ke Atas */
 html[data-placement=vertical] .nav-container .nav-content {
-    background-color: #1e40af !important;
-    background: #1e40af !important;
+    background-color: #1e3a8a !important;
+    background: #1e3a8a !important;
     border-radius: 0 !important;
     padding-top: 1rem !important;
     align-items: stretch !important;
@@ -112,8 +112,8 @@ html[data-placement=vertical] .nav-container .nav-content {
 
 /* Logo Sementara: Putih Bersih di Latar Biru */
 html[data-placement=vertical] .nav-container .nav-content .logo {
-    background-color: #1e40af !important;
-    background: #1e40af !important;
+    background-color: #1e3a8a !important;
+    background: #1e3a8a !important;
     margin-bottom: 0.75rem !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
@@ -127,8 +127,8 @@ html[data-placement=vertical] .nav-container .logo .img {
 
 /* Menu Container: Di Bawah Logo Tanpa Jeda Besar */
 html[data-placement=vertical] .nav-container .nav-content .menu-container {
-    background-color: #1e40af !important;
-    background: #1e40af !important;
+    background-color: #1e3a8a !important;
+    background: #1e3a8a !important;
     order: 1 !important;
     margin-top: 0.25rem !important;
     margin-bottom: 0.5rem !important;
@@ -143,7 +143,7 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     padding: 0.5rem 1rem 0.25rem !important;
     margin: 0 !important;
     border-bottom: 0 !important;
-    background: #1e40af !important;
+    background: #1e3a8a !important;
     font-size: 0.625rem !important;
     font-weight: 700 !important;
     letter-spacing: 0.08em;
@@ -442,15 +442,15 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu,
 html[data-placement=vertical] .nav-container .menu-container .menu {
     display: flex !important;
     flex-direction: column !important;
-    background-color: #1e40af !important;
-    background: #1e40af !important;
+    background-color: #1e3a8a !important;
+    background: #1e3a8a !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
 }
 
 html[data-placement=vertical] .nav-container .nav-content .menu-container .menu li {
-    background-color: #1e40af !important;
+    background-color: #1e3a8a !important;
     margin: 0 !important;
     padding: 0 !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
@@ -485,9 +485,9 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     color: #ffffff !important;
 }
 
-/* Menu Aktif: Senada Biru Sidebar (#1d4ed8) dengan Teks Putih Bersih */
+/* Menu Aktif: Senada Biru Sidebar (#1e40af) dengan Teks Putih Bersih */
 html[data-placement=vertical] .nav-container .nav-content .menu-container .menu li a.active {
-    background: #1d4ed8 !important;
+    background: #1e40af !important;
     color: #ffffff !important;
     font-weight: 700 !important;
     border-left-color: #ffffff !important;
@@ -548,7 +548,7 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     /* Neutrals - High Contrast (WCAG AA/AAA compliant) */
     --pcm-ink: #0f172a;
     --pcm-body: #1e293b;
-    --pcm-muted: #475569;
+    --pcm-muted: #334155;
     --pcm-line: #cbd5e1;
     --pcm-line-soft: #e2e8f0;
     --pcm-surface: #ffffff;
@@ -932,7 +932,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
     font-weight: 700;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: #64748b;
+    color: var(--pcm-muted);
 }
 
 .pcm-tile__value {
@@ -957,7 +957,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
     margin-left: .35rem;
     font-size: .75rem;
     font-weight: 600;
-    color: #94a3b8;
+    color: var(--pcm-muted);
 }
 
 /* --- Toolbar --- */
@@ -1155,19 +1155,19 @@ html[data-placement=horizontal] .nav-container .logo .img {
 
 .pcm-chip--warning {
     background: #fffbeb;
-    border-color: #fcd34d;
+    border-color: var(--pcm-warning-line);
     color: #92400e;
 }
 
 .pcm-chip--success {
     background: #f0fdf4;
-    border-color: #86efac;
+    border-color: var(--pcm-success-line);
     color: #15803d;
 }
 
 .pcm-chip--danger {
     background: #fef2f2;
-    border-color: #fca5a5;
+    border-color: var(--pcm-danger-line);
     color: #b91c1c;
 }
 
@@ -1259,6 +1259,19 @@ html[data-placement=horizontal] .nav-container .logo .img {
    dibaca. Semua teks yang memakai warna itu dipaksa hitam. */
 .text-secondary {
     color: var(--pcm-ink) !important;
+}
+
+/* Breadcrumb di bawah judul halaman: abu Acorn (#7c7c7c) terlalu samar. */
+.breadcrumb .breadcrumb-item,
+.breadcrumb .breadcrumb-item a,
+.breadcrumb .breadcrumb-item::before {
+    color: var(--pcm-muted) !important;
+}
+
+/* Tema Acorn memberi .text-muted abu terang (#afafaf) yang menyatu dengan
+   latar putih. Keterangan tetap lebih lembut dari isi, tapi terbaca. */
+.text-muted {
+    color: var(--pcm-muted) !important;
 }
 
 a:hover,
@@ -4236,4 +4249,12 @@ html[data-placement=vertical] .nav-container .nav-content .logo a {
     font-weight: 700;
     letter-spacing: 0.01em;
     color: #ffffff;
+}
+
+/* Link "Switch Project" di sidebar: tema Acorn mewarnai .btn-link cyan;
+   dipaksa putih agar tidak mencolok dan tetap terbaca di latar navy. */
+#nav .pcm-switch-project,
+#nav .pcm-switch-project:hover {
+    color: #ffffff !important;
+    opacity: .9;
 }

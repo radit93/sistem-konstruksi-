@@ -224,8 +224,8 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
             </div>
 
             {/* Toolbar: Search & Add Line Service */}
-            <div className="d-flex align-items-center gap-3 mb-4">
-                <div className="flex-grow-1 min-w-0">
+            <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
+                <div className="flex-grow-1 min-w-0" style={{ flexBasis: '16rem' }}>
                     <div className="pcm-search w-100" style={{ maxWidth: '100%' }}>
                         <span className="pcm-search__icon">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>

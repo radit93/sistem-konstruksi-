@@ -151,7 +151,7 @@ export function MaterialInventorySection({ activeProjectId, user, projects = [],
                     Material Return & Stock Adjustment
                 </h2>
                 <p className="text-muted small mt-1 mb-0">
-                    {project ? [project.job_no, project.name].filter(Boolean).join(' - ') : `Project #${activeProjectId}`} · Koreksi stok harus melalui transaksi dan approval yang ketat.
+                    {project ? [project.job_no, project.name].filter(Boolean).join(' - ') : 'Memuat project...'} · Koreksi stok harus melalui transaksi dan approval yang ketat.
                 </p>
             </div>
 

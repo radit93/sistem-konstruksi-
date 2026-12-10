@@ -353,7 +353,7 @@ export function TestPackageTab({
     const detailStatus = detail ? normaliseStatus(detail.status) : null;
 
     return (
-        <div className="container-fluid px-4 py-4">
+        <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <h3 className="fw-bold text-dark mb-1">Test Package &amp; Hydrotest Control</h3>

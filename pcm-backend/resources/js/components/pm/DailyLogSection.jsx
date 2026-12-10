@@ -249,7 +249,7 @@ export function DailyLogSection({ scopes = [], joints = [], project, user, onRel
 
             {/* Rekap Output Lapangan Harian (Construction Sync) */}
             <div className="card border-0 shadow-sm" style={{ borderRadius: 'var(--pcm-radius-card)', overflow: 'hidden' }}>
-                <div className="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <div className="card-header bg-white border-bottom py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                     <div>
                         <h6 className="fw-bold text-dark mb-0">Rekap Produksi Fit-Up &amp; Welding Per Hari (Otomatis dari Construction)</h6>
                         <div className="text-muted small">

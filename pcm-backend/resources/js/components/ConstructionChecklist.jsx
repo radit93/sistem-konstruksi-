@@ -161,7 +161,7 @@ export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST' }) 
                     <strong className="pcm-tile__value">
                         {stats.percent}%
                     </strong>
-                    <span className="pcm-cell-sub">{stats.completed} joint NDT_OK / TESTED</span>
+                    <span className="pcm-cell-sub">{stats.completed} joint lolos NDT / sudah dites</span>
                 </div>
             </div>
             <div className="col-6 col-lg-3">

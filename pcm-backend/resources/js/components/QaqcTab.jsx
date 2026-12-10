@@ -447,7 +447,7 @@ export function QaqcTab({
         : (inspections || []);
 
     return (
-        <div className="py-4 px-3 px-lg-4">
+        <div className="py-3 py-md-4 px-0 px-md-3 px-lg-4">
             {/* Header: Title & Access Notice */}
             <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                 <div>
@@ -606,7 +606,7 @@ export function QaqcTab({
 
             {/* Sub-tab Navigation: Joints vs Log Laporan (LPG) */}
             <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                <div className="btn-group" role="group">
+                <div className="d-flex flex-wrap gap-2" role="group">
                     <button
                         type="button"
                         onClick={() => setSubTab('joints')}
@@ -682,9 +682,6 @@ export function QaqcTab({
                                             <td className="text-center font-monospace">
                                                 <div className="pcm-code fw-bolder text-primary" style={{ fontSize: '0.875rem' }}>
                                                     Joint #{j.seq != null ? String(j.seq).padStart(2, '0') : j.id}
-                                                </div>
-                                                <div className="pcm-cell-sub small text-muted">
-                                                    ID: {j.id}
                                                 </div>
                                             </td>
                                             <td>

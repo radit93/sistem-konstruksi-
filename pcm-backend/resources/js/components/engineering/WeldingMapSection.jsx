@@ -824,7 +824,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             <div className="bg-white border rounded p-4 mb-4 shadow-sm">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div className="min-w-0">
-                        <h1 className="h3 fw-bolder text-dark mb-1 text-truncate" style={{ letterSpacing: '-0.02em' }}>
+                        <h1 className="h3 fw-bolder text-dark mb-1" style={{ letterSpacing: '-0.02em' }}>
                             {currentProject ? currentProject.name : 'Welding Map & Joint Register'}
                         </h1>
                         <div className="d-flex flex-wrap align-items-center gap-2 small">
@@ -847,7 +847,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                     </div>
 
                     {/* 5 Box Metrik Kompak Simetris */}
-                    <div className="d-flex align-items-center gap-2">
+                    <div className="d-flex flex-wrap align-items-center gap-2">
                         <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
                             <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Total Joint</span>
                             <strong className="h5 fw-bolder text-dark mb-0">{stats.total}</strong>
@@ -1466,7 +1466,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             <span className="pcm-form-section__title">Quick Fit-Up Spec Selection</span>
                                             <div className="d-flex flex-wrap gap-2">
                                                 {drawingSpecs.map((spec, idx) => (
-                                                    <div key={idx} className="wm-fitup">
+                                                    <div key={idx} className="wm-fitup flex-wrap">
                                                         <span className="pcm-chip pcm-chip--neutral pcm-code">
                                                             {spec.size || '-'} {spec.schedule || ''}
                                                         </span>

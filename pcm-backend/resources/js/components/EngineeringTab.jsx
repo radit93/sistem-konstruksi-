@@ -791,7 +791,7 @@ export function EngineeringTab({
     const guardedSectionLabel = ENG_SUB_TABS.find((tab) => tab.id === activeEngTab)?.label || 'Modul engineering';
 
     return (
-        <div className="container-fluid px-4 py-4">
+        <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
 
             {error && (
                 <div className="alert alert-danger py-2 mb-4" role="alert">

@@ -311,6 +311,20 @@ const FITUP_CHECKS = [
     ['fitup_tack_weld', 'Tack Weld'],
 ];
 
+/**
+ * Jenis defect las. Kode dan label sama dengan pilihan Defect Type di form
+ * inspeksi QA/QC, karena joint REPAIR mewarisi defect_type dari laporan FAIL.
+ */
+const DEFECT_OPTIONS = [
+    ['POROSITY', 'Porosity'],
+    ['UNDERCUT', 'Undercut'],
+    ['INCOMPLETE_PENETRATION', 'Incomplete Penetration'],
+    ['CRACK', 'Crack'],
+    ['SLAG', 'Slag Inclusion'],
+    ['LACK_OF_FUSION', 'Lack of Fusion'],
+    ['MISALIGNMENT', 'Excessive Misalignment'],
+];
+
 const REPAIR_METHOD_OPTIONS = ['Grinding', 'Weld Build-up', 'Cut & Re-weld'];
 
 function QcSelect({ label, name, value, onChange }) {
@@ -489,13 +503,13 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                     </div>
                     <div className="col-6 col-lg-4">
                         <label className="form-label small fw-semibold">Jenis Defect</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            placeholder="Porosity / Undercut / Crack"
-                            value={editData.repair_defect}
-                            onChange={set('repair_defect')}
-                        />
+                        <PcmSelect value={editData.repair_defect || ''} onChange={set('repair_defect')} ariaLabel="Jenis Defect">
+                            <option value="">-- Pilih Defect --</option>
+                            {editData.repair_defect && !DEFECT_OPTIONS.some(([code]) => code === editData.repair_defect) && (
+                                <option value={editData.repair_defect}>{editData.repair_defect} (data lama)</option>
+                            )}
+                            {DEFECT_OPTIONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                        </PcmSelect>
                     </div>
                     <div className="col-6 col-lg-4">
                         <label className="form-label small fw-semibold">Metode Perbaikan</label>

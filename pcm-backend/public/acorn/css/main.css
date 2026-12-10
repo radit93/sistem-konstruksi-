@@ -188,10 +188,6 @@ textarea::placeholder {
 }
 
 /* Ikon silang popup: lihat .btn-close di bagian modal (SVG hitam, hover hitam). */
-.btn-close:focus,
-.btn-close:focus-visible {
-    box-shadow: 0 0 0 .2rem rgba(15, 23, 42, .25) !important;
-}
 
 /* ==========================================================================
    SIDEBAR BIRU DENGAN MENU PUTIH BERKONTRAS TINGGI & NON-ROUNDED
@@ -4536,8 +4532,14 @@ input[style*="uppercase"]::placeholder {
 }
 
 .btn-close:not(.btn-close-white):hover,
-.btn-close:not(.btn-close-white):focus-visible {
-    background: #0f172a url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'%3e%3cpath d='M6 6l12 12M18 6L6 18'/%3e%3c/svg%3e") center / 1.1rem no-repeat !important;
+.btn-close:not(.btn-close-white):focus,
+.btn-close:not(.btn-close-white):focus-visible,
+.btn-close:not(.btn-close-white):active {
+    /* Hanya ikon, tanpa kotak latar/ring (permintaan user). */
+    background-color: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    opacity: .65;
 }
 
 .btn-close.btn-close-white {

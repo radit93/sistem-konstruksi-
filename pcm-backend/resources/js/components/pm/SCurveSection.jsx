@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api, notify } from '../../api';
 import { localDate } from '../../dates';
 import { PcmSelect } from '../SearchSelect';
+import { ProjectPageHead } from '../ui/PageLayout';
 
 function diffDaysInclusive(startStr, endStr) {
     if (!startStr || !endStr) return 0;
@@ -507,45 +508,38 @@ export function SCurveSection({
                    VIEW 2: DETAIL S-CURVE PROYEK TERPILIH (GLOBAL & PER AKUN)
                    ============================================================ */
                 <div>
-                    {/* Breadcrumb Context Bar */}
-                    <div
-                        className="pcm-crumbs mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 bg-white border"
-                        style={{ borderRadius: 'var(--pcm-radius-card)', boxShadow: 'var(--pcm-elev-1)', borderColor: 'var(--pcm-line-soft)' }}
-                    >
-                        <div className="d-flex align-items-center gap-2 flex-wrap">
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
-                                onClick={() => handlePickProject('')}
-                            >
-                                <span>&larr; Ganti Proyek (List Proyek)</span>
-                            </button>
-                            <span className="pcm-chip pcm-chip--primary pcm-code">
-                                JOB: {activeProject.job_no || '-'}
-                            </span>
-                            <span className="fw-bold text-dark">{activeProject.name}</span>
-                            <span className="pcm-chip pcm-chip--neutral">
-                                <span>{activeProject.client || 'Client Umum'}</span>
-                            </span>
-                        </div>
-
-                        {/* Quick Project Switcher */}
-                        <div className="d-flex align-items-center gap-2">
-                            <span className="text-muted small fw-semibold text-nowrap">Pindah Proyek:</span>
-                            <PcmSelect
-                                searchable={false}
-                                clearable={false}
-                                value={activeProject.id}
-                                onChange={(e) => handlePickProject(e.target.value)}
-                            >
-                                {projects.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
-                                    </option>
-                                ))}
-                            </PcmSelect>
-                        </div>
-                    </div>
+                    <ProjectPageHead
+                        module="Project Management"
+                        section="S-Curve"
+                        project={activeProject}
+                        note="Kurva S rencana vs aktual project ini"
+                        actions={(
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-light btn-sm fw-semibold"
+                                    onClick={() => handlePickProject('')}
+                                >
+                                    &larr; Daftar Project
+                                </button>
+                                <div className="pcm-page-head__switch">
+                                    <PcmSelect
+                                        searchable={false}
+                                        clearable={false}
+                                        value={activeProject.id}
+                                        ariaLabel="Pindah project"
+                                        onChange={(e) => handlePickProject(e.target.value)}
+                                    >
+                                        {projects.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
+                                            </option>
+                                        ))}
+                                    </PcmSelect>
+                                </div>
+                            </>
+                        )}
+                    />
 
                     {/* Filter Tab: Progres Global Proyek vs Progres Per Akun */}
                     <div className="card border-0 shadow-sm mb-4" style={{ borderRadius: 'var(--pcm-radius-card)' }}>

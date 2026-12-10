@@ -6,7 +6,6 @@ import { jointLabel, matchesSearch } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
 import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
-import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 import {
     ConstructionChecklistSection,
     ConstructionKpiCards,
@@ -269,13 +268,10 @@ export function FieldErectionTab({
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <ConstructionPageHeader
                 title={pageLabel}
+                project={(projects || []).find((item) => String(item.id) === String(activeProjectId))}
                 description={`${pageDescription}.`}
                 actions={(
                     <>
-                        <ConstructionActiveProject
-                            projects={projects}
-                            activeProjectId={activeProjectId}
-                        />
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"

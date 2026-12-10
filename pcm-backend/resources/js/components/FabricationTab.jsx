@@ -29,7 +29,7 @@ export const matchesSearch = (joint, query) => {
         || String(joint.seq ?? '').includes(query);
 };
 
-export function FabricationTab({ joints, user, onReload, projectBadge = null }) {
+export function FabricationTab({ joints, user, onReload, project = null }) {
     const [search, setSearch] = useState('');
     const [selectedJoint, setSelectedJoint] = useState(null);
     const [editData, setEditData] = useState({
@@ -89,10 +89,10 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
         <div>
             <ConstructionPageHeader
                 title="Fabrication Shop"
+                project={project}
                 description="Fabrikasi spool di bengkel (shop weld): fit-up, welder, dan tanggal pengelasan per joint."
                 actions={(
                     <>
-                        {projectBadge}
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"

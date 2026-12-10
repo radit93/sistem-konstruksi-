@@ -343,6 +343,8 @@ export function TestPackageTab({
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <QcProjectHeader
                 project={activeProject}
+                module="Test Package"
+                actions={canEdit ? <QcPrimaryButton onClick={openCreate}>+ Buat Test Package</QcPrimaryButton> : null}
                 title="Test Package"
                 subtitle="Paket uji tekan (hydrotest / pneumatic) per sistem dan line"
                 readOnly={!canEdit}
@@ -368,13 +370,12 @@ export function TestPackageTab({
             )}
 
             {/* Toolbar: cari, buat paket, filter status (pola Engineering) */}
-            <div className="d-flex flex-wrap align-items-center gap-2 mb-3 pcm-qc-toolbar">
+            <div className="pcm-toolbar pcm-qc-toolbar mb-3">
                 <QcSearch
                     value={filters.search}
                     onChange={(value) => setFilters({ ...filters, search: value })}
                     placeholder="Cari nomor paket, sistem, atau line..."
                 />
-                {canEdit && <QcPrimaryButton onClick={openCreate}>+ Buat Test Package</QcPrimaryButton>}
                 <PcmSelect
                     value={filters.status}
                     ariaLabel="Filter status paket"

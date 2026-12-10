@@ -1,76 +1,36 @@
 import React from 'react';
+import { ProjectPageHead, SectionHeader, StatTiles } from '../ui/PageLayout';
 
 /*
- * Kerangka layar QA/QC dan Test Package, disalin dari pola Engineering
- * (Welding Map): satu kartu konteks project dengan kotak angka di kanan,
- * lalu toolbar pencarian di bawahnya. Warna hanya dari token --pcm-*.
+ * Kerangka layar QA/QC dan Test Package, mengikuti pola layar HSE: kartu
+ * project navy, judul seksi, kartu angka ringkas, lalu toolbar pencarian.
  */
-
-const statLabelStyle = { fontSize: '0.6875rem', color: 'var(--pcm-muted)' };
 
 /**
  * @param {{
  *   project: { name?: string, job_no?: string, client?: string } | null,
+ *   module?: string,
  *   title: string,
  *   subtitle: string,
- *   stats: Array<{ label: string, value: React.ReactNode, mono?: boolean }>,
+ *   stats: Array<{ label: string, value: React.ReactNode, mono?: boolean, tone?: string }>,
  *   readOnly?: boolean,
+ *   emptyProjectLabel?: string,
+ *   actions?: React.ReactNode,
  * }} props
  */
-export function QcProjectHeader({ project, title, subtitle, stats = [], readOnly = false }) {
+export function QcProjectHeader({ project, module = 'QA-QC', title, subtitle, stats = [], readOnly = false, emptyProjectLabel, actions = null }) {
     return (
-        <div className="bg-white border rounded p-3 p-md-4 mb-4 shadow-sm">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div className="min-w-0">
-                    <h1
-                        className="h3 fw-bolder mb-1 text-break"
-                        style={{ letterSpacing: '-0.02em', color: 'var(--pcm-ink)' }}
-                    >
-                        {project ? project.name : title}
-                    </h1>
-                    <div className="d-flex flex-wrap align-items-center gap-2 small">
-                        {project ? (
-                            <>
-                                <span className="fw-bold pcm-code bg-light px-2 py-0.5 rounded border" style={{ color: 'var(--pcm-ink)' }}>
-                                    JOB NO: {project.job_no || '-'}
-                                </span>
-                                {project.client && (
-                                    <>
-                                        <span className="text-muted">&bull;</span>
-                                        <span className="fw-bold" style={{ color: 'var(--pcm-ink)' }}>Client: {project.client}</span>
-                                    </>
-                                )}
-                                <span className="text-muted">&bull;</span>
-                                <span className="text-muted">{title}</span>
-                            </>
-                        ) : (
-                            <span className="text-muted">{subtitle}</span>
-                        )}
-                        {readOnly && <span className="pcm-chip pcm-chip--neutral">Mode baca</span>}
-                    </div>
-                </div>
-
-                {stats.length > 0 && (
-                    <div className="d-flex flex-wrap align-items-center gap-2 pcm-qc-stats">
-                        {stats.map((stat) => (
-                            <div
-                                key={stat.label}
-                                className="px-3 py-2 bg-light rounded border text-center"
-                                style={{ minWidth: '95px' }}
-                            >
-                                <span className="d-block text-uppercase fw-bold" style={statLabelStyle}>{stat.label}</span>
-                                <strong
-                                    className={`h5 fw-bolder mb-0${stat.mono ? ' pcm-code' : ''}`}
-                                    style={{ color: 'var(--pcm-ink)' }}
-                                >
-                                    {stat.value}
-                                </strong>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
+        <>
+            <ProjectPageHead
+                module={module}
+                section={title}
+                project={project}
+                note={readOnly ? 'Mode baca' : null}
+                loadingText={emptyProjectLabel || 'Memuat data project...'}
+            />
+            <SectionHeader title={title} description={subtitle}>{actions}</SectionHeader>
+            {stats.length > 0 && <StatTiles items={stats} />}
+        </>
     );
 }
 

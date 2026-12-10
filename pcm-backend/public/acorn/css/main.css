@@ -4460,3 +4460,32 @@ input[style*="uppercase"]::placeholder {
         max-width: 100%;
     }
 }
+
+/* Pilihan pindah project di kartu project navy (PM, S-Curve). */
+.pcm-page-head__switch {
+    min-width: 15rem;
+}
+
+@media (max-width: 575.98px) {
+    .pcm-page-head__switch {
+        min-width: 0;
+        flex: 1 1 100%;
+    }
+}
+
+/* Tombol garis nonaktif: abu-abu, bukan biru muda tema. */
+.btn.btn-outline-primary:disabled,
+.btn.btn-outline-primary.disabled {
+    color: var(--pcm-muted, #64748b) !important;
+    border-color: var(--pcm-line, #cbd5e1) !important;
+    background: transparent !important;
+    opacity: .75;
+}
+
+@media (max-width: 575.98px) {
+    .wm-toolbar.pcm-qc-toolbar .pcm-searchselect {
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: none;
+    }
+}

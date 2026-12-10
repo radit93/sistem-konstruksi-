@@ -314,7 +314,7 @@ export function HseHazardSection({
                                 <Th style={{ minWidth: 180 }}>Uraian, pelapor &amp; bukti</Th>
                                 <Th>PIC</Th>
                                 <Th>Status &amp; tenggat</Th>
-                                <Th className="text-end">Aksi</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -374,7 +374,7 @@ export function HseHazardSection({
                                                 Due {fmtDate(row.due_date)}
                                             </div>
                                         </td>
-                                        <td className="text-end text-nowrap">
+                                        <td className="text-center text-nowrap">
                                             <RowActions>
                                                 {(isPic(row) || canManage) && row.status !== 'CLOSED' && (
                                                     <button key="respond" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openRespond(row)}>

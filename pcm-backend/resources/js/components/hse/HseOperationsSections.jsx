@@ -191,7 +191,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                 <Th style={{ minWidth: 240 }}>Topik &amp; lokasi</Th>
                                 <Th>Peserta</Th>
                                 <Th>Bukti</Th>
-                                <Th className="text-end">Aksi</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -220,7 +220,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                         <div className="pcm-cell-sub">Pemimpin: {row.leader_name || '-'}</div>
                                     </td>
                                     <td><PhotoLink resource="hse-tbm" row={row} field="photo_path" /></td>
-                                    <td className="text-end text-nowrap">
+                                    <td className="text-center text-nowrap">
                                         <RowActions>
                                             {canEdit && (
                                                 <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
@@ -506,7 +506,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                                 <Th>Pekerja &amp; jam</Th>
                                 <Th className="text-end">Man-hours</Th>
                                 <Th style={{ minWidth: 160 }}>Catatan</Th>
-                                <Th className="text-end">Aksi</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -533,7 +533,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                                     </td>
                                     <td className="text-nowrap text-end pcm-cell-strong">{fmtNumber(row.manhours, 2)}</td>
                                     <td className="pcm-cell-sub">{row.notes || '-'}</td>
-                                    <td className="text-end text-nowrap">
+                                    <td className="text-center text-nowrap">
                                         <RowActions>
                                             {canEdit && (
                                                 <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>

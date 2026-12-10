@@ -154,7 +154,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                 <Th style={{ minWidth: 180 }}>PIC &amp; tindakan</Th>
                                 <Th>Status</Th>
                                 <Th>Bukti</Th>
-                                <Th className="text-end">Aksi</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -191,7 +191,7 @@ export function HseLogSection({ rows = [], project, canEdit, onReload, onPrint }
                                         <div className="pcm-cell-sub mt-1">Tenggat {fmtDate(row.due_date)}</div>
                                     </td>
                                     <td><PhotoLink resource="hse" row={row} field="photo_path" /></td>
-                                    <td className="text-end text-nowrap">
+                                    <td className="text-center text-nowrap">
                                         <RowActions>
                                             {canEdit && (
                                                 <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>

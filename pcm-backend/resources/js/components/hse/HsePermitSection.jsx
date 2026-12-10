@@ -226,12 +226,12 @@ export function HsePermitSection({
                     <table className="table table-hover align-middle pcm-table mb-0">
                         <thead>
                             <tr>
-                                <Th>No. Permit &amp; jenis</Th>
-                                <Th>Lokasi &amp; line</Th>
-                                <Th>Pemohon &amp; lampiran</Th>
-                                <Th>Masa berlaku</Th>
-                                <Th>Status</Th>
-                                <Th className="text-end">Aksi</Th>
+                                <Th style={{ width: '1%' }}>No. Permit</Th>
+                                <Th style={{ minWidth: 260 }}>Pekerjaan &amp; lokasi</Th>
+                                <Th>Pemohon</Th>
+                                <Th style={{ width: '1%' }}>Masa berlaku</Th>
+                                <Th style={{ minWidth: 150 }}>Status</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
@@ -249,29 +249,28 @@ export function HsePermitSection({
                                 const expired = isPermitExpired(row);
                                 return (
                                     <tr key={row.id}>
-                                        <td>
-                                            <div className="pcm-cell-id text-nowrap">{row.permit_no}</div>
+                                        <td className="text-nowrap">
+                                            <div className="pcm-cell-id">{row.permit_no}</div>
                                             <div className="pcm-cell-sub">{labelOf(PERMIT_TYPES, row.permit_type)}</div>
                                         </td>
                                         <td>
-                                            <div>{row.work_location || '-'}</div>
-                                            <div className="pcm-cell-sub pcm-code">{row.line_no || '-'}</div>
+                                            <div className="pcm-table-cell-2line">{row.work_scope || '-'}</div>
+                                            <div className="pcm-cell-sub">
+                                                {row.work_location || '-'}
+                                                {row.line_no && <> · <span className="pcm-code">{row.line_no}</span></>}
+                                            </div>
                                         </td>
                                         <td>
-                                            <div className="pcm-cell-strong">{row.applicant_name}</div>
-                                            <div className="pcm-cell-sub">{row.applicant_company || '-'}</div>
+                                            <div className="pcm-cell-strong">{row.applicant_name || '-'}</div>
                                             <div className="pcm-cell-sub">
-                                                Lampiran: <PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Dokumen" />
+                                                {row.applicant_company || '-'}
+                                                {row.attachment_path && (
+                                                    <> · <PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Lampiran" /></>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="text-nowrap">
-                                            <div>{fmtDateTime(row.valid_from)}</div>
-                                            <div
-                                                className="pcm-cell-sub"
-                                                style={expired ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined}
-                                            >
-                                                s.d. {fmtDateTime(row.valid_to)}
-                                            </div>
+                                            <PermitPeriod from={row.valid_from} to={row.valid_to} expired={expired} />
                                         </td>
                                         <td>
                                             <StatusBadge value={row.status} list={PERMIT_STATUS} />
@@ -279,10 +278,16 @@ export function HsePermitSection({
                                                 <div className="mt-1"><span className="pcm-chip pcm-chip--warning">Kedaluwarsa</span></div>
                                             )}
                                             {row.rejection_reason && (
-                                                <div className="pcm-cell-sub mt-1" style={{ color: 'var(--pcm-danger)' }}>{row.rejection_reason}</div>
+                                                <div
+                                                    className="pcm-cell-sub mt-1 pcm-table-cell-2line"
+                                                    style={{ color: 'var(--pcm-danger)', maxWidth: 240 }}
+                                                    title={row.rejection_reason}
+                                                >
+                                                    {row.rejection_reason}
+                                                </div>
                                             )}
                                         </td>
-                                        <td className="text-end text-nowrap">
+                                        <td className="text-center text-nowrap">
                                             <RowActions>
                                                 {canApprove && row.status === 'PENDING' && (
                                                     <button key="approve" type="button" className="pcm-btn pcm-btn--sm pcm-btn--primary" disabled={busy} onClick={() => approve(row)}>
@@ -483,5 +488,27 @@ export function HsePermitSection({
                 </HseModal>
             )}
         </div>
+    );
+}
+
+/* Masa berlaku ringkas: satu tanggal bila mulai dan selesai di hari yang sama. */
+function PermitPeriod({ from, to, expired }) {
+    const start = fmtDateTime(from);
+    const end = fmtDateTime(to);
+    const [startDate, startTime] = start.split(', ');
+    const [endDate, endTime] = end.split(', ');
+    const sameDay = startDate === endDate && startTime && endTime;
+    const endStyle = expired ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined;
+
+    return sameDay ? (
+        <>
+            <div>{startDate}</div>
+            <div className="pcm-cell-sub" style={endStyle}>{startTime} – {endTime}</div>
+        </>
+    ) : (
+        <>
+            <div>{start}</div>
+            <div className="pcm-cell-sub" style={endStyle}>s.d. {end}</div>
+        </>
     );
 }

@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, notify } from '../../api';
 import { localDate } from '../../dates';
 import { SearchSelect } from '../SearchSelect';
@@ -813,96 +814,99 @@ export function Th({ children, className = '', style }) {
  * ---------------------------------------------------------------------- */
 
 export function PrintSheet({ project, sections, user, period = null, summary = null }) {
-    const printedAt = new Date().toLocaleString('id-ID');
-    const title = period
-        ? 'Laporan HSE per Periode'
-        : (sections.length === 1 ? sections[0].title : 'Laporan HSE Gabungan');
+    const printedAt = fmtDateTime(new Date().toISOString());
+    const jobNo = project?.job_no || '-';
+    const single = sections.length === 1 ? sections[0] : null;
+    const title = period ? 'Laporan HSE per Periode' : (single ? single.title : 'Laporan HSE Gabungan');
+    const subtitle = period
+        ? 'Rekap kegiatan HSE dalam rentang tanggal: log harian, permit, hazard, toolbox meeting, dan man-hours'
+        : (single ? single.description : 'Seluruh register HSE project: log harian, permit, hazard, toolbox meeting, dan man-hours');
+    const documentCode = period ? 'RPT' : (single ? single.code : 'ALL');
+    const totalRows = sections.reduce((sum, section) => sum + section.rows.length, 0);
 
-    return (
-        <div className="hse-print-sheet">
-            <div style={{ borderBottom: '2px solid #111', paddingBottom: 8, marginBottom: 12 }}>
-                <div style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                    PCM Piping Suite &middot; HSE Department
+    /* Ringkasan: angka periode, atau jumlah baris per modul. */
+    const cards = summary && summary.length > 0
+        ? summary.map((item) => ({ label: item.label, value: item.value, note: item.note }))
+        : sections.map((section) => ({ label: section.title, value: fmtNumber(section.rows.length, 0), note: 'baris tercatat' }));
+
+    /* Format dokumen resmi bersama (.pcm-printable di main.css, sama dengan
+       laporan PM). Dirender langsung di <body> supaya lebar mengikuti kertas. */
+    return createPortal(
+        <div className="pcm-printable pcm-printable--active hse-print-sheet">
+            <div className="pcm-doc-header">
+                <div className="pcm-doc-eyebrow">
+                    <span>PCM Piping Suite</span>
+                    <span>Dokumen Resmi &middot; HSE Department</span>
                 </div>
-                <h1 style={{ fontSize: 18, margin: '4px 0 2px', fontWeight: 700 }}>
-                    {title}
-                </h1>
-                <div style={{ fontSize: 11 }}>
-                    Project: <strong>{project?.name || '-'}</strong>
-                    {' '}&middot; Job No: <strong>{project?.job_no || '-'}</strong>
-                    {project?.client ? <> &middot; Client: {project.client}</> : null}
-                </div>
-                {period && (
-                    <div style={{ fontSize: 11, marginTop: 2 }}>
-                        Periode: <strong>{fmtDate(period.from)}</strong> s.d. <strong>{fmtDate(period.to)}</strong>
+                <h1 className="pcm-doc-title">{title}</h1>
+                <div className="pcm-doc-subtitle">{subtitle}</div>
+                <div className="pcm-doc-meta">
+                    <div><span>Nama Proyek</span><strong>{project?.name || '-'}</strong></div>
+                    <div><span>Job No</span><strong>{jobNo}</strong></div>
+                    <div><span>Client</span><strong>{project?.client || '-'}</strong></div>
+                    <div><span>No. Dokumen</span><strong>HSE-{documentCode}/{jobNo} Rev. 0</strong></div>
+                    <div>
+                        <span>{period ? 'Periode' : 'Cakupan'}</span>
+                        <strong>{period ? `${fmtDate(period.from)} s.d. ${fmtDate(period.to)}` : 'Semua data project'}</strong>
                     </div>
-                )}
+                    <div><span>Tanggal Cetak</span><strong>{printedAt}</strong></div>
+                </div>
             </div>
 
-            {summary && summary.length > 0 && (
-                <section style={{ marginBottom: 18 }}>
-                    <h2 style={{ fontSize: 13, margin: '0 0 6px', fontWeight: 700 }}>Ringkasan periode</h2>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9.5 }}>
-                        <thead>
-                            <tr>
-                                {summary.map((item) => (
-                                    <th
-                                        key={item.label}
-                                        style={{ border: '1px solid #444', padding: '3px 4px', textAlign: 'left', backgroundColor: '#e5e7eb' }}
-                                    >
-                                        {item.label}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                {summary.map((item) => (
-                                    <td key={item.label} style={{ border: '1px solid #444', padding: '4px', verticalAlign: 'top' }}>
-                                        <div style={{ fontSize: 12, fontWeight: 700 }}>{item.value}</div>
-                                        <div style={{ color: '#374151' }}>{item.note}</div>
-                                    </td>
-                                ))}
-                            </tr>
-                        </tbody>
-                    </table>
-                </section>
-            )}
+            <div className="pcm-doc-section-title">Ringkasan</div>
+            <table className="pcm-doc-kpi">
+                <tbody>
+                    <tr>
+                        {cards.map((card) => (
+                            <td key={card.label} style={{ width: `${100 / cards.length}%` }}>
+                                <div className="pcm-doc-kpi__label">{card.label}</div>
+                                <div className="pcm-doc-kpi__value">{card.value}</div>
+                                {card.note && <div className="pcm-doc-kpi__note">{card.note}</div>}
+                            </td>
+                        ))}
+                    </tr>
+                </tbody>
+            </table>
 
             {sections.map((section, index) => (
-                <section key={section.title} style={{ marginBottom: index === sections.length - 1 ? 12 : 20 }}>
-                    {sections.length > 1 && (
-                        <h2 style={{ fontSize: 13, margin: '0 0 6px', fontWeight: 700 }}>
-                            {index + 1}. {section.title}
-                        </h2>
-                    )}
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9.5 }}>
+                <section key={section.title} className="hse-doc-section">
+                    <div className="pcm-doc-section-title">
+                        {sections.length > 1 ? `${index + 1}. ` : ''}{section.title}
+                    </div>
+                    {/* Lebar kolom tetap (persen) supaya semua tabel seragam di halaman. */}
+                    <table className="pcm-table hse-doc-table">
+                        <colgroup>
+                            <col style={{ width: '5%' }} />
+                            {section.columns.map((column, columnIndex) => (
+                                <col key={column} style={{ width: `${(section.widths?.[columnIndex] ?? 96 / section.columns.length) * (95 / 96)}%` }} />
+                            ))}
+                        </colgroup>
                         <thead>
                             <tr>
-                                {section.columns.map((column) => (
-                                    <th
-                                        key={column}
-                                        style={{ border: '1px solid #444', padding: '3px 4px', textAlign: 'left', backgroundColor: '#e5e7eb' }}
-                                    >
-                                        {column}
-                                    </th>
+                                <th className="text-center">No</th>
+                                {section.columns.map((column, columnIndex) => (
+                                    <th key={column} className={section.numeric?.includes(columnIndex) ? 'text-end' : ''}>{column}</th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody>
                             {section.rows.length === 0 ? (
                                 <tr>
-                                    <td
-                                        colSpan={section.columns.length}
-                                        style={{ border: '1px solid #444', padding: '6px 4px', textAlign: 'center' }}
-                                    >
-                                        Belum ada data.
+                                    <td colSpan={section.columns.length + 1} className="text-center">
+                                        Tidak ada data {section.title} pada {period ? 'periode' : 'project'} ini.
                                     </td>
                                 </tr>
                             ) : section.rows.map((row, rowIndex) => (
                                 <tr key={rowIndex}>
+                                    <td className="text-center">{rowIndex + 1}</td>
                                     {row.map((cell, cellIndex) => (
-                                        <td key={cellIndex} style={{ border: '1px solid #444', padding: '3px 4px', verticalAlign: 'top' }}>
+                                        <td
+                                            key={cellIndex}
+                                            className={[
+                                                section.numeric?.includes(cellIndex) ? 'text-end' : '',
+                                                section.nowrap?.includes(cellIndex) ? 'text-nowrap' : '',
+                                            ].join(' ').trim() || undefined}
+                                        >
                                             {cell === null || cell === undefined || cell === '' ? '-' : cell}
                                         </td>
                                     ))}
@@ -913,33 +917,28 @@ export function PrintSheet({ project, sections, user, period = null, summary = n
                 </section>
             ))}
 
-            <table style={{ width: '100%', marginTop: 18, fontSize: 10 }}>
-                <tbody>
-                    <tr>
-                        <td style={{ width: '22%', verticalAlign: 'top' }}>
-                            Dicetak: {printedAt}
-                            <br />
-                            Oleh: {user?.name || '-'}
-                        </td>
-                        <td style={{ width: '26%', textAlign: 'center' }}>
-                            Dibuat oleh,
-                            <div style={{ height: 46 }} />
-                            ( {user?.name || '................'} )
-                        </td>
-                        <td style={{ width: '26%', textAlign: 'center' }}>
-                            Diverifikasi HSE,
-                            <div style={{ height: 46 }} />
-                            ( ................ )
-                        </td>
-                        <td style={{ width: '26%', textAlign: 'center' }}>
-                            Disetujui Project Manager,
-                            <div style={{ height: 46 }} />
-                            ( ................ )
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+            <div className="pcm-doc-sign">
+                <div className="pcm-doc-sign__grid">
+                    {[
+                        ['Disusun Oleh', user?.name, 'HSE Officer'],
+                        ['Diperiksa Oleh', '', 'HSE Supervisor'],
+                        ['Disetujui Oleh', '', 'Project Manager'],
+                    ].map(([label, name, role]) => (
+                        <div key={label}>
+                            <div className="pcm-doc-sign__role">{label}</div>
+                            <div className="pcm-doc-sign__space" />
+                            <div className="pcm-doc-sign__name">{name || '-'}</div>
+                            <div className="pcm-doc-sign__role">{role}</div>
+                        </div>
+                    ))}
+                </div>
+                <div className="pcm-doc-footer">
+                    <span>PCM Piping Suite - Laporan HSE &middot; {fmtNumber(totalRows, 0)} baris data</span>
+                    <span>Dicetak: {printedAt} oleh {user?.name || '-'}</span>
+                </div>
+            </div>
+        </div>,
+        document.body
     );
 }
 
@@ -948,22 +947,36 @@ export function HsePrintStyles() {
         <style>{`
             .hse-print-sheet { display: none; }
             @media print {
-                @page { size: A4 portrait; margin: 12mm; }
-                body { background: #fff !important; }
-                body * { visibility: hidden !important; }
-                .hse-print-sheet, .hse-print-sheet * { visibility: visible !important; }
-                .hse-print-sheet {
-                    display: block !important;
-                    position: absolute;
-                    left: 0;
-                    top: 0;
-                    width: 100%;
-                    color: #111;
-                    background: #fff;
+                body > *:not(.hse-print-sheet) { display: none !important; }
+                .hse-print-sheet { display: block !important; }
+                /* Tabel HSE punya banyak kolom: huruf sedikit lebih kecil dari
+                   tabel laporan PM, lebar kolom tetap agar seragam. */
+                .hse-print-sheet table.pcm-table.hse-doc-table {
+                    table-layout: fixed;
                     font-family: Arial, Helvetica, sans-serif;
+                    font-size: 7.5pt;
                 }
-                .hse-print-sheet table { page-break-inside: auto; }
-                .hse-print-sheet tr { page-break-inside: avoid; }
+                /* Gaya header tabel layar memakai !important (nowrap, huruf
+                   besar); untuk cetak header boleh turun baris. */
+                .hse-print-sheet table.pcm-table.hse-doc-table thead th {
+                    font-size: 6.5pt !important;
+                    text-transform: uppercase !important;
+                    letter-spacing: 0 !important;
+                    white-space: normal !important;
+                    overflow-wrap: normal !important;
+                    vertical-align: bottom !important;
+                    border: 1px solid #000 !important;
+                    border-bottom: 2px solid #000 !important;
+                }
+                .hse-print-sheet table.pcm-table.hse-doc-table th,
+                .hse-print-sheet table.pcm-table.hse-doc-table td {
+                    padding: 3px 4px !important;
+                    overflow-wrap: break-word;
+                    word-break: normal;
+                    hyphens: manual;
+                }
+                .hse-print-sheet .text-end { text-align: right !important; }
+                .hse-print-sheet .text-center { text-align: center !important; }
             }
         `}</style>
     );

@@ -3125,7 +3125,7 @@ class CrudController extends Controller
             $label = 'Material '.strtoupper($side);
             if ($id === null || $id === '') {
                 if ($mustPick) {
-                    $errors["bom_{$side}_id"] = "{$label} wajib dipilih dari BOM isometrik.";
+                    $errors["bom_{$side}_id"] = "{$label} wajib dipilih dari BOM.";
                 }
 
                 continue;
@@ -3136,7 +3136,7 @@ class CrudController extends Controller
                 : null;
 
             if (! $row) {
-                $errors["bom_{$side}_id"] = "{$label} tidak ada di BOM isometrik {$data['drawing_no']}.";
+                $errors["bom_{$side}_id"] = "{$label} tidak terdaftar di BOM {$data['drawing_no']}.";
 
                 continue;
             }

@@ -106,7 +106,7 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
                 )}
             />
 
-            <ConstructionKpiCards items={isoJoints} readyLabel="Siap kirim ke lapangan" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Siap kirim ke lapangan" scopeNote={isoFilter.iso ? `ISO ${isoFilter.iso}` : 'Pada project aktif'} />
 
             <JointToolbar
                 search={search}
@@ -172,7 +172,7 @@ export function FabricationTab({ joints, user, onReload, projectBadge = null }) 
                                     <td colSpan="7" className="text-center py-4 pcm-cell-sub">
                                         {shopJoints.length === 0
                                             ? 'Belum ada joint shop weld di project ini. Joint dibuat otomatis dari Welding Map Engineering.'
-                                            : 'Tidak ada joint yang cocok dengan pencarian atau filter isometrik.'}
+                                            : 'Tidak ada joint yang sesuai dengan pencarian atau filter ISO.'}
                                     </td>
                                 </tr>
                             )}

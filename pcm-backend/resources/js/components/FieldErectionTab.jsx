@@ -78,7 +78,7 @@ function useDrawingBom(drawingId) {
                 setState({ rows, loading: false, error: '' });
             })
             .catch((err) => {
-                if (alive) setState({ rows: [], loading: false, error: err.message || 'BOM isometrik gagal dimuat.' });
+                if (alive) setState({ rows: [], loading: false, error: err.message || 'BOM gagal dimuat.' });
             });
         return () => {
             alive = false;
@@ -218,11 +218,11 @@ export function FieldErectionTab({
         e.preventDefault();
         if (!newJoint) return;
         if (!newJoint.drawing_no) {
-            setCreateError('Drawing isometrik wajib dipilih.');
+            setCreateError('ISO drawing wajib dipilih.');
             return;
         }
         if (!newJoint.bom_a_id || !newJoint.bom_b_id) {
-            setCreateError('Material A dan Material B wajib dipilih dari BOM isometrik.');
+            setCreateError('Material A dan Material B wajib dipilih dari BOM.');
             return;
         }
         setCreateError('');
@@ -299,7 +299,7 @@ export function FieldErectionTab({
                 )}
             />
 
-            <ConstructionKpiCards items={isoJoints} readyLabel="Kesiapan hydrotest" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Kesiapan hydrotest" scopeNote={isoFilter.iso ? `ISO ${isoFilter.iso}` : 'Pada project aktif'} />
 
             <JointToolbar
                 search={search}
@@ -370,7 +370,7 @@ export function FieldErectionTab({
                                                 Belum ada joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' atau ')} di project ini.
                                                 {canEdit && <> Gunakan <strong>Tambah Joint</strong> untuk membuatnya.</>}
                                             </>
-                                        ) : 'Tidak ada joint yang cocok dengan pencarian atau filter isometrik.'}
+                                        ) : 'Tidak ada joint yang sesuai dengan pencarian atau filter ISO.'}
                                     </td>
                                 </tr>
                             )}
@@ -382,7 +382,7 @@ export function FieldErectionTab({
             {newJoint && (
                 <JointModal
                     title={`Tambah Joint ${erectionTypeLabel(newJoint.erection_type)}`}
-                    subtitle="Joint baru selalu berstatus PLANNED."
+                    subtitle="Status awal: PLANNED."
                     error={createError}
                     onClose={() => setNewJoint(null)}
                     onSubmit={handleCreate}
@@ -392,7 +392,7 @@ export function FieldErectionTab({
                 >
                     <div className="row g-2">
                         <div className="col-12">
-                            <label className="form-label small fw-semibold">Drawing Isometrik *</label>
+                            <label className="form-label small fw-semibold">ISO Drawing *</label>
                             <PcmSelect
                                 value={newJoint.drawing_no}
                                 onChange={e => {
@@ -409,7 +409,7 @@ export function FieldErectionTab({
                                 }}
                                 required
                             >
-                                <option value="">-- Pilih Drawing --</option>
+                                <option value="">-- Pilih ISO Drawing --</option>
                                 {projectDrawings.map(d => (
                                     <option key={d.id} value={d.drawing_no}>
                                         {d.drawing_no} · {d.line_no || '-'}
@@ -418,7 +418,7 @@ export function FieldErectionTab({
                             </PcmSelect>
                         </div>
                         <div className="col-6">
-                            <label className="form-label small fw-semibold">Jenis Pekerjaan *</label>
+                            <label className="form-label small fw-semibold">Work Type *</label>
                             <PcmSelect
                                 value={newJoint.erection_type}
                                 onChange={e => setNewJoint({ ...newJoint, erection_type: e.target.value })}
@@ -429,7 +429,7 @@ export function FieldErectionTab({
                             </PcmSelect>
                         </div>
                         <div className="col-6">
-                            <label className="form-label small fw-semibold">Jenis Sambungan *</label>
+                            <label className="form-label small fw-semibold">Joint Type *</label>
                             <PcmSelect
                                 value={newJoint.erection_type === 'BOLTED' ? 'BOLTED' : newJoint.joint_type}
                                 onChange={e => setNewJoint({ ...newJoint, joint_type: e.target.value })}
@@ -448,28 +448,28 @@ export function FieldErectionTab({
                                 type="text"
                                 className="form-control pcm-code"
                                 value={newJoint.line_no || ''}
-                                placeholder={newJoint.drawing_no ? 'Drawing belum punya line' : 'Ikut drawing'}
+                                placeholder={newJoint.drawing_no ? 'No line in ISO register' : 'Otomatis'}
                                 readOnly
                                 aria-describedby="fe-line-hint"
                             />
-                            <small id="fe-line-hint" className="pcm-cell-sub">Diambil dari register drawing Engineering.</small>
+                            <small id="fe-line-hint" className="pcm-cell-sub">Source: Engineering ISO register.</small>
                         </div>
                         <div className="col-12">
                             <div className="pcm-form-section mt-1">
-                                <span className="pcm-form-section__title">MATERIAL DARI BOM ISOMETRIK</span>
+                                <span className="pcm-form-section__title">MATERIAL (BOM)</span>
                                 {!newDrawing && (
-                                    <p className="pcm-cell-sub mb-0">Pilih drawing isometrik dulu untuk melihat materialnya.</p>
+                                    <p className="pcm-cell-sub mb-0">Pilih ISO drawing untuk menampilkan BOM.</p>
                                 )}
                                 {newDrawing && bom.loading && (
-                                    <p className="pcm-cell-sub mb-0">Memuat BOM {newDrawing.drawing_no}...</p>
+                                    <p className="pcm-cell-sub mb-0">Loading BOM {newDrawing.drawing_no}...</p>
                                 )}
                                 {newDrawing && bom.error && (
                                     <div className="pcm-alert mb-0" role="alert">{bom.error}</div>
                                 )}
                                 {bomEmpty && (
                                     <div className="pcm-alert mb-0" role="alert">
-                                        BOM isometrik {newDrawing.drawing_no} belum diisi Engineering. Minta engineer
-                                        melengkapi BOM dulu, baru joint bisa ditambahkan.
+                                        BOM {newDrawing.drawing_no} belum tersedia. Engineering wajib melengkapi BOM
+                                        sebelum joint dapat dibuat.
                                     </div>
                                 )}
                                 {newDrawing && bom.rows.length > 0 && (
@@ -490,13 +490,13 @@ export function FieldErectionTab({
                                             </PcmSelect>
                                         </div>
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold">Seq Joint</label>
+                                            <label className="form-label small fw-semibold">Joint Seq</label>
                                             <input
                                                 type="number"
                                                 min="1"
                                                 className="form-control"
                                                 value={newJoint.seq}
-                                                placeholder="Otomatis setelah pilih spool"
+                                                placeholder="Otomatis"
                                                 onChange={e => setNewJoint({ ...newJoint, seq: e.target.value })}
                                             />
                                         </div>
@@ -507,7 +507,7 @@ export function FieldErectionTab({
                                                 onChange={e => setNewJoint({ ...newJoint, bom_a_id: e.target.value })}
                                                 ariaLabel="Material A"
                                             >
-                                                <option value="">-- Pilih material dari BOM --</option>
+                                                <option value="">-- Pilih item BOM --</option>
                                                 {bom.rows.map(row => <option key={row.id} value={String(row.id)}>{bomOptionLabel(row)}</option>)}
                                             </PcmSelect>
                                         </div>
@@ -518,17 +518,17 @@ export function FieldErectionTab({
                                                 onChange={e => setNewJoint({ ...newJoint, bom_b_id: e.target.value })}
                                                 ariaLabel="Material B"
                                             >
-                                                <option value="">-- Pilih material dari BOM --</option>
+                                                <option value="">-- Pilih item BOM --</option>
                                                 {bom.rows.map(row => <option key={row.id} value={String(row.id)}>{bomOptionLabel(row)}</option>)}
                                             </PcmSelect>
                                         </div>
                                         <div className="col-6">
-                                            <label className="form-label small fw-semibold">Size</label>
+                                            <label className="form-label small fw-semibold">Size (NPS)</label>
                                             <input
                                                 type="text"
                                                 className="form-control pcm-code"
                                                 value={materialA?.size || materialB?.size || ''}
-                                                placeholder="Ikut Material A"
+                                                placeholder="Otomatis"
                                                 readOnly
                                             />
                                         </div>
@@ -538,13 +538,13 @@ export function FieldErectionTab({
                                                 type="text"
                                                 className="form-control pcm-code"
                                                 value={materialA?.rating_sch || materialB?.rating_sch || ''}
-                                                placeholder="Ikut Material A"
+                                                placeholder="Otomatis"
                                                 readOnly
                                             />
                                         </div>
                                         <div className="col-12">
                                             <small className="pcm-cell-sub">
-                                                Item, spesifikasi, dan ukuran diambil dari BOM Engineering, tidak diketik manual.
+                                                Item, spec, dan size otomatis dari Engineering BOM.
                                             </small>
                                         </div>
                                     </div>
@@ -553,7 +553,7 @@ export function FieldErectionTab({
                         </div>
                         <div className="col-12">
                             <small className="pcm-cell-sub">
-                                Lokasi shop/field ditentukan otomatis dari jenis pekerjaan yang dipilih.
+                                Lokasi Shop/Field otomatis sesuai Work Type.
                             </small>
                         </div>
                     </div>

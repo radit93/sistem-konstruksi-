@@ -143,9 +143,9 @@ export function IsoFilter({ iso, setIso, options, total }) {
             className="pcm-jointbar__iso"
             value={iso}
             onChange={(e) => setIso(e.target.value)}
-            ariaLabel="Filter isometrik"
+            ariaLabel="Filter ISO drawing"
         >
-            <option value="">Semua isometrik ({total})</option>
+            <option value="">All ISO ({total})</option>
             {options.map((option) => (
                 <option key={option.value} value={option.value}>
                     {option.value} ({option.count})

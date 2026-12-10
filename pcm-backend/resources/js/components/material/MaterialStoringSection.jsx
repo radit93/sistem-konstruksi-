@@ -452,7 +452,7 @@ export function MaterialStoringSection({
             <div className="pcm-card mb-4">
                 <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
-                        <div className="col-12 col-md-5">
+                        <div className="col-12 col-md-4">
                             <input
                                 type="text"
                                 className="form-control"

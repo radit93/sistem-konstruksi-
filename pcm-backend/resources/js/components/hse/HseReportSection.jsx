@@ -179,6 +179,7 @@ export function HseReportSection({ periodRows, period, onPeriodChange, periodVal
                         onToChange={(value) => onPeriodChange({ ...period, to: value })}
                         labelFrom="Periode dari"
                         labelTo="Sampai"
+                        showLabel
                     />
                 </div>
                 {!periodValid && (

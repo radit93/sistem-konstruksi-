@@ -565,12 +565,36 @@ export function SectionToolbar({ title, description, count, children }) {
 /**
  * FilterField: pembungkus label kecil untuk kontrol filter.
  */
-export function FilterField({ label, children, width = 150 }) {
+export function FilterField({ label, children, width = 150, showLabel = false }) {
     return (
-        <div style={{ flex: `0 1 ${width}px`, minWidth: Math.min(width, 135) }}>
-            <label className="form-label pcm-form-label mb-1">{label}</label>
+        <div style={{ position: 'relative', flex: `0 1 ${width}px`, minWidth: Math.min(width, 125) }}>
+            <label className={showLabel ? 'form-label pcm-form-label mb-1' : 'visually-hidden'}>{label}</label>
             {children}
         </div>
+    );
+}
+
+/* Input tanggal dengan placeholder: tampil sebagai teks selama kosong, lalu
+   berubah menjadi pemilih tanggal saat difokuskan. */
+function DateInput({ value, onChange, placeholder }) {
+    const [focused, setFocused] = useState(false);
+    const asDate = focused || Boolean(value);
+
+    return (
+        <input
+            type={asDate ? 'date' : 'text'}
+            className="form-control form-control-sm"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            value={value || ''}
+            onFocus={(event) => {
+                setFocused(true);
+                const input = event.target;
+                window.setTimeout(() => { try { input.showPicker?.(); } catch { /* butuh gestur pengguna */ } }, 0);
+            }}
+            onBlur={() => setFocused(false)}
+            onChange={(event) => onChange(event.target.value)}
+        />
     );
 }
 
@@ -589,8 +613,8 @@ export function HseFilters({
     active = false,
     onReset,
 }) {
-    /* Pencarian, filter, dan jumlah baris tampil dalam satu baris. Bila
-       jumlah baris tidak muat dan turun ke baris baru, teksnya disembunyikan. */
+    /* Pencarian, filter, dan jumlah baris selalu satu baris. Bila
+       jumlah baris membuat baris melebar, teksnya disembunyikan. */
     const barRef = useRef(null);
     const countRef = useRef(null);
     const [countFits, setCountFits] = useState(true);
@@ -602,8 +626,7 @@ export function HseFilters({
 
         const measure = () => {
             count.style.display = '';
-            const first = bar.firstElementChild;
-            const fits = !first || Math.abs(count.getBoundingClientRect().bottom - first.getBoundingClientRect().bottom) < 4;
+            const fits = bar.scrollWidth <= bar.clientWidth + 1;
             count.style.display = fits ? '' : 'none';
             setCountFits(fits);
         };
@@ -615,8 +638,12 @@ export function HseFilters({
 
     return (
         <div className="pcm-toolbar mb-3 d-block">
-            <div ref={barRef} className="pcm-filter-bar mb-0 align-items-end">
-                <div className="pcm-search pcm-filter-search" style={{ flex: '1 1 10rem', minWidth: '10rem' }}>
+            <div
+                ref={barRef}
+                className="pcm-filter-bar mb-0 align-items-center"
+                style={{ flexWrap: 'nowrap', overflowX: 'auto' }}
+            >
+                <div className="pcm-search pcm-filter-search" style={{ flex: '1 1 10rem', minWidth: '9rem' }}>
                     <span className="pcm-search__icon"><HseIcon name="search" size="sm" /></span>
                     <input
                         type="search"
@@ -650,9 +677,10 @@ export function HseFilters({
 
 export function StatusFilter({ value, onChange, options, label = 'Status' }) {
     return (
-        <FilterField label={label} width={170}>
+        <FilterField label={label} width={160}>
             <select
                 className="form-select form-select-sm"
+                aria-label={label}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
             >
@@ -665,25 +693,29 @@ export function StatusFilter({ value, onChange, options, label = 'Status' }) {
     );
 }
 
-export function DateRangeFilter({ from, to, onFromChange, onToChange, labelFrom = 'Dari tanggal', labelTo = 'Sampai tanggal' }) {
+export function DateRangeFilter({
+    from, to, onFromChange, onToChange,
+    labelFrom = 'Dari tanggal', labelTo = 'Sampai tanggal', showLabel = false,
+}) {
+    const field = (label, value, onChange) => (
+        <FilterField label={label} width={150} showLabel={showLabel}>
+            {showLabel ? (
+                <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                />
+            ) : (
+                <DateInput value={value} onChange={onChange} placeholder={label} />
+            )}
+        </FilterField>
+    );
+
     return (
         <>
-            <FilterField label={labelFrom} width={150}>
-                <input
-                    type="date"
-                    className="form-control form-control-sm"
-                    value={from}
-                    onChange={(event) => onFromChange(event.target.value)}
-                />
-            </FilterField>
-            <FilterField label={labelTo} width={150}>
-                <input
-                    type="date"
-                    className="form-control form-control-sm"
-                    value={to}
-                    onChange={(event) => onToChange(event.target.value)}
-                />
-            </FilterField>
+            {field(labelFrom, from, onFromChange)}
+            {field(labelTo, to, onToChange)}
         </>
     );
 }

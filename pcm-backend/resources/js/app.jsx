@@ -35,7 +35,7 @@ const ROLE_DEFAULT_TABS = {
     fabrication: 'construction',
     qaqc: 'qaqc',
     testpackage: 'testpackage',
-    hse: 'hse_summary'
+    hse: 'hse_project_list'
 };
 
 function App() {
@@ -85,7 +85,6 @@ function App() {
     const [hseHazards, setHseHazards] = useState([]);
     const [hseTbm, setHseTbm] = useState([]);
     const [hseManhours, setHseManhours] = useState([]);
-    const [hseSummary, setHseSummary] = useState(null);
     const [scopes, setScopes] = useState([]);
     const [projects, setProjects] = useState([]);
     const [activeProjectId, setActiveProjectId] = useState(() => localStorage.getItem('pcm_active_project_id') || '');
@@ -141,7 +140,6 @@ function App() {
             setHsePermits, setHseHazards, setHseTbm, setHseManhours, setScopes, setProjects, setDepartments,
         ].forEach((setter) => setter([]));
         setOverview(null);
-        setHseSummary(null);
         setLastRefresh('');
         setDataError('');
         setToastMessage('');
@@ -186,27 +184,35 @@ function App() {
         };
 
         try {
-            // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
-            const first = await Promise.all([
-                loadResource(`/overview${pq}`, setOverview, null),
-                loadResource(`/drawings${pq}`, setDrawings),
-                loadResource(`/joints${pq}`, setJoints),
-            ]);
-            const second = await Promise.all([
-                // Ledger material (bukan tabel legacy stock), M-9.
-                loadResource(`/material-stock-movements${pq}`, setStockMoves),
-                loadResource(`/inspections${pq}`, setInspections),
-                loadResource(`/test-packages${pq}`, setTestPackages),
-            ]);
-
             const currentUser = api.getUser();
             const currentPermissions = currentUser?.permissions || [];
             const isSuper = Boolean(currentUser?.is_superadmin);
-            const canViewHse = isSuper
-                || currentPermissions.includes('hse.view')
-                || currentPermissions.includes('hse.write');
-            const canReportHazard = isSuper || currentPermissions.includes('hse.hazard.report');
-            const canRequestPermit = isSuper || currentPermissions.includes('hse.permit.request');
+            const hasAny = (...codes) => isSuper || codes.some((code) => currentPermissions.includes(code));
+            const canViewHse = hasAny('hse.view', 'hse.write');
+            const canReportHazard = hasAny('hse.hazard.report');
+            const canRequestPermit = hasAny('hse.permit.request');
+
+            /* Resource hanya diminta bila akun punya izin bacanya (sama dengan
+               readPermissions di CrudController), supaya tidak ada 403 di
+               console. Data yang tidak boleh dibaca dikosongkan. */
+            const loadIf = (allowed, endpoint, setter, emptyValue = []) => {
+                if (allowed) return loadResource(endpoint, setter, emptyValue);
+                setter(emptyValue);
+                return Promise.resolve({ endpoint, ok: true });
+            };
+
+            // Hindari lonjakan 9 request paralel serentak yang memicu ERR_CONNECTION_CLOSED
+            const first = await Promise.all([
+                loadResource(`/overview${pq}`, setOverview, null),
+                loadIf(hasAny('drawing.view', 'stock.view', 'inspection.view', 'inspection.write', 'joint.view', 'joint.write', 'testpackage.view'), `/drawings${pq}`, setDrawings),
+                loadIf(hasAny('joint.view', 'joint.write', 'inspection.view', 'inspection.write', 'testpackage.view', 'testpackage.write', 'stock.view'), `/joints${pq}`, setJoints),
+            ]);
+            const second = await Promise.all([
+                // Ledger material (bukan tabel legacy stock), M-9.
+                loadIf(hasAny('stock.view', 'stock.write', 'material_inspection.view', 'material_inspection.write'), `/material-stock-movements${pq}`, setStockMoves),
+                loadIf(hasAny('inspection.view', 'inspection.write'), `/inspections${pq}`, setInspections),
+                loadIf(hasAny('testpackage.view', 'testpackage.write', 'inspection.view', 'inspection.write'), `/test-packages${pq}`, setTestPackages),
+            ]);
 
             const third = await Promise.all([
                 loadResource('/scopes', setScopes),
@@ -223,7 +229,6 @@ function App() {
                     loadResource(`/hse-permits${pq}`, setHsePermits),
                     loadResource(`/hse-tbm${pq}`, setHseTbm),
                     loadResource(`/hse-manhours${pq}`, setHseManhours),
-                    loadResource(`/hse-summary${pq}`, setHseSummary, null),
                     loadResource(`/hse-hazards${pq}`, setHseHazards),
                 ]
                 // Role pelapor tidak punya akses modul HSE lengkap, jadi cukup
@@ -376,7 +381,7 @@ function App() {
             const department = departments.find((d) => d.id === Number(departmentFilter));
             const modules = department ? (DEPARTMENT_MENUS[department.code] || []) : [];
             /* Menu induk dan anak-anaknya dianggap satu kesatuan cakupan:
-               HSE misalnya diwakili oleh id anak (hse_summary, dst.). */
+               HSE misalnya diwakili oleh id anak (hse_log, dst.). */
             const ids = [menu.id, ...(menu.children || []).map((child) => child.id)];
             if (!ids.some((id) => OPERATIONAL_MENU_IDS.includes(id))) return true;
             return ids.some((id) => modules.includes(id));
@@ -678,12 +683,12 @@ function App() {
                                 handleSetActiveProject(id);
                                 /* Buka layar HSE pertama yang boleh dilihat akun ini. */
                                 setActiveTab(can(user, 'hse.view')
-                                    ? 'hse_summary'
+                                    ? 'hse_permit'
                                     : can(user, 'hse.hazard.report') ? 'hse_hazard' : 'hse_permit');
                             }}
                         />
                     )}
-                    {['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours'].includes(activeTab) && (
+                    {['hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report'].includes(activeTab) && (
                         <HseTab
                             currentSection={activeTab}
                             projects={projects}
@@ -692,11 +697,9 @@ function App() {
                             hseHazards={hseHazards}
                             hseTbm={hseTbm}
                             hseManhours={hseManhours}
-                            hseSummary={hseSummary}
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
-                            onSelectTab={setActiveTab}
                             onReload={() => reloadWithToast('Data HSE diperbarui')}
                         />
                     )}

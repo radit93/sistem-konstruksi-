@@ -39,12 +39,12 @@ export const OPERATIONAL_MENU_IDS = [
     'testpackage',
     'hse',
     'hse_project_list',
-    'hse_summary',
     'hse_log',
     'hse_permit',
     'hse_hazard',
     'hse_tbm',
     'hse_manhours',
+    'hse_report',
 ];
 
 // Modul yang dimiliki tiap departemen.
@@ -85,7 +85,7 @@ export const DEPARTMENT_MENUS = {
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
     QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
-    HSE: ['hse_project_list', 'hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'report']
+    HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
@@ -309,12 +309,12 @@ export const ROLE_SIDEBAR_MENUS = [
         // hanya boleh melapor hazard tetap melihat sub-menu itu saja.
         children: [
             { id: 'hse_project_list', label: 'Project List', perm: 'hse.view', desc: 'Pilih project untuk membuka data HSE' },
-            { id: 'hse_summary', label: 'Ringkasan', perm: 'hse.view', desc: 'KPI HSE project: man-hours, hazard, permit, dan TBM' },
             { id: 'hse_log', label: 'Log Harian', perm: 'hse.view', desc: 'Briefing, inspeksi, induksi, dan kejadian lapangan' },
             { id: 'hse_permit', label: 'Permit (PTW)', anyOf: ['hse.view', 'hse.permit.request'], desc: 'Permit to work dan persetujuannya' },
             { id: 'hse_hazard', label: 'Hazard & Temuan', anyOf: ['hse.view', 'hse.hazard.report'], desc: 'Laporan hazard, PIC, dan verifikasi HSE' },
             { id: 'hse_tbm', label: 'Toolbox Meeting', perm: 'hse.view', desc: 'Toolbox meeting beserta daftar peserta' },
             { id: 'hse_manhours', label: 'Safe Man-hours', perm: 'hse.view', desc: 'Jam kerja aman per hari dan area' },
+            { id: 'hse_report', label: 'Laporan Periode', perm: 'hse.view', desc: 'Rekap dan cetak laporan HSE per rentang tanggal' },
         ]
     },
     {
@@ -492,7 +492,7 @@ export function Sidebar({
             .filter(Boolean)
             .map(filterMenuChildren);
 
-        /* DEPARTMENT_MENUS boleh berisi id anak (mis. hse_summary). Resolusi
+        /* DEPARTMENT_MENUS boleh berisi id anak (mis. hse_log). Resolusi
            ke menu induk dan buang duplikat supaya sub-menu tidak muncul
            berkali-kali. */
         const opMenus = [];

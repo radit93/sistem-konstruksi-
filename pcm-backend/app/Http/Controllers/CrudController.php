@@ -2334,65 +2334,18 @@ class CrudController extends Controller
                 : $query;
         };
 
-        $openStatuses = ['OPEN', 'IN_PROGRESS', 'REOPENED'];
-        $today = now(self::HSE_TIMEZONE)->toDateString();
-        $month = now(self::HSE_TIMEZONE);
         $service = app(HseService::class);
         $service->expirePermits($projectId);
 
-        $hazards = $withProject($this->scope($request, HseHazard::query(), 'hse-hazards'));
-        $permits = $withProject($this->scope($request, HsePermit::query(), 'hse-permits'));
-        $tbm = $withProject($this->scope($request, HseTbm::query(), 'hse-tbm'));
-        $manhours = $withProject($this->scope($request, HseManhour::query(), 'hse-manhours'));
-        $logs = $withProject($this->scope($request, HseLog::query(), 'hse'));
+        $summary = $service->summary(
+            $withProject($this->scope($request, HseHazard::query(), 'hse-hazards')),
+            $withProject($this->scope($request, HsePermit::query(), 'hse-permits')),
+            $withProject($this->scope($request, HseTbm::query(), 'hse-tbm')),
+            $withProject($this->scope($request, HseManhour::query(), 'hse-manhours')),
+            $withProject($this->scope($request, HseLog::query(), 'hse')),
+        );
 
-        return response()->json([
-            'project_id' => $projectId,
-            'generated_at' => now()->toIso8601String(),
-            'hazards' => [
-                'total' => (clone $hazards)->count(),
-                'open' => (clone $hazards)->whereIn('status', $openStatuses)->count(),
-                'overdue' => (clone $hazards)
-                    ->whereIn('status', $openStatuses)
-                    ->whereNotNull('due_date')
-                    ->whereDate('due_date', '<', $today)
-                    ->count(),
-                'closed' => (clone $hazards)->where('status', 'CLOSED')->count(),
-                'reported_this_month' => (clone $hazards)
-                    ->whereYear('found_date', now(self::HSE_TIMEZONE)->year)
-                    ->whereMonth('found_date', now(self::HSE_TIMEZONE)->month)
-                    ->count(),
-            ],
-            'permits' => [
-                'total' => (clone $permits)->count(),
-                'pending' => (clone $permits)->where('status', 'PENDING')->count(),
-                'active' => (clone $permits)
-                    ->where('status', 'APPROVED')
-                    ->where(function ($query) {
-                        $query->whereNull('valid_to')->orWhere('valid_to', '>=', now());
-                    })
-                    ->count(),
-                'expired' => (clone $permits)->where('status', 'EXPIRED')->count(),
-            ],
-            'tbm' => [
-                'total' => (clone $tbm)->count(),
-                'this_month' => (clone $tbm)
-                    ->whereYear('tbm_date', $month->year)
-                    ->whereMonth('tbm_date', $month->month)
-                    ->count(),
-                'last_date' => (clone $tbm)->max('tbm_date'),
-                'attendees_total' => (int) (clone $tbm)->sum('attendees_count'),
-            ],
-            'manhours' => [
-                'total' => round((float) (clone $manhours)->sum('manhours'), 2),
-                'this_month' => round((float) (clone $manhours)
-                    ->whereYear('work_date', $month->year)
-                    ->whereMonth('work_date', $month->month)
-                    ->sum('manhours'), 2),
-                'days_recorded' => (clone $manhours)->distinct()->count('work_date'),
-            ],
-            'lti' => $service->safeManhours($logs, $manhours),
-        ]);
+        return response()->json(['project_id' => $projectId, 'generated_at' => now()->toIso8601String()] + $summary);
     }
 
     private function nextHseNumber(string $modelClass, string $column, string $prefix): string
@@ -4832,7 +4785,52 @@ class CrudController extends Controller
                 ->get(['id', 'pkg_no', 'system_name', 'status', 'test_pressure_bar', 'schedule_date']),
             'hse_total' => (clone $hse)->count(),
             'hse_open' => (clone $hse)->where('status', 'open')->count(),
+            // KPI HSE lintas modul (permit, hazard, TBM, man-hours, LTI) untuk
+            // semua role, dengan rumus yang sama seperti /hse-summary.
+            'hse' => $this->overviewHse($request, $summaryQuery),
         ]);
+    }
+
+    /**
+     * @param  \Closure(Builder, string): Builder  $summaryQuery
+     * @return array<string, mixed>
+     */
+    private function overviewHse(Request $request, \Closure $summaryQuery): array
+    {
+        $projectId = $request->filled('project_id') ? (int) $request->input('project_id') : null;
+        $build = function (Builder $query, string $res) use ($summaryQuery, $projectId): Builder {
+            $query = $summaryQuery($query, $res);
+
+            return $projectId ? $query->where($query->getModel()->getTable().'.project_id', $projectId) : $query;
+        };
+
+        $service = app(HseService::class);
+        $service->expirePermits($projectId);
+
+        $hazards = $build(HseHazard::query(), 'hse-hazards');
+        $permits = $build(HsePermit::query(), 'hse-permits');
+
+        return $service->summary(
+            $hazards,
+            $permits,
+            $build(HseTbm::query(), 'hse-tbm'),
+            $build(HseManhour::query(), 'hse-manhours'),
+            $build(HseLog::query(), 'hse'),
+        ) + [
+            'overdue_list' => (clone $hazards)
+                ->whereIn('status', ['OPEN', 'IN_PROGRESS', 'REOPENED'])
+                ->whereNotNull('due_date')
+                ->whereDate('due_date', '<', now(HseService::TIMEZONE)->toDateString())
+                ->orderBy('due_date')
+                ->limit(5)
+                ->get(['id', 'hazard_no', 'location', 'severity', 'pic_name', 'pic_company', 'due_date']),
+            'expiring_list' => (clone $permits)
+                ->where('status', 'APPROVED')
+                ->whereBetween('valid_to', [now(), now()->addDays(3)])
+                ->orderBy('valid_to')
+                ->limit(5)
+                ->get(['id', 'permit_no', 'permit_type', 'work_location', 'applicant_name', 'valid_to']),
+        ];
     }
 
     /**

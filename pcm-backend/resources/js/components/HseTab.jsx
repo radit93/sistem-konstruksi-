@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { can } from '../auth';
 import { ProjectGuard } from './ProjectGuard';
 import {
@@ -7,7 +6,7 @@ import {
     LOG_KINDS, LoadingState, PERMIT_TYPES, PERMIT_STATUS, PrintButton, PrintSheet, SHIFTS,
     fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, loadHseOptions, localDateOf, monthRange,
 } from './hse/HseShared';
-import { HseSummarySection } from './hse/HseSummarySection';
+import { HseReportSection } from './hse/HseReportSection';
 import { HseLogSection } from './hse/HseLogSection';
 import { HsePermitSection } from './hse/HsePermitSection';
 import { HseHazardSection } from './hse/HseHazardSection';
@@ -16,37 +15,35 @@ import { HseTbmSection, HseManhourSection } from './hse/HseOperationsSections';
 /* Satu menu sidebar = satu layar. Id menu HSE dipetakan ke bagian yang
    dirender; tidak ada lagi tab pil di dalam halaman. */
 const SECTION_TABS = {
-    hse_summary: 'summary',
     hse_log: 'log',
     hse_permit: 'permit',
     hse_hazard: 'hazard',
     hse_tbm: 'tbm',
     hse_manhours: 'manhours',
+    hse_report: 'report',
 };
 
 const SECTION_LABELS = {
-    summary: 'Ringkasan',
     log: 'Log Harian',
     permit: 'Permit to Work',
     hazard: 'Hazard & Temuan',
     tbm: 'Toolbox Meeting',
     manhours: 'Safe Man-hours',
+    report: 'Laporan Periode',
 };
 
 export function HseTab({
-    currentSection = 'hse_summary',
+    currentSection = 'hse_permit',
     projects = [],
     hseLogs = [],
     hsePermits = [],
     hseHazards = [],
     hseTbm = [],
     hseManhours = [],
-    hseSummary = null,
     user,
     onReload,
     activeProjectId,
     onSetActiveProject,
-    onSelectTab,
     /* Opsional: status muat dari loader global (app.jsx). */
     loading = false,
     error = '',
@@ -62,7 +59,7 @@ export function HseTab({
        PTW, layar permit. Section lain hanya untuk hse.view. */
     const requested = SECTION_TABS[currentSection];
     const tab = canViewHse
-        ? (requested || 'summary')
+        ? (requested || 'permit')
         : (requested === 'permit' && canRequestPermit ? 'permit' : 'hazard');
 
     /* Daftar pilihan (jenis permit, kategori hazard, dll.) dari master. */
@@ -74,9 +71,6 @@ export function HseTab({
     }, []);
 
     const [printMode, setPrintMode] = useState(null);
-    const [projectSummary, setProjectSummary] = useState(hseSummary);
-    const [summaryLoading, setSummaryLoading] = useState(false);
-    const [summaryError, setSummaryError] = useState('');
     const [period, setPeriod] = useState(() => monthRange());
 
     const activeProject = useMemo(
@@ -142,35 +136,6 @@ export function HseTab({
             },
         ];
     }, [periodRows]);
-
-    /* KPI harus mengikuti project yang sedang dibuka. Endpoint menerima
-       project_id; tanpa ini kartu ringkasan mencampur semua project. Effect
-       dijalankan ulang setiap parent selesai memuat data (hseSummary baru). */
-    useEffect(() => {
-        setSummaryError('');
-        if (!canViewHse || !activeProjectId) {
-            setProjectSummary(null);
-            return undefined;
-        }
-
-        if (hseSummary && String(hseSummary.project_id) === String(activeProjectId)) {
-            setProjectSummary(hseSummary);
-            return undefined;
-        }
-
-        let alive = true;
-        setSummaryLoading(true);
-        api.get(`/hse-summary?project_id=${activeProjectId}`)
-            .then((data) => { if (alive) setProjectSummary(data || null); })
-            .catch((err) => {
-                if (!alive) return;
-                setProjectSummary(null);
-                setSummaryError(err?.message || 'Ringkasan HSE gagal dimuat.');
-            })
-            .finally(() => { if (alive) setSummaryLoading(false); });
-
-        return () => { alive = false; };
-    }, [canViewHse, activeProjectId, hseSummary]);
 
     useEffect(() => {
         if (!printMode) return undefined;
@@ -301,32 +266,15 @@ export function HseTab({
                 )}
 
                 <ErrorAlert message={error} />
-                {loading && tab !== 'summary' && <LoadingState />}
+                {loading && <LoadingState />}
 
-                {tab === 'summary' && canViewHse && (
-                    <HseSummarySection
-                        summary={projectSummary}
-                        loading={summaryLoading || loading}
-                        error={summaryError}
-                        hazards={hazards}
-                        permits={permits}
-                        tbmRows={tbm}
-                        manhourRows={manhours}
-                        logs={logs}
-                        canEdit={canEdit}
-                        canApprove={canApprove}
-                        onNavigate={onSelectTab}
+                {tab === 'report' && canViewHse && (
+                    <HseReportSection
+                        periodRows={periodRows}
                         period={period}
                         onPeriodChange={setPeriod}
                         periodValid={periodValid}
-                        onPrintPeriod={printButton('period')}
-                        periodCounts={{
-                            logs: periodRows.logs.length,
-                            permits: periodRows.permits.length,
-                            hazards: periodRows.hazards.length,
-                            tbm: periodRows.tbm.length,
-                            manhours: periodRows.manhours.length,
-                        }}
+                        onPrint={printButton('period')}
                     />
                 )}
 

@@ -258,8 +258,16 @@ export function OverviewTab({
     const inspectionTotal = overview?.inspections_total || 0;
     const ndtTotal = overview?.ndt_total || 0;
     const ndtRejectPct = ndtTotal > 0 ? (overview?.ndt_reject_pct ?? 0) : null;
-    const hseTotal = overview?.hse_total || 0;
-    const hseOpen = overview?.hse_open || 0;
+    /* KPI HSE lintas modul dari /overview (rumus sama dengan modul HSE). */
+    const hse = overview?.hse || {};
+    const hseHazards = hse.hazards || {};
+    const hsePermits = hse.permits || {};
+    const hseTbm = hse.tbm || {};
+    const hseManhours = hse.manhours || {};
+    const hseLti = hse.lti || {};
+    const hseOverdueList = hse.overdue_list || [];
+    const hseExpiringList = hse.expiring_list || [];
+    const hseHasData = (hseHazards.total || 0) + (hsePermits.total || 0) + (hseTbm.total || 0) + (hseManhours.days_recorded || 0) > 0;
 
     const sumWhere = (predicate, field = 'total') => groups
         .filter(predicate)
@@ -362,7 +370,7 @@ export function OverviewTab({
         erection: 'joint.view',
         qaqc: 'inspection.view',
         testpackage: 'testpackage.view',
-        hse_summary: 'hse.view',
+        hse_hazard: 'hse.hazard.report',
         pm_scurve: 'scope.view'
     };
     const canOpen = (tab) =>
@@ -376,7 +384,7 @@ export function OverviewTab({
         { tab: 'erection', icon: <IconGantry size="sm" />, title: 'Field Erection', count: `${erectionCount} joint` },
         { tab: 'qaqc', icon: <IconSearch size="sm" />, title: 'QA-QC Inspection', count: `${inspectionTotal} laporan` },
         { tab: 'testpackage', icon: <IconFlask size="sm" />, title: 'Test Package', count: `${tpTotal} paket` },
-        { tab: 'hse_summary', icon: <IconSafety size="sm" />, title: 'HSE', count: `${hseTotal} catatan` },
+        { tab: 'hse_hazard', icon: <IconSafety size="sm" />, title: 'HSE', count: `${hseHazards.open || 0} hazard terbuka` },
         { tab: 'pm_scurve', icon: <IconChart size="sm" />, title: 'Project Manager', count: `${scopeList.length} scope` }
     ];
 
@@ -528,11 +536,13 @@ export function OverviewTab({
                             },
                             {
                                 key: 'hse',
-                                label: 'Log HSE',
+                                label: 'Safe Man-hours',
                                 icon: <IconSafety size="sm" />,
-                                value: hseTotal > 0 ? hseTotal : null,
-                                unit: 'catatan',
-                                foot: hseTotal > 0 ? <><strong>{hseOpen}</strong> masih open</> : 'belum ada catatan'
+                                value: hseManhours.days_recorded > 0 ? fmt(hseLti.since_last_lti ?? hseManhours.total, 0) : null,
+                                unit: 'jam',
+                                foot: hseLti.last_lti_date
+                                    ? <>sejak LTI <strong>{formatDateId(hseLti.last_lti_date)}</strong></>
+                                    : (hseManhours.days_recorded > 0 ? 'tanpa LTI' : 'belum ada man-hours')
                             }
                         ].map((tile) => (
                             <div key={tile.key} className="col-12 col-sm-6 col-lg-4">
@@ -767,6 +777,108 @@ export function OverviewTab({
                     </div>
 
                     {/* ---------- Monitoring BOQ kontrak ---------- */}
+                    {/* ---------- HSE: terlihat semua departemen ---------- */}
+                    <section className="pcm-card mb-4" aria-labelledby="hse-title">
+                        <div className="pcm-card__head">
+                            <div>
+                                <h2 className="pcm-card__title" id="hse-title">Keselamatan Kerja (HSE)</h2>
+                                <small className="pcm-card__sub">
+                                    {hseLti.last_lti_date
+                                        ? `LTI terakhir ${formatDateId(hseLti.last_lti_date)}, ${fmt(hseLti.days_without_lti, 0)} hari tanpa LTI`
+                                        : 'Belum ada LTI tercatat'}
+                                </small>
+                            </div>
+                            <CardAction show={canOpen('hse_hazard')} onClick={() => onSelectTab('hse_hazard')}>
+                                Buka HSE
+                            </CardAction>
+                        </div>
+                        <div className="pcm-card__body">
+                            {!hseHasData ? (
+                                <p className="pcm-card__sub mb-0 py-3 text-center">Belum ada data HSE (permit, hazard, TBM, atau man-hours) untuk cakupan ini.</p>
+                            ) : (
+                                <>
+                                    <div className="row g-3 mb-3">
+                                        {[
+                                            {
+                                                key: 'hz', label: 'Hazard Terbuka', value: hseHazards.open || 0, unit: 'temuan',
+                                                foot: <><strong>{hseHazards.overdue || 0}</strong> lewat tenggat · {hseHazards.waiting_verification || 0} menunggu verifikasi</>,
+                                            },
+                                            {
+                                                key: 'pm', label: 'Permit Aktif', value: hsePermits.active || 0, unit: 'izin',
+                                                foot: <><strong>{hsePermits.pending || 0}</strong> menunggu · {hsePermits.expired || 0} kedaluwarsa</>,
+                                            },
+                                            {
+                                                key: 'tbm', label: 'Toolbox Meeting', value: hseTbm.this_month || 0, unit: 'bulan ini',
+                                                foot: hseTbm.last_date ? <>terakhir <strong>{formatDateId(hseTbm.last_date)}</strong></> : 'belum ada TBM',
+                                            },
+                                            {
+                                                key: 'mh', label: 'Man-hours Bulan Ini', value: fmt(hseManhours.this_month || 0, 0), unit: 'jam',
+                                                foot: <>{fmt(hseManhours.total || 0, 0)} jam total · {hseManhours.days_recorded || 0} hari</>,
+                                            },
+                                        ].map((tile) => (
+                                            <div key={tile.key} className="col-12 col-sm-6 col-lg-3">
+                                                <div className="pcm-tile h-100">
+                                                    <span className="pcm-tile__label">{tile.label}</span>
+                                                    <span className="pcm-tile__value">
+                                                        {tile.value}
+                                                        <span className="pcm-tile__unit">{tile.unit}</span>
+                                                    </span>
+                                                    <span className="pcm-kpi__foot">{tile.foot}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="row g-3">
+                                        <div className="col-12 col-lg-6">
+                                            <h3 className="pcm-card__title mb-2" style={{ fontSize: '.8125rem' }}>Hazard lewat tenggat</h3>
+                                            {hseOverdueList.length === 0 ? (
+                                                <p className="pcm-card__sub mb-0">Tidak ada hazard yang melewati due date.</p>
+                                            ) : (
+                                                <div className="d-flex flex-column gap-2">
+                                                    {hseOverdueList.map((row) => (
+                                                        <div key={row.id} className="pcm-row">
+                                                            <div className="pcm-row__top">
+                                                                <span className="pcm-row__id">{row.hazard_no}</span>
+                                                                <span className="pcm-chip pcm-chip--danger">Due {formatDateId(row.due_date)}</span>
+                                                            </div>
+                                                            <div className="pcm-row__meta">
+                                                                <span>{row.location || 'Lokasi belum diisi'}</span>
+                                                                <span>PIC {row.pic_name || row.pic_company || '-'}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="col-12 col-lg-6">
+                                            <h3 className="pcm-card__title mb-2" style={{ fontSize: '.8125rem' }}>Permit berakhir dalam 3 hari</h3>
+                                            {hseExpiringList.length === 0 ? (
+                                                <p className="pcm-card__sub mb-0">Tidak ada permit aktif yang segera berakhir.</p>
+                                            ) : (
+                                                <div className="d-flex flex-column gap-2">
+                                                    {hseExpiringList.map((row) => (
+                                                        <div key={row.id} className="pcm-row">
+                                                            <div className="pcm-row__top">
+                                                                <span className="pcm-row__id">{row.permit_no}</span>
+                                                                <span className="pcm-chip pcm-chip--warning">
+                                                                    s.d. {formatDateId(row.valid_to)} {String(new Date(row.valid_to).getHours()).padStart(2, '0')}:{String(new Date(row.valid_to).getMinutes()).padStart(2, '0')}
+                                                                </span>
+                                                            </div>
+                                                            <div className="pcm-row__meta">
+                                                                <span>{row.work_location || 'Lokasi belum diisi'}</span>
+                                                                <span>{row.applicant_name || '-'}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </section>
+
                     <section className="pcm-card mb-4" aria-labelledby="boq-title">
                         <div className="pcm-card__head">
                             <div>

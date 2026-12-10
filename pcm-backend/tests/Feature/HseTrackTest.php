@@ -207,6 +207,22 @@ class HseTrackTest extends TestCase
         });
     }
 
+    public function test_global_dashboard_shows_hse_kpis_to_other_roles(): void
+    {
+        $this->rolledBack(function () {
+            $project = $this->makeProject();
+            $this->makeHazard($project, ['due_date' => now()->subDays(2)->toDateString()]);
+
+            $this->actAs('engineer');
+            $this->getJson("/api/overview?project_id={$project->id}")
+                ->assertOk()
+                ->assertJsonPath('hse.hazards.open', 1)
+                ->assertJsonPath('hse.hazards.overdue', 1)
+                ->assertJsonCount(1, 'hse.overdue_list')
+                ->assertJsonStructure(['hse' => ['permits' => ['active', 'pending'], 'lti' => ['since_last_lti'], 'expiring_list']]);
+        });
+    }
+
     private function makeProject(): Project
     {
         return Project::create(['name' => 'Track H Project', 'job_no' => 'TH'.random_int(1000, 9999)]);

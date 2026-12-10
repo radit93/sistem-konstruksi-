@@ -186,6 +186,64 @@ class HseService
     }
 
     /**
+     * KPI HSE satu project (atau semua project bila query tidak difilter).
+     * Dipakai /hse-summary dan Global Dashboard supaya angkanya sama.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function summary(Builder $hazards, Builder $permits, Builder $tbm, Builder $manhours, Builder $logs): array
+    {
+        $openStatuses = ['OPEN', 'IN_PROGRESS', 'REOPENED'];
+        $now = now(self::TIMEZONE);
+        $today = $now->toDateString();
+
+        return [
+            'hazards' => [
+                'total' => (clone $hazards)->count(),
+                'open' => (clone $hazards)->whereIn('status', $openStatuses)->count(),
+                'overdue' => (clone $hazards)
+                    ->whereIn('status', $openStatuses)
+                    ->whereNotNull('due_date')
+                    ->whereDate('due_date', '<', $today)
+                    ->count(),
+                'waiting_verification' => (clone $hazards)->where('status', 'RESOLVED')->count(),
+                'closed' => (clone $hazards)->where('status', 'CLOSED')->count(),
+                'reported_this_month' => (clone $hazards)
+                    ->whereYear('found_date', $now->year)
+                    ->whereMonth('found_date', $now->month)
+                    ->count(),
+            ],
+            'permits' => [
+                'total' => (clone $permits)->count(),
+                'pending' => (clone $permits)->where('status', 'PENDING')->count(),
+                'active' => (clone $permits)
+                    ->where('status', 'APPROVED')
+                    ->where(fn (Builder $query) => $query->whereNull('valid_to')->orWhere('valid_to', '>=', now()))
+                    ->count(),
+                'expired' => (clone $permits)->where('status', 'EXPIRED')->count(),
+            ],
+            'tbm' => [
+                'total' => (clone $tbm)->count(),
+                'this_month' => (clone $tbm)
+                    ->whereYear('tbm_date', $now->year)
+                    ->whereMonth('tbm_date', $now->month)
+                    ->count(),
+                'last_date' => (clone $tbm)->max('tbm_date'),
+                'attendees_total' => (int) (clone $tbm)->sum('attendees_count'),
+            ],
+            'manhours' => [
+                'total' => round((float) (clone $manhours)->sum('manhours'), 2),
+                'this_month' => round((float) (clone $manhours)
+                    ->whereYear('work_date', $now->year)
+                    ->whereMonth('work_date', $now->month)
+                    ->sum('manhours'), 2),
+                'days_recorded' => (clone $manhours)->distinct()->count('work_date'),
+            ],
+            'lti' => $this->safeManhours($logs, $manhours),
+        ];
+    }
+
+    /**
      * Safe man-hours dihitung sejak LTI terakhir. Tanpa LTI, seluruh jam
      * kerja project dihitung aman.
      *

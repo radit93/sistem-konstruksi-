@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { api, notify } from '../../api';
 import { localDate } from '../../dates';
 import { SearchSelect } from '../SearchSelect';
@@ -567,7 +567,7 @@ export function SectionToolbar({ title, description, count, children }) {
  */
 export function FilterField({ label, children, width = 150 }) {
     return (
-        <div style={{ minWidth: width }}>
+        <div style={{ flex: `0 1 ${width}px`, minWidth: Math.min(width, 135) }}>
             <label className="form-label pcm-form-label mb-1">{label}</label>
             {children}
         </div>
@@ -589,10 +589,34 @@ export function HseFilters({
     active = false,
     onReset,
 }) {
+    /* Pencarian, filter, dan jumlah baris tampil dalam satu baris. Bila
+       jumlah baris tidak muat dan turun ke baris baru, teksnya disembunyikan. */
+    const barRef = useRef(null);
+    const countRef = useRef(null);
+    const [countFits, setCountFits] = useState(true);
+
+    useLayoutEffect(() => {
+        const bar = barRef.current;
+        const count = countRef.current;
+        if (!bar || !count) return undefined;
+
+        const measure = () => {
+            count.style.display = '';
+            const first = bar.firstElementChild;
+            const fits = !first || Math.abs(count.getBoundingClientRect().bottom - first.getBoundingClientRect().bottom) < 4;
+            count.style.display = fits ? '' : 'none';
+            setCountFits(fits);
+        };
+        measure();
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+        observer?.observe(bar);
+        return () => observer?.disconnect();
+    }, [shown, total, active]);
+
     return (
         <div className="pcm-toolbar mb-3 d-block">
-            <div className="pcm-filter-bar mb-0 align-items-end">
-                <div className="pcm-search pcm-filter-search" style={{ flex: '1 1 14rem' }}>
+            <div ref={barRef} className="pcm-filter-bar mb-0 align-items-end">
+                <div className="pcm-search pcm-filter-search" style={{ flex: '1 1 10rem', minWidth: '10rem' }}>
                     <span className="pcm-search__icon"><HseIcon name="search" size="sm" /></span>
                     <input
                         type="search"
@@ -610,11 +634,16 @@ export function HseFilters({
                         Reset filter
                     </button>
                 )}
+                <span
+                    ref={countRef}
+                    className="pcm-count text-nowrap"
+                    style={{ lineHeight: '42px' }}
+                    aria-live="polite"
+                    aria-hidden={!countFits}
+                >
+                    <strong>{shown}</strong> dari <strong>{total}</strong> baris
+                </span>
             </div>
-            <span className="pcm-count d-block mt-2" aria-live="polite">
-                Menampilkan <strong>{shown}</strong> dari <strong>{total}</strong> baris
-                {active ? ' (filter aktif)' : ''}
-            </span>
         </div>
     );
 }

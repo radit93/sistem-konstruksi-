@@ -189,7 +189,7 @@ export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST', sc
 }
 
 /** Header kolom payload CSV untuk unduhan data konstruksi (Shop/Field). */
-export const constructionExportRows = (items, title = 'Data Konstruksi') => {
+export const constructionExportRows = (items, title = 'Data Fabrication') => {
     const header = ['Seq', 'Spool No', 'Line No', 'Drawing No', 'Komponen', 'Spec & Size', 'Welder', 'Tgl Fit-up', 'Tgl Weld', 'Status', 'No. Repair', 'Status Repair', 'Defect', 'Metode Repair', 'Welder Repair', 'Tgl Repair'];
     const body = (items || []).map(j => ([
         j.seq || '', j.spool_no || '', j.line_no || '', j.drawing_no || '',
@@ -399,7 +399,7 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                 </div>
                 {!showWelding && (
                     <div className="mt-3">
-                        <label className="form-label small fw-semibold">Remarks Konstruksi</label>
+                        <label className="form-label small fw-semibold">Remarks Fabrication</label>
                         <textarea
                             className="form-control"
                             rows="2"
@@ -455,7 +455,7 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         </div>
                     </div>
                 <div className="mt-3">
-                        <label className="form-label small fw-semibold">Remarks Konstruksi</label>
+                        <label className="form-label small fw-semibold">Remarks Fabrication</label>
                         <textarea
                             className="form-control"
                             rows="2"

@@ -12,7 +12,7 @@ export function ConstructionLayout({ projects, joints, user, onReload, activePro
     if (!activeProjectId) {
         return (
             <ProjectGuard
-                sectionLabel="Construction Shop"
+                sectionLabel="Fabrication Shop"
                 projects={projects}
                 activeProjectId={activeProjectId}
                 onSelectProject={onSetActiveProject}

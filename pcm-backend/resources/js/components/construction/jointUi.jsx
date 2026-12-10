@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PcmSelect } from '../SearchSelect';
 
 /**
- * Potongan UI bersama layar Fabrication (Construction Shop, Construction
+ * Potongan UI bersama layar Fabrication (Fabrication Shop, Fabrication
  * Fill, Field Erection). Mengikuti acuan Engineering: chip status, modal
  * yang bisa ditutup lewat tombol, Esc, dan klik backdrop (STAGE.md bagian 5).
  */
@@ -166,7 +166,7 @@ function IconSearch() {
 }
 
 /**
- * Toolbar seragam untuk Construction Shop, Construction Fill, dan Field
+ * Toolbar seragam untuk Fabrication Shop, Fabrication Fill, dan Field
  * Erection: cari, filter isometrik, dan jumlah joint. Ukuran kontrol tetap
  * (tinggi 40px, dropdown 17rem) seperti toolbar Welding Map Engineering,
  * jadi tidak bergeser saat pilihan atau angka berubah.

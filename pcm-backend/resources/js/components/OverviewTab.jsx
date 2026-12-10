@@ -277,7 +277,7 @@ export function OverviewTab({
 
     const shopCount = sumWhere(isShop);
     const fieldCount = sumWhere(isField);
-    // Menu dipisah: Construction Fill menangani fill weld, Field Erection
+    // Menu dipisah: Fabrication Fill menangani fill weld, Field Erection
     // menangani assembly dan bolted connection.
     const fillWeldCount = sumWhere((g) => isField(g) && g.erection_type === 'FILL_WELD');
     const erectionCount = sumWhere((g) => isField(g) && ['ASSEMBLY', 'BOLTED'].includes(g.erection_type));
@@ -371,8 +371,8 @@ export function OverviewTab({
     const quickNav = [
         { tab: 'engineering', icon: <IconFolder size="sm" />, title: 'Engineering Drawing', count: `${drawingList.length} iso` },
         { tab: 'material', icon: <IconCube size="sm" />, title: 'Material Control', count: `${movesTotal} mutasi` },
-        { tab: 'construction', icon: <IconWeld size="sm" />, title: 'Construction Shop', count: `${shopCount} joint` },
-        { tab: 'construction_fill', icon: <IconWeld size="sm" />, title: 'Construction Fill', count: `${fillWeldCount} joint` },
+        { tab: 'construction', icon: <IconWeld size="sm" />, title: 'Fabrication Shop', count: `${shopCount} joint` },
+        { tab: 'construction_fill', icon: <IconWeld size="sm" />, title: 'Fabrication Fill', count: `${fillWeldCount} joint` },
         { tab: 'erection', icon: <IconGantry size="sm" />, title: 'Field Erection', count: `${erectionCount} joint` },
         { tab: 'qaqc', icon: <IconSearch size="sm" />, title: 'QA-QC Inspection', count: `${inspectionTotal} laporan` },
         { tab: 'testpackage', icon: <IconFlask size="sm" />, title: 'Test Package', count: `${tpTotal} paket` },

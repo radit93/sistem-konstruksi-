@@ -5,7 +5,7 @@ export function ProjectListSection(props) {
     return (
         <SharedProjectListSection
             {...props}
-            description="Pilih satu project untuk membuka data Construction Shop dan Field Erection. Data joint dan progres konstruksi hanya ditampilkan untuk project yang dipilih."
+            description="Pilih satu project untuk membuka data Fabrication Shop dan Field Erection. Data joint dan progres fabrication hanya ditampilkan untuk project yang dipilih."
         />
     );
 }

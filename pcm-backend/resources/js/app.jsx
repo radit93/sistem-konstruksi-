@@ -46,7 +46,7 @@ function App() {
     const [departmentFilter, setDepartmentFilter] = useState(() => api.getDepartmentFilter());
     const [activeTab, setActiveTabState] = useState(() => {
         const hash = window.location.hash.replace('#', '');
-        // Alias lama: tab "fabrication" sekarang menjadi Construction Shop.
+        // Alias lama: tab "fabrication" sekarang menjadi Fabrication Shop.
         if (hash === 'fabrication') return 'construction';
         if (hash) return hash;
         const u = api.getUser();
@@ -592,7 +592,7 @@ function App() {
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
                             allowedWorkTypes={['FILL_WELD']}
-                            onReload={() => reloadWithToast('Status Construction Fill diperbarui')}
+                            onReload={() => reloadWithToast('Status Fabrication Fill diperbarui')}
                         />
                     )}
                     {activeTab === 'erection' && (
@@ -627,7 +627,7 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => reloadWithToast('Status Konstruksi diperbarui')}
+                            onReload={() => reloadWithToast('Status Fabrication diperbarui')}
                         />
                     )}
                     {activeTab === 'qaqc_project_list' && (

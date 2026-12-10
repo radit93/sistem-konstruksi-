@@ -280,14 +280,14 @@ export const ROLE_SIDEBAR_MENUS = [
     },
     {
         id: 'construction',
-        label: 'Construction Shop',
+        label: 'Fabrication Shop',
         perm: 'joint.view',
         group: 'Fabrication',
         desc: 'Fabrikasi spool, fit-up QC, dan repair tracking per project'
     },
     {
         id: 'construction_fill',
-        label: 'Construction Fill',
+        label: 'Fabrication Fill',
         perm: 'joint.view',
         group: 'Fabrication',
         desc: 'Sambungan fill weld lapangan per project'

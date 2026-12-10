@@ -4142,6 +4142,27 @@ class PcmContractTest extends TestCase
         });
     }
 
+    public function test_overview_counts_repair_joints_at_their_reached_stage(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $drawing] = $this->auditProject();
+            $visualPassed = $this->auditJoint($drawing, ['seq' => 1, 'status' => 'REPAIR', 'shop_field' => 'Shop', 'size_in' => 4]);
+            Inspection::create(['joint_id' => $visualPassed->id, 'kind' => 'VISUAL', 'result' => 'PASS', 'report_no' => 'AUD-'.uniqid()]);
+            $this->auditJoint($drawing, ['seq' => 2, 'status' => 'REPAIR', 'shop_field' => 'Shop', 'size_in' => 2]);
+            $this->auditJoint($drawing, ['seq' => 3, 'status' => 'REPAIR', 'shop_field' => 'Shop', 'joint_type' => 'BOLTED', 'size_in' => 2]);
+            $this->actAs('project_manager');
+
+            $groups = collect($this->getJson("/api/overview?project_id={$project->id}")->assertOk()->json('joint_groups'));
+
+            $this->assertSame(3, $groups->where('status', 'REPAIR')->sum('total'));
+            $this->assertEquals(
+                ['FITUP_OK' => 1, 'VISUAL_OK' => 1, 'WELDED' => 1],
+                $groups->groupBy('reached_status')->map->sum('total')->sortKeys()->all()
+            );
+            $this->assertEquals(4.0, $groups->firstWhere('reached_status', 'VISUAL_OK')['dia_inch']);
+        });
+    }
+
     public function test_pmo_numbers_are_validated_and_milestone_reopens(): void
     {
         $this->rolledBack(function () {

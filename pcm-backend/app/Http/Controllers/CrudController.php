@@ -48,6 +48,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -4500,64 +4501,62 @@ class CrudController extends Controller
     }
 
     /**
-     * Satu baris per kombinasi status, shop/field, dan jenis erection.
-     * Joint REPAIR tidak punya tempat di funnel, jadi diberi `reached`:
-     * tahap terakhir yang sudah dilewati (VISUAL_OK bila visual lolos atau
-     * NDT gagal, selain itu WELDED, atau FITUP_OK untuk joint bolted).
+     * Kelompok joint untuk funnel Global Dashboard: satu baris per kombinasi
+     * status, shop/field, dan jenis erection. Joint REPAIR dihitung di tahap
+     * terakhir yang sudah dicapainya (reached_status), supaya tidak hilang
+     * dari funnel: VISUAL_OK bila visual sudah lolos atau NDT gagal, selain
+     * itu FITUP_OK untuk bolted dan WELDED untuk sambungan las.
+     *
+     * @return Collection<int, array{status: string|null, reached_status: string|null, shop_field: string, erection_type: string|null, total: int, dia_inch: float}>
      */
-    private function overviewJointGroups(Builder $joints): \Illuminate\Support\Collection
+    private function overviewJointGroups(Builder $joints): Collection
     {
-        $shopField = 'LOWER(COALESCE(shop_field, \'\'))';
-
         $groups = (clone $joints)
-            ->where('status', '!=', 'REPAIR')
-            ->selectRaw("status, {$shopField} as shop_field, erection_type, COUNT(*) as total, COALESCE(SUM(size_in), 0) as dia_inch")
-            ->groupBy('status', DB::raw($shopField), 'erection_type')
+            ->where(fn (Builder $query) => $query->whereNull('status')->orWhere('status', '!=', 'REPAIR'))
+            ->selectRaw('status, LOWER(COALESCE(shop_field, \'\')) as shop_field, erection_type, COUNT(*) as total, COALESCE(SUM(size_in), 0) as dia_inch')
+            ->groupBy('status', DB::raw('LOWER(COALESCE(shop_field, \'\'))'), 'erection_type')
             ->get()
             ->map(fn ($row): array => [
                 'status' => $row->status,
-                'reached' => $row->status,
-                'shop_field' => $row->shop_field,
+                'reached_status' => $row->status,
+                'shop_field' => (string) $row->shop_field,
                 'erection_type' => $row->erection_type,
                 'total' => (int) $row->total,
                 'dia_inch' => (float) $row->dia_inch,
             ]);
 
-        $repairs = (clone $joints)
+        $repairGroups = (clone $joints)
             ->where('status', 'REPAIR')
             ->with('inspections:id,joint_id,kind,result')
-            ->get()
-            ->groupBy(fn (Joint $joint): string => implode('|', [
-                $this->repairReachedStatus($joint),
-                strtolower((string) $joint->shop_field),
-                (string) $joint->erection_type,
-            ]))
-            ->map(fn ($rows, string $key): array => [
-                'status' => 'REPAIR',
-                'reached' => explode('|', $key)[0],
-                'shop_field' => strtolower((string) $rows->first()->shop_field),
-                'erection_type' => $rows->first()->erection_type,
-                'total' => $rows->count(),
-                'dia_inch' => (float) $rows->sum(fn (Joint $joint) => (float) $joint->size_in),
-            ]);
+            ->get(['id', 'joint_type', 'visual', 'shop_field', 'erection_type', 'size_in'])
+            ->groupBy(function (Joint $joint): string {
+                $passedVisual = strtoupper((string) $joint->visual) === 'PASS'
+                    || $joint->inspections->contains(fn ($inspection): bool => $inspection->kind === 'VISUAL' && $inspection->result === 'PASS');
+                $failedNdt = $joint->inspections->contains(
+                    fn ($inspection): bool => in_array(strtoupper((string) $inspection->kind), ['RT', 'PT', 'UT', 'PMI'], true) && $inspection->result === 'FAIL'
+                );
+                $reached = match (true) {
+                    $passedVisual || $failedNdt => 'VISUAL_OK',
+                    strtoupper((string) $joint->joint_type) === 'BOLTED' => 'FITUP_OK',
+                    default => 'WELDED',
+                };
 
-        return $groups->concat($repairs->values())->values();
-    }
+                return implode('|', [$reached, strtolower((string) $joint->shop_field), (string) $joint->erection_type]);
+            })
+            ->map(function (Collection $rows, string $key): array {
+                [$reached, $shopField, $erectionType] = explode('|', $key);
 
-    private function repairReachedStatus(Joint $joint): string
-    {
-        $inspections = $joint->inspections;
-        $passedVisual = strtoupper((string) $joint->visual) === 'PASS'
-            || $inspections->contains(fn ($i) => $i->kind === 'VISUAL' && $i->result === 'PASS');
-        $failedNdt = $inspections->contains(
-            fn ($i) => in_array(strtoupper((string) $i->kind), ['RT', 'PT', 'UT', 'PMI'], true) && $i->result === 'FAIL'
-        );
+                return [
+                    'status' => 'REPAIR',
+                    'reached_status' => $reached,
+                    'shop_field' => $shopField,
+                    'erection_type' => $erectionType !== '' ? $erectionType : null,
+                    'total' => $rows->count(),
+                    'dia_inch' => (float) $rows->sum(fn (Joint $joint): float => (float) $joint->size_in),
+                ];
+            });
 
-        if ($passedVisual || $failedNdt) {
-            return 'VISUAL_OK';
-        }
-
-        return strtoupper((string) $joint->joint_type) === 'BOLTED' ? 'FITUP_OK' : 'WELDED';
+        return $groups->concat($repairGroups->values())->values();
     }
 
     public function lookupFitting(Request $request)

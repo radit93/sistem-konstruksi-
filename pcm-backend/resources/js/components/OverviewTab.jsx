@@ -155,11 +155,6 @@ const FLOW = [
 
 const stageIndex = (status) => FLOW.findIndex((s) => s.key === status);
 
-/* Joint REPAIR tidak ada di FLOW. Server mengirim `reached` = tahap terakhir
-   yang sudah dilewati joint itu, jadi funnel tetap menghitungnya. */
-const reachedIndex = (g) => stageIndex(g.reached || g.status);
-
-
 const fmt = (value, digits = 1) => (
     Number(value || 0).toLocaleString('id-ID', {
         minimumFractionDigits: digits,
@@ -252,7 +247,6 @@ export function OverviewTab({
     /* Semua angka di layar ini berasal dari /overview. Server mengirim
        ringkasan yang sama untuk setiap role, jadi dashboard tidak lagi
        bergantung pada register modul yang hanya boleh dibuka role tertentu. */
-    const activePid = activeProjectId ? Number(activeProjectId) : null;
     const groups = overview?.joint_groups || [];
     const scopeList = overview?.scopes || [];
     const drawingList = overview?.drawings || [];
@@ -275,8 +269,9 @@ export function OverviewTab({
     const isField = (g) => g.shop_field === 'field';
 
     const totalJoints = sumWhere(() => true);
-    // Joints that reached a stage or went past it (including REPAIR at its prior stage).
-    const reachedAt = (index, scope = () => true) => sumWhere((g) => scope(g) && reachedIndex(g) >= index);
+    // Joints that reached a stage or went past it.
+    const reachedStage = (g) => stageIndex(g.reached_status || g.status);
+    const reachedAt = (index, scope = () => true) => sumWhere((g) => scope(g) && reachedStage(g) >= index);
     const stageCount = (key) => sumWhere((g) => g.status === key);
     const repairCount = stageCount('REPAIR');
 
@@ -306,7 +301,7 @@ export function OverviewTab({
 
     // Diameter-inch volume, summed on the server per joint group.
     const totalDiaInch = sumWhere(() => true, 'dia_inch');
-    const weldedDiaInch = sumWhere((g) => reachedIndex(g) >= 3, 'dia_inch');
+    const weldedDiaInch = sumWhere((g) => reachedStage(g) >= 3, 'dia_inch');
 
     // Contract baseline, read from the scope register.
     const diScopes = scopeList.filter((s) => (s.unit || '').toUpperCase() === 'DI');
@@ -330,12 +325,12 @@ export function OverviewTab({
     const weightedProgress = milestones.reduce((sum, m) => sum + m.earned, 0);
 
     const projectList = projects || [];
-    const primaryProject = useMemo(() => {
-        if (activePid) {
-            return projectList.find((p) => Number(p.id) === activePid) || null;
-        }
-        return projectList.length === 1 ? projectList[0] : null;
-    }, [projectList, activePid]);
+    // Dashboard ini menghitung seluruh project; job number hanya ditampilkan
+    // bila memang hanya ada satu project, supaya judul tidak menyesatkan.
+    const activePid = activeProjectId ? Number(activeProjectId) : null;
+    const primaryProject = activePid
+        ? projectList.find((p) => Number(p.id) === activePid) || null
+        : (projectList.length === 1 ? projectList[0] : null);
 
     const jobNo = primaryProject?.job_no || null;
     const clientName = primaryProject?.client || null;

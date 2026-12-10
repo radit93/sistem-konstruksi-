@@ -46,15 +46,81 @@ button.btn-sm,
     gap: 4px !important;
 }
 
-/* Warna abu tema Acorn (light-blue: --body/--dark #4e4e4e, --alternate #7c7c7c,
-   --muted #afafaf) dipakai untuk teks di seluruh aplikasi. Semua dibuat
-   hitam; placeholder input tetap abu supaya beda dengan nilai terisi. */
+/* Seluruh variabel warna tema Acorn (html[data-color=light-blue] di
+   styles.css) ditimpa ke palet PCM: biru muda/cyan/teal dan teks abu tidak
+   dipakai lagi. Placeholder input tetap abu supaya beda dengan nilai terisi. */
 html:root[data-color] {
+    /* Brand: palet PCM (biru tua), bukan biru muda/cyan/teal Acorn. */
+    --primary: #1e40af;
+    --secondary: #1d4ed8;
+    --tertiary: #1e3a8a;
+    --quaternary: #1d4ed8;
+    --primary-rgb: 30, 64, 175;
+    --secondary-rgb: 29, 78, 216;
+    --tertiary-rgb: 30, 58, 138;
+    --quaternary-rgb: 29, 78, 216;
+    --primary-darker: #1e3a8a;
+    --secondary-darker: #1e40af;
+    --tertiary-darker: #172554;
+    --quaternary-darker: #1e40af;
+    --gradient-1: #1e40af;
+    --gradient-2: #1e40af;
+    --gradient-3: #1e40af;
+    --gradient-1-lighter: #1d4ed8;
+    --gradient-1-darker: #1e3a8a;
+
+    /* Teks: hitam slate. */
     --body: #0f172a;
     --alternate: #0f172a;
     --muted: #1e293b;
     --dark: #0f172a;
+    --body-rgb: 15, 23, 42;
+    --alternate-rgb: 15, 23, 42;
+    --muted-rgb: 30, 41, 59;
+    --dark-rgb: 15, 23, 42;
+    --body-darker: #020617;
+    --alternate-darker: #020617;
     --muted-darker: #0f172a;
+    --dark-darker: #020617;
+    --dark-text: #0f172a;
+    --dark-text-darker: #020617;
+    --dark-text-rgb: 15, 23, 42;
+    --light-text: #ffffff;
+    --light-text-darker: #f1f5f9;
+    --light-text-rgb: 255, 255, 255;
+
+    /* Permukaan dan garis. */
+    --separator: #e2e8f0;
+    --separator-light: #f1f5f9;
+    --separator-darker: #cbd5e1;
+    --separator-rgb: 226, 232, 240;
+    --separator-light-rgb: 241, 245, 249;
+    --background: #f8fafc;
+    --foreground: #ffffff;
+    --background-rgb: 248, 250, 252;
+    --foreground-rgb: 255, 255, 255;
+    --background-theme: #f1f5f9;
+    --background-light: #f8fafc;
+    --light: #e2e8f0;
+    --light-darker: #cbd5e1;
+    --light-rgb: 226, 232, 240;
+    --background-navcolor-light: #ffffff;
+    --background-navcolor-dark: #1e3a8a;
+
+    /* Status: token PCM. */
+    --danger: #b91c1c;
+    --info: #1d4ed8;
+    --warning: #b45309;
+    --success: #15803d;
+    --danger-darker: #991b1b;
+    --info-darker: #1e40af;
+    --warning-darker: #92400e;
+    --success-darker: #166534;
+    --danger-rgb: 185, 28, 28;
+    --info-rgb: 29, 78, 216;
+    --warning-rgb: 180, 83, 9;
+    --success-rgb: 21, 128, 61;
+
     --placeholder-color: #64748b;
     --placeholder-color-focus: #64748b;
 }
@@ -71,6 +137,42 @@ body {
 label {
     color: #0f172a;
 }
+/* Ikon SVG bawaan Bootstrap/Acorn (abu #343a40/#777, biru #86b7fe/#0c63e4)
+   diganti versi palet PCM. */
+.form-select,
+.custom-select {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%230f172a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+}
+.form-select[multiple],
+.form-select[size]:not([size="1"]) {
+    background-image: none;
+}
+.form-switch .form-check-input:focus {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%231e40af'/%3e%3c/svg%3e");
+}
+.accordion-button::after,
+.accordion-button:not(.collapsed)::after {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%230f172a'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/%3e%3c/svg%3e");
+}
+/* Fokus bawaan Bootstrap (#86b7fe + ring rgba(13,110,253,.25)). */
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus,
+.accordion-button:focus {
+    border-color: var(--pcm-primary);
+    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .18);
+}
+.form-check-input:checked,
+.form-check-input[type="checkbox"]:indeterminate {
+    background-color: var(--pcm-primary);
+    border-color: var(--pcm-primary);
+}
+.btn:focus,
+.btn-check:focus + .btn,
+.page-link:focus {
+    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .25);
+}
+
 .form-control::placeholder,
 textarea::placeholder {
     color: #64748b;
@@ -85,13 +187,7 @@ textarea::placeholder {
     width: auto !important;
 }
 
-/* Ikon silang popup: hitam (tema memberi biru muda saat diam/hover/fokus). */
-.btn-close:not(.btn-close-white),
-.btn-close:not(.btn-close-white)::after,
-.btn-close:not(.btn-close-white):hover::after,
-.btn-close:not(.btn-close-white):focus::after {
-    color: #0f172a !important;
-}
+/* Ikon silang popup: lihat .btn-close di bagian modal (SVG hitam, hover hitam). */
 .btn-close:focus,
 .btn-close:focus-visible {
     box-shadow: 0 0 0 .2rem rgba(15, 23, 42, .25) !important;
@@ -3630,6 +3726,8 @@ a:active,
     cursor: not-allowed;
     border-color: var(--pcm-line-soft);
     background: var(--pcm-canvas);
+    /* Chrome memberi tombol disabled abu transparan (GrayText). */
+    color: var(--pcm-ink);
 }
 
 .pcm-quick--locked .pcm-quick__title,
@@ -4430,15 +4528,16 @@ input[style*="uppercase"]::placeholder {
     border: 0;
     border-radius: 6px;
     opacity: 1;
-    background: transparent url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round'%3e%3cpath d='M6 6l12 12M18 6L6 18'/%3e%3c/svg%3e") center / 1.1rem no-repeat !important;
+    background: transparent url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f172a' stroke-width='2.2' stroke-linecap='round'%3e%3cpath d='M6 6l12 12M18 6L6 18'/%3e%3c/svg%3e") center / 1.1rem no-repeat !important;
 }
 
 .btn-close::after {
     content: none !important;
 }
 
-.btn-close:hover {
-    background-color: #eef2ff !important;
+.btn-close:not(.btn-close-white):hover,
+.btn-close:not(.btn-close-white):focus-visible {
+    background: #0f172a url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round'%3e%3cpath d='M6 6l12 12M18 6L6 18'/%3e%3c/svg%3e") center / 1.1rem no-repeat !important;
 }
 
 .btn-close.btn-close-white {

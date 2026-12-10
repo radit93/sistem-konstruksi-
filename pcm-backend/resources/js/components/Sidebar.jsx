@@ -38,6 +38,7 @@ export const OPERATIONAL_MENU_IDS = [
     'qaqc',
     'testpackage',
     'hse',
+    'hse_project_list',
     'hse_summary',
     'hse_log',
     'hse_permit',
@@ -84,7 +85,7 @@ export const DEPARTMENT_MENUS = {
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
     QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
-    HSE: ['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'report']
+    HSE: ['hse_project_list', 'hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'report']
 };
 
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
@@ -307,6 +308,7 @@ export const ROLE_SIDEBAR_MENUS = [
         // Satu anak = satu layar, sama seperti departemen lain. Role yang
         // hanya boleh melapor hazard tetap melihat sub-menu itu saja.
         children: [
+            { id: 'hse_project_list', label: 'Project List', perm: 'hse.view', desc: 'Pilih project untuk membuka data HSE' },
             { id: 'hse_summary', label: 'Ringkasan', perm: 'hse.view', desc: 'KPI HSE project: man-hours, hazard, permit, dan TBM' },
             { id: 'hse_log', label: 'Log Harian', perm: 'hse.view', desc: 'Briefing, inspeksi, induksi, dan kejadian lapangan' },
             { id: 'hse_permit', label: 'Permit (PTW)', anyOf: ['hse.view', 'hse.permit.request'], desc: 'Permit to work dan persetujuannya' },

@@ -22,6 +22,8 @@ import { AdminTab } from './components/AdminTab';
 import { ProjectManagerTab } from './components/ProjectManagerTab';
 import { ProjectListSection as ConstructionProjectListSection } from './components/construction/ProjectListSection';
 import { QaqcProjectListSection } from './components/qaqc/ProjectListSection';
+import { HseProjectListSection } from './components/hse/ProjectListSection';
+import { can } from './auth';
 import './modalEscape';
 
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
@@ -665,6 +667,20 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onReload={() => reloadWithToast('Test Package diperbarui')}
+                        />
+                    )}
+                    {activeTab === 'hse_project_list' && (
+                        <HseProjectListSection
+                            projects={projects}
+                            activeProjectId={activeProjectId}
+                            loading={dataLoading}
+                            onSelectProject={(id) => {
+                                handleSetActiveProject(id);
+                                /* Buka layar HSE pertama yang boleh dilihat akun ini. */
+                                setActiveTab(can(user, 'hse.view')
+                                    ? 'hse_summary'
+                                    : can(user, 'hse.hazard.report') ? 'hse_hazard' : 'hse_permit');
+                            }}
                         />
                     )}
                     {['hse_summary', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours'].includes(activeTab) && (

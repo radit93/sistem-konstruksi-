@@ -984,7 +984,7 @@ export function EngineeringTab({
                                                         </div>
                                                     </td>
                                                     <td className="text-start ps-3">
-                                                        <span className="fw-semibold" style={{ fontSize: '0.84rem', color: '#334155' }}>
+                                                        <span className="fw-semibold" style={{ fontSize: '0.84rem', color: '#0f172a' }}>
                                                             {row.client || 'General Client'}
                                                         </span>
                                                     </td>

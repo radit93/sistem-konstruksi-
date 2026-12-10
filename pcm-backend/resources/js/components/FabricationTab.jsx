@@ -11,9 +11,11 @@ import {
     formatJointSpec,
     JOINT_STATUS_LABELS,
     jointStatusOptions,
-    pickConstructionFields
+    MasterSelect,
+    pickConstructionFields,
+    useJointMasters
 } from './ConstructionChecklist';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip } from './construction/jointUi';
+import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip, RepairReasonPanel } from './construction/jointUi';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
@@ -33,6 +35,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
     const [editData, setEditData] = useState({
         status: '',
         welder: '',
+        wps: '',
         fit_date: '',
         weld_date: '',
     });
@@ -40,6 +43,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
     const [error, setError] = useState('');
 
     const canEdit = can(user, 'joint.write');
+    const masters = useJointMasters();
 
     const shopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
     const filtered = useMemo(() => {
@@ -53,6 +57,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
         setEditData({
             status: j.status || '',
             welder: j.welder || '',
+            wps: j.wps || '',
             fit_date: toDateInput(j.fit_date),
             weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
@@ -192,6 +197,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                     submitting={loading}
                     submitLabel="Simpan Perubahan"
                 >
+                    <RepairReasonPanel joint={selectedJoint} formatDate={formatDateId} />
                     <div className="mb-3">
                         <label className="form-label small fw-semibold">Status Tahapan Joint</label>
                         <PcmSelect
@@ -209,14 +215,25 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                             Pilihan status mengikuti izin role dan tahap joint saat ini.
                         </small>
                     </div>
-                    <div className="mb-3">
-                        <label className="form-label small fw-semibold">Welder ID / Stencil</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            value={editData.welder}
-                            onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                        />
+                    <div className="row g-2 mb-3">
+                        <div className="col-6">
+                            <MasterSelect
+                                category="welder"
+                                label="Welder ID / Stencil"
+                                value={editData.welder}
+                                onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                                masters={masters}
+                            />
+                        </div>
+                        <div className="col-6">
+                            <MasterSelect
+                                category="wps"
+                                label="WPS"
+                                value={editData.wps}
+                                onChange={e => setEditData({ ...editData, wps: e.target.value })}
+                                masters={masters}
+                            />
+                        </div>
                     </div>
                     <div className="row g-2 mb-3">
                         <div className="col-6">
@@ -239,7 +256,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                         </div>
                     </div>
 
-                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} />
+                    <ConstructionChecklistSection editData={editData} setEditData={setEditData} masters={masters} />
                 </JointModal>
             )}
         </div>

@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
-import { toDateInput } from '../dates';
+import { formatDateId, toDateInput } from '../dates';
 import { jointLabel } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip } from './construction/jointUi';
+import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip, RepairReasonPanel } from './construction/jointUi';
 import { ConstructionProjectSwitcher } from './construction/ConstructionProjectSwitcher';
 import {
     ConstructionChecklistSection,
@@ -16,7 +16,9 @@ import {
     formatNps,
     JOINT_STATUS_LABELS,
     jointStatusOptions,
-    pickConstructionFields
+    MasterSelect,
+    pickConstructionFields,
+    useJointMasters
 } from './ConstructionChecklist';
 
 const isField = j => (j.shop_field || '').toLowerCase() === 'field';
@@ -84,6 +86,7 @@ export function FieldErectionTab({
     const [createError, setCreateError] = useState('');
 
     const canEdit = can(user, 'joint.write');
+    const masters = useJointMasters();
 
     const activeProject = useMemo(
         () => projects.find(project => String(project.id) === String(activeProjectId)) || null,
@@ -112,6 +115,7 @@ export function FieldErectionTab({
         setEditData({
             status: j.status || '',
             welder: j.welder || '',
+            wps: j.wps || '',
             fit_date: toDateInput(j.fit_date),
             weld_date: toDateInput(j.weld_date),
             ...emptyConstructionFields,
@@ -323,7 +327,10 @@ export function FieldErectionTab({
                             <label className="form-label small fw-semibold">Drawing Isometrik *</label>
                             <PcmSelect
                                 value={newJoint.drawing_no}
-                                onChange={e => setNewJoint({ ...newJoint, drawing_no: e.target.value })}
+                                onChange={e => {
+                                    const drawing = projectDrawings.find(d => d.drawing_no === e.target.value);
+                                    setNewJoint({ ...newJoint, drawing_no: e.target.value, line_no: drawing?.line_no || '' });
+                                }}
                                 required
                             >
                                 <option value="">-- Pilih Drawing --</option>
@@ -361,7 +368,15 @@ export function FieldErectionTab({
                         </div>
                         <div className="col-6">
                             <label className="form-label small fw-semibold">Line No</label>
-                            {fieldInput('line_no')}
+                            <input
+                                type="text"
+                                className="form-control pcm-code"
+                                value={newJoint.line_no || ''}
+                                placeholder={newJoint.drawing_no ? 'Drawing belum punya line' : 'Ikut drawing'}
+                                readOnly
+                                aria-describedby="fe-line-hint"
+                            />
+                            <small id="fe-line-hint" className="pcm-cell-sub">Diambil dari register drawing Engineering.</small>
                         </div>
                         <div className="col-6">
                             <label className="form-label small fw-semibold">Spool No</label>
@@ -424,6 +439,7 @@ export function FieldErectionTab({
                     submitting={loading}
                     submitLabel="Simpan Perubahan"
                 >
+                    <RepairReasonPanel joint={selectedJoint} formatDate={formatDateId} />
                     <div className="mb-3">
                         <label className="form-label small fw-semibold">Status Tahapan Joint</label>
                         <PcmSelect
@@ -444,14 +460,25 @@ export function FieldErectionTab({
                     </div>
                     {!selectedBolted && (
                         <>
-                            <div className="mb-3">
-                                <label className="form-label small fw-semibold">Welder Lapangan</label>
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    value={editData.welder}
-                                    onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                />
+                            <div className="row g-2 mb-3">
+                                <div className="col-6">
+                                    <MasterSelect
+                                        category="welder"
+                                        label="Welder Lapangan"
+                                        value={editData.welder}
+                                        onChange={e => setEditData({ ...editData, welder: e.target.value })}
+                                        masters={masters}
+                                    />
+                                </div>
+                                <div className="col-6">
+                                    <MasterSelect
+                                        category="wps"
+                                        label="WPS"
+                                        value={editData.wps}
+                                        onChange={e => setEditData({ ...editData, wps: e.target.value })}
+                                        masters={masters}
+                                    />
+                                </div>
                             </div>
                             <div className="row g-2 mb-3">
                                 <div className="col-6">
@@ -480,6 +507,7 @@ export function FieldErectionTab({
                         editData={editData}
                         setEditData={setEditData}
                         showWelding={!selectedBolted}
+                        masters={masters}
                     />
                 </JointModal>
             )}

@@ -28,17 +28,80 @@ export function JointStatusChip({ status }) {
     return <span className={`pcm-chip pcm-chip--${variant}`}>{value}</span>;
 }
 
+/** Nama defect dari kode QA/QC (POROSITY -> Porosity). */
+const defectLabel = (code) => {
+    const value = String(code || '').trim();
+    if (!value || value === 'NONE') return '';
+    return value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, ' ');
+};
+
+/**
+ * Laporan inspeksi FAIL terbaru untuk joint ini. Data inspeksi sudah ikut di
+ * respons /joints (relasi `inspections`), jadi Fabrication bisa membaca
+ * alasan REPAIR tanpa izin inspection.view (J-6).
+ */
+export function latestFailInspection(joint) {
+    const rows = Array.isArray(joint?.inspections) ? joint.inspections : [];
+
+    return rows
+        .filter((row) => String(row.result || '').toUpperCase() === 'FAIL')
+        .sort((a, b) => String(b.insp_date || '').localeCompare(String(a.insp_date || '')) || (b.id || 0) - (a.id || 0))[0] || null;
+}
+
 export function RepairChip({ joint }) {
     if (!joint?.repair_no) {
         return <span className="pcm-cell-sub">-</span>;
     }
 
     const status = joint.repair_status || 'OPEN';
+    const fail = latestFailInspection(joint);
+    const reason = defectLabel(fail?.defect_type) || joint.repair_defect || '';
 
     return (
-        <span className={`pcm-chip pcm-chip--${REPAIR_STATUS_VARIANT[status] || 'neutral'}`}>
-            {joint.repair_no} · {status}
-        </span>
+        <div>
+            <span className={`pcm-chip pcm-chip--${REPAIR_STATUS_VARIANT[status] || 'neutral'}`}>
+                {joint.repair_no} · {status}
+            </span>
+            {reason && (
+                <div className="pcm-cell-sub mt-1" title={fail?.report_no ? `Laporan ${fail.report_no}` : undefined}>
+                    {fail ? `${fail.kind} FAIL: ` : ''}{reason}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Ringkasan temuan QC yang menyebabkan REPAIR, ditampilkan di modal joint.
+ * Hanya baca: hasil inspeksi tetap milik QA/QC.
+ */
+export function RepairReasonPanel({ joint, formatDate = (value) => value || '-' }) {
+    const fail = latestFailInspection(joint);
+    if (!fail) return null;
+
+    const defect = defectLabel(fail.defect_type) || joint.repair_defect || 'Tidak disebutkan';
+
+    return (
+        <div
+            className="py-2 px-3 small mb-3"
+            role="note"
+            style={{
+                background: 'var(--pcm-warning-soft)',
+                border: '1px solid var(--pcm-warning-line)',
+                borderRadius: 'var(--pcm-radius-control)',
+                color: 'var(--pcm-warning-ink)'
+            }}
+        >
+            <div className="fw-bold mb-1">Temuan QC penyebab repair</div>
+            <div>
+                {fail.kind} <strong>FAIL</strong>: {defect}
+            </div>
+            <div style={{ color: 'var(--pcm-body)' }}>
+                Laporan {fail.report_no || '-'} · {formatDate(fail.insp_date)}
+                {fail.inspector ? ` · Inspector ${fail.inspector}` : ''}
+            </div>
+            {fail.remarks && <div className="mt-1">Catatan QC: {fail.remarks}</div>}
+        </div>
     );
 }
 

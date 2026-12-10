@@ -3087,6 +3087,7 @@ class PcmContractTest extends TestCase
             $this->assertSame('PLANNED', $created['status']);
 
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertStatus(422);
+            SystemParameter::create(['category' => 'welder', 'code' => 'W-1', 'name' => 'W-1', 'is_active' => true]);
             $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'welder' => 'W-1'])->assertOk()->assertJsonPath('welder', 'W-1');
             $this->assertNull($joint->fresh()->visual);
             $this->actAs('qaqc');

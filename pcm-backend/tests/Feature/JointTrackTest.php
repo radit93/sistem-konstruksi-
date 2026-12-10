@@ -7,6 +7,7 @@ use App\Models\Drawing;
 use App\Models\Inspection;
 use App\Models\Joint;
 use App\Models\Project;
+use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
@@ -83,6 +84,8 @@ class JointTrackTest extends TestCase
                 'project_id' => $drawing->project_id, 'pkg_no' => 'TP-J2-'.uniqid(), 'status' => 'READY_FOR_TEST',
             ]);
             $package->joints()->attach($joint->id);
+            $this->registerMaster('welder', ['W-02', 'W-03']);
+            $this->registerMaster('wps', ['WPS-99']);
             $this->actAs('fabrication');
 
             // Sebelum uji dimulai identitas masih bisa dikoreksi.
@@ -131,6 +134,91 @@ class JointTrackTest extends TestCase
             $this->assertSame([6.0, 1], [(float) $joint->fresh()->size_in, (int) $joint->fresh()->seq]);
             $this->assertSame('J-01', WeldingMap::query()->findOrFail($map['id'])->joint_no);
         });
+    }
+
+    public function test_welder_wps_process_and_inspector_must_come_from_master(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $joint = $this->makeJoint($drawing, ['status' => 'ISSUED', 'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA']);
+            $this->registerMaster('welder', ['W-11']);
+            $this->registerMaster('wps', ['WPS-11']);
+            $this->registerMaster('welding_process', ['GTAW']);
+            $this->registerMaster('qc_inspector', ['QC-11']);
+            SystemParameter::create(['category' => 'welder', 'code' => 'W-OFF', 'name' => 'W-OFF', 'is_active' => false]);
+            $this->actAs('fabrication');
+
+            foreach ([
+                'welder' => 'W-ASAL',
+                'repair_welder' => 'W-ASAL',
+                'wps' => 'WPS-ASAL',
+                'welding_process' => 'GTAW+SMAW',
+                'fitup_inspector' => 'QC-ASAL',
+            ] as $field => $value) {
+                $this->putJson("/api/joints/{$joint->id}", [$field => $value])
+                    ->assertStatus(422)->assertJsonValidationErrors($field);
+            }
+
+            // Master nonaktif diperlakukan sama dengan belum terdaftar.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-OFF'])
+                ->assertStatus(422)->assertJsonValidationErrors('welder');
+
+            // Nilai lama yang tidak diubah tetap boleh dikirim ulang oleh form.
+            $this->putJson("/api/joints/{$joint->id}", [
+                'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA', 'construction_remarks' => 'cek',
+            ])->assertOk();
+
+            $this->putJson("/api/joints/{$joint->id}", [
+                'welder' => 'W-11', 'repair_welder' => 'W-11', 'wps' => 'WPS-11',
+                'welding_process' => 'GTAW', 'fitup_inspector' => 'QC-11',
+            ])->assertOk()
+                ->assertJsonPath('welder', 'W-11')
+                ->assertJsonPath('wps', 'WPS-11')
+                ->assertJsonPath('welding_process', 'GTAW')
+                ->assertJsonPath('fitup_inspector', 'QC-11');
+
+            // Kosong tetap boleh: belum diketahui bukan berarti salah.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => ''])->assertOk();
+        });
+    }
+
+    public function test_new_field_joint_takes_line_no_from_its_drawing(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $drawing->update(['line_no' => '6"-P-1001-A1A']);
+            $this->actAs('fabrication');
+
+            $created = $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no,
+                'seq' => 5, 'erection_type' => 'FILL_WELD', 'line_no' => 'KETIK-BEBAS',
+            ])->assertCreated()->json();
+
+            $this->assertSame('6"-P-1001-A1A', $created['line_no']);
+        });
+    }
+
+    public function test_joint_from_welding_map_does_not_guess_welding_process(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $this->postJson('/api/welding-maps', $this->mapPayload($drawing))->assertCreated();
+
+            $joint = Joint::where('drawing_no', $drawing->drawing_no)->firstOrFail();
+            $this->assertNull($joint->method);
+            $this->assertNull($joint->welding_process);
+        });
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     */
+    private function registerMaster(string $category, array $names): void
+    {
+        foreach ($names as $name) {
+            SystemParameter::create(['category' => $category, 'code' => $name, 'name' => $name, 'is_active' => true]);
+        }
     }
 
     private function assertDuplicateRejected(\Closure $insert): void

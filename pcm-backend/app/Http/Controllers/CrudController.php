@@ -3038,6 +3038,60 @@ class CrudController extends Controller
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
+    /**
+     * Kolom joint yang nilainya wajib berasal dari Master Parameter.
+     *
+     * @var array<string, array{category: string, label: string, master: string}>
+     */
+    private const JOINT_MASTER_FIELDS = [
+        'welder' => ['category' => 'welder', 'label' => 'Welder', 'master' => 'Welder'],
+        'repair_welder' => ['category' => 'welder', 'label' => 'Welder repair', 'master' => 'Welder'],
+        'wps' => ['category' => 'wps', 'label' => 'WPS', 'master' => 'WPS'],
+        'welding_process' => ['category' => 'welding_process', 'label' => 'Proses pengelasan', 'master' => 'Proses Las'],
+        'fitup_inspector' => ['category' => 'qc_inspector', 'label' => 'Inspector QC', 'master' => 'Inspector QC'],
+    ];
+
+    /**
+     * Tolak welder, WPS, proses las, dan inspector QC yang tidak terdaftar
+     * aktif di Master Parameter. Nilai lama yang tidak diubah tetap diterima
+     * supaya joint lama masih bisa disimpan tanpa harus diisi ulang.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function validateJointMasters(array $data, ?Joint $joint): void
+    {
+        $errors = [];
+
+        foreach (self::JOINT_MASTER_FIELDS as $field => $rule) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+
+            $value = trim((string) ($data[$field] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+
+            if ($joint !== null && $value === trim((string) $joint->getAttribute($field))) {
+                continue;
+            }
+
+            $registered = SystemParameter::query()
+                ->where('category', $rule['category'])
+                ->where('name', $value)
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $registered) {
+                $errors[$field] = "{$rule['label']} \"{$value}\" belum terdaftar. Tambahkan di Admin > Master Parameter ({$rule['master']}).";
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
     private function prepareJointPayload(array $data, ?Joint $joint = null): array
     {
         $erectionTypes = ['SHOP_WELD', 'FILL_WELD', 'ASSEMBLY', 'BOLTED'];
@@ -3046,6 +3100,8 @@ class CrudController extends Controller
         if (! request()->user()?->hasPermission('inspection.write')) {
             unset($data['visual']);
         }
+
+        $this->validateJointMasters($data, $joint);
 
         $erectionType = null;
         if (array_key_exists('erection_type', $data) && $data['erection_type'] !== '') {
@@ -3123,6 +3179,12 @@ class CrudController extends Controller
             }
 
             $data['project_id'] = (int) $drawings->first()->project_id;
+
+            // Joint baru mengikuti line di register drawing, bukan ketikan bebas.
+            $drawingLine = trim((string) $drawings->first()->line_no);
+            if ($joint === null && $drawingLine !== '') {
+                $data['line_no'] = $drawingLine;
+            }
         } else {
             unset($data['project_id']);
         }
@@ -3669,8 +3731,9 @@ class CrudController extends Controller
         ];
 
         if (! $joint) {
+            // Proses las tidak ada di welding map; diisi Fabrication lewat
+            // master Proses Las, bukan ditebak di sini.
             Joint::create($attributes + $fabrication + [
-                'method' => 'GTAW+SMAW',
                 'status' => 'PLANNED',
                 'department_id' => Department::where('code', 'CONS')->value('id') ?? $map->department_id,
             ]);

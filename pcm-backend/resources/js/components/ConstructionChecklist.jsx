@@ -215,7 +215,94 @@ export function downloadConstructionCsv(items, filename, title) {
 }
 
 const QC_VALUE_OPTIONS = ['OK', 'ENGINEER', 'N/A'];
-const WELDING_PROCESS_OPTIONS = ['GTAW', 'SMAW', 'GTAW + SMAW', 'FCAW', 'GMAW'];
+
+/**
+ * Master Parameter untuk kolom joint: welder, WPS, proses las, dan
+ * inspector QC. Server menolak nilai di luar master (validateJointMasters),
+ * jadi dropdown ini adalah satu-satunya sumber pilihan. Cache modul-level:
+ * satu request per sesi browser untuk Shop, Fill, dan Field Erection.
+ */
+export const JOINT_MASTER_CATEGORIES = {
+    welder: 'Welder',
+    wps: 'WPS',
+    welding_process: 'Proses Las',
+    qc_inspector: 'Inspector QC'
+};
+
+let jointMasterCache = null;
+
+export async function loadJointMasters() {
+    if (jointMasterCache) {
+        return jointMasterCache;
+    }
+
+    const data = await api.get('/system-parameters');
+    const rows = Array.isArray(data) ? data : (data?.data || []);
+    const grouped = Object.keys(JOINT_MASTER_CATEGORIES).reduce((acc, key) => ({ ...acc, [key]: [] }), {});
+
+    rows
+        .filter((row) => grouped[row.category] && row.is_active !== false && row.is_active !== 0)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.name).localeCompare(String(b.name)))
+        .forEach((row) => {
+            grouped[row.category].push({
+                value: row.name,
+                label: row.description ? `${row.name} (${row.description})` : row.name
+            });
+        });
+
+    jointMasterCache = grouped;
+    return grouped;
+}
+
+export function useJointMasters() {
+    const [masters, setMasters] = useState(null);
+
+    useEffect(() => {
+        let alive = true;
+        loadJointMasters()
+            .then((data) => {
+                if (alive) setMasters(data);
+            })
+            .catch(() => {
+                if (alive) setMasters({});
+            });
+        return () => {
+            alive = false;
+        };
+    }, []);
+
+    return masters;
+}
+
+/**
+ * Dropdown satu kategori master. Nilai lama yang belum terdaftar tetap
+ * tampil sebagai "(data lama)" supaya tidak hilang saat joint disimpan.
+ */
+export function MasterSelect({ category, label, value, onChange, masters, disabled = false, className = 'mb-0' }) {
+    const options = masters?.[category] || [];
+    const current = String(value || '');
+    const known = options.some((option) => option.value === current);
+    const masterName = JOINT_MASTER_CATEGORIES[category] || category;
+
+    return (
+        <div className={className}>
+            <label className="form-label small fw-semibold">{label}</label>
+            <PcmSelect value={current} onChange={onChange} disabled={disabled}>
+                <option value="">-- Pilih {masterName} --</option>
+                {current && !known && <option value={current}>{current} (data lama, belum di master)</option>}
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+            </PcmSelect>
+            {masters && options.length === 0 && (
+                <small className="pcm-cell-sub">
+                    Master {masterName} masih kosong. Minta superadmin menambahkannya di Admin &gt; Master Parameter.
+                </small>
+            )}
+        </div>
+    );
+}
+
 const REPAIR_METHOD_OPTIONS = ['Grinding', 'Weld Build-up', 'Cut & Re-weld'];
 
 function QcSelect({ label, name, value, onChange }) {
@@ -235,7 +322,7 @@ function QcSelect({ label, name, value, onChange }) {
  * tracking. State-nya tetap milik pemanggil (editData / setEditData), dan
  * nama input === nama kolom di tabel joints.
  */
-export function ConstructionChecklistSection({ editData, setEditData, showWelding = true }) {
+export function ConstructionChecklistSection({ editData, setEditData, showWelding = true, masters = null }) {
     const set = (name) => (e) => setEditData({ ...editData, [name]: e.target.value });
     const [fillerOptions, setFillerOptions] = useState([]);
 
@@ -280,13 +367,12 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         <QcSelect label="Tack Weld" name="fitup_tack_weld" value={editData.fitup_tack_weld} onChange={set('fitup_tack_weld')} />
                     </div>
                     <div className="col-6 col-lg-4">
-                        <label className="form-label small fw-semibold">Nama Inspector QC</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            placeholder="QC-01"
+                        <MasterSelect
+                            category="qc_inspector"
+                            label="Inspector QC"
                             value={editData.fitup_inspector}
                             onChange={set('fitup_inspector')}
+                            masters={masters}
                         />
                     </div>
                     <div className="col-6 col-lg-4">
@@ -301,11 +387,13 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                     {showWelding && (
                         <>
                             <div className="col-6 col-lg-4">
-                                <label className="form-label small fw-semibold">Proses Pengelasan</label>
-                                <PcmSelect value={editData.welding_process} onChange={set('welding_process')}>
-                                    <option value="">-- Pilih --</option>
-                                    {WELDING_PROCESS_OPTIONS.map(v => <option key={v} value={v}>{v}</option>)}
-                                </PcmSelect>
+                                <MasterSelect
+                                    category="welding_process"
+                                    label="Proses Pengelasan"
+                                    value={editData.welding_process}
+                                    onChange={set('welding_process')}
+                                    masters={masters}
+                                />
                             </div>
                             <div className="col-6 col-lg-4">
                                 <label className="form-label small fw-semibold">Filler Material</label>
@@ -400,12 +488,12 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         </PcmSelect>
                     </div>
                     <div className="col-6 col-lg-4">
-                        <label className="form-label small fw-semibold">Welder Repair</label>
-                        <input
-                            type="text"
-                            className="form-control"
+                        <MasterSelect
+                            category="welder"
+                            label="Welder Repair"
                             value={editData.repair_welder}
                             onChange={set('repair_welder')}
+                            masters={masters}
                         />
                     </div>
                     <div className="col-6 col-lg-4">

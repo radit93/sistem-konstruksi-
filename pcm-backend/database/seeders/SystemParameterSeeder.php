@@ -161,6 +161,45 @@ class SystemParameterSeeder extends Seeder
                 'description' => 'Supplier valve, flange, dan gasket',
                 'sort_order' => 3,
             ],
+            // Proses Las: istilah baku AWS/ASME, dipakai field welding_process
+            // pada joint. Welder, WPS, dan Inspector QC adalah data proyek
+            // nyata sehingga tidak diisi contoh di sini; superadmin menambahkannya
+            // lewat Admin > Master Parameter.
+            [
+                'category' => 'welding_process',
+                'code' => 'GTAW',
+                'name' => 'GTAW',
+                'description' => 'Gas Tungsten Arc Welding',
+                'sort_order' => 1,
+            ],
+            [
+                'category' => 'welding_process',
+                'code' => 'SMAW',
+                'name' => 'SMAW',
+                'description' => 'Shielded Metal Arc Welding',
+                'sort_order' => 2,
+            ],
+            [
+                'category' => 'welding_process',
+                'code' => 'GTAW_SMAW',
+                'name' => 'GTAW + SMAW',
+                'description' => 'Root GTAW, fill dan cap SMAW',
+                'sort_order' => 3,
+            ],
+            [
+                'category' => 'welding_process',
+                'code' => 'FCAW',
+                'name' => 'FCAW',
+                'description' => 'Flux Cored Arc Welding',
+                'sort_order' => 4,
+            ],
+            [
+                'category' => 'welding_process',
+                'code' => 'GMAW',
+                'name' => 'GMAW',
+                'description' => 'Gas Metal Arc Welding',
+                'sort_order' => 5,
+            ],
         ];
 
         foreach ($parameters as $param) {

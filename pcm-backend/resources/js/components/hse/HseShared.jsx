@@ -73,7 +73,8 @@ export const SHIFTS = [
 const STATUS_TONE = {
     OPEN: 'pcm-chip--danger',
     IN_PROGRESS: 'pcm-chip--warning',
-    RESOLVED: 'pcm-chip--primary',
+    /* Menunggu verifikasi HSE: masih status tertunda. */
+    RESOLVED: 'pcm-chip--warning',
     CLOSED: 'pcm-chip--success',
     REOPENED: 'pcm-chip--danger',
     PENDING: 'pcm-chip--warning',
@@ -344,26 +345,92 @@ export async function submitHseForm(endpoint, payload, files = {}, method = 'POS
  * Komponen bersama
  * ---------------------------------------------------------------------- */
 
+/* Ikon: Heroicons outline, satu ketebalan garis, digambar inline seperti
+   Engineering (DESIGN.md bagian 8). Tidak ada font ikon atau set kedua. */
+const ICON_PATHS = {
+    search: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z',
+    plus: 'M12 4v16m8-8H4',
+    printer: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z',
+    clipboard: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
+    filter: 'M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z',
+    alert: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
+    shield: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+};
+
+export function HseIcon({ name, size }) {
+    const className = size === 'lg' ? 'pcm-i pcm-i--lg' : size === 'sm' ? 'pcm-i pcm-i--sm' : 'pcm-i';
+    return (
+        <svg
+            className={className}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d={ICON_PATHS[name] || ICON_PATHS.clipboard} />
+        </svg>
+    );
+}
+
+/* Modal yang sedang terbuka, urut dari bawah ke atas. Esc hanya menutup modal
+   paling atas (pola yang sama dengan jointUi Track J). */
+const openModals = [];
+
+function useEscapeToClose(onClose) {
+    const closeRef = React.useRef(onClose);
+    closeRef.current = onClose;
+
+    React.useEffect(() => {
+        const entry = {};
+        openModals.push(entry);
+        const handleKeyDown = (event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (openModals[openModals.length - 1] !== entry) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeRef.current?.();
+        };
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown);
+            const index = openModals.indexOf(entry);
+            if (index >= 0) openModals.splice(index, 1);
+        };
+    }, []);
+}
+
+/* Modal HSE: tutup lewat tombol, Esc, atau klik backdrop. Bayangan hanya
+   elevation 2 lewat kelas pcm-modal. */
 export function HseModal({ title, subtitle, onClose, children, footer, size = '' }) {
+    useEscapeToClose(onClose);
+
     return (
         <div
-            className="modal fade show d-block"
-            style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1060 }}
+            className="modal show d-block pcm-modal"
+            tabIndex="-1"
+            role="dialog"
+            aria-modal="true"
+            style={{ zIndex: 1060 }}
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}
         >
             <div className={`modal-dialog modal-dialog-centered modal-dialog-scrollable ${size}`}>
-                <div className="modal-content border-0 shadow">
+                <div className="modal-content">
                     <div className="modal-header align-items-start">
                         <div>
-                            <h5 className="modal-title fw-bold text-dark mb-0">{title}</h5>
-                            {subtitle && <p className="text-muted small mb-0 mt-1">{subtitle}</p>}
+                            <h5 className="modal-title mb-0">{title}</h5>
+                            {subtitle && <p className="pcm-modal__sub mb-0">{subtitle}</p>}
                         </div>
                         <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose} />
                     </div>
                     <div className="modal-body">{children}</div>
-                    {footer && <div className="modal-footer bg-light">{footer}</div>}
+                    {footer && <div className="modal-footer">{footer}</div>}
                 </div>
             </div>
         </div>
@@ -373,12 +440,12 @@ export function HseModal({ title, subtitle, onClose, children, footer, size = ''
 export function Field({ label, required = false, hint, children, className = 'col-md-6' }) {
     return (
         <div className={className}>
-            <label className="form-label small fw-semibold text-dark">
+            <label className="form-label pcm-form-label">
                 {label}
-                {required && <span className="text-danger"> *</span>}
+                {required && <span style={{ color: 'var(--pcm-danger)' }}> *</span>}
             </label>
             {children}
-            {hint && <div className="form-text small">{hint}</div>}
+            {hint && <div className="form-text pcm-cell-sub">{hint}</div>}
         </div>
     );
 }
@@ -391,38 +458,120 @@ export function StatusBadge({ value, list }) {
     );
 }
 
+/**
+ * Header band navy: satu-satunya titik fokus layar, berisi judul modul dan
+ * konteks project (acuan Engineering/Material, STAGE bagian 5).
+ */
+export function HsePageHead({ section, project, actions = null }) {
+    return (
+        <header className="pcm-page-head mb-4">
+            <div className="pcm-page-head__text">
+                <span className="pcm-eyebrow">HSE · {section}</span>
+                <h1 className="pcm-page-head__title">{project?.name || 'Memuat data project...'}</h1>
+                <div className="pcm-page-head__aside mt-2">
+                    {project?.job_no && <span className="pcm-note pcm-code">JOB {project.job_no}</span>}
+                    {project?.client && <span className="pcm-note">Klien: {project.client}</span>}
+                    <span className="pcm-note">Data HSE terkunci ke project ini</span>
+                </div>
+            </div>
+            {actions && <div className="pcm-page-head__aside">{actions}</div>}
+        </header>
+    );
+}
+
+/**
+ * Deretan tile KPI (pcm-tile). Semua angka dihitung dari baris API yang sudah
+ * dimuat; nilai yang belum ada ditampilkan "-", bukan nol karangan.
+ */
+const TILE_TONE = {
+    primary: 'pcm-tile__value pcm-tile__value--primary',
+    warning: 'pcm-tile__value pcm-tile__value--warning',
+};
+
+export function HseTiles({ items = [] }) {
+    const col = items.length >= 4 ? 'col-6 col-xl-3' : 'col-6 col-lg-4';
+    return (
+        <div className="row g-3 mb-4">
+            {items.map((item) => (
+                <div key={item.label} className={col}>
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">{item.label}</span>
+                        <strong
+                            className={TILE_TONE[item.tone] || 'pcm-tile__value'}
+                            style={item.tone === 'danger' ? { color: 'var(--pcm-danger)' } : undefined}
+                        >
+                            {item.value ?? '-'}
+                            {item.unit && <span className="pcm-tile__unit">{item.unit}</span>}
+                        </strong>
+                        {item.note && <span className="pcm-kpi__foot">{item.note}</span>}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/* Tombol cetak seragam untuk semua layar HSE. */
+export function PrintButton({ onClick, label = 'Cetak / PDF', light = false }) {
+    return (
+        <button
+            type="button"
+            className={`btn btn-sm ${light ? 'btn-light fw-bold' : 'btn-outline-secondary'} d-inline-flex align-items-center gap-1`}
+            onClick={onClick}
+        >
+            <HseIcon name="printer" size="sm" />
+            <span>{label}</span>
+        </button>
+    );
+}
+
+/* Tombol aksi utama (tambah data) dengan ikon plus. */
+export function AddButton({ onClick, children }) {
+    return (
+        <button
+            type="button"
+            className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1"
+            onClick={onClick}
+        >
+            <HseIcon name="plus" size="sm" />
+            <span>{children}</span>
+        </button>
+    );
+}
+
 export function SectionToolbar({ title, description, count, children }) {
     return (
-        <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
             <div>
-                <h5 className="fw-bold text-dark mb-1">{title}</h5>
-                <p className="text-muted small mb-0">
+                <h2 className="h4 fw-bold text-dark mb-1">{title}</h2>
+                <p className="pcm-cell-sub mb-0">
                     {description}
                     {typeof count === 'number' && (
-                        <span className="ms-1 text-dark fw-semibold">({count} baris)</span>
+                        <span className="ms-1 fw-semibold" style={{ color: 'var(--pcm-ink)' }}>({count} baris)</span>
                     )}
                 </p>
             </div>
-            <div className="d-flex flex-wrap gap-2">{children}</div>
+            <div className="d-flex flex-wrap align-items-center gap-2">{children}</div>
         </div>
     );
 }
 
 /**
- * FilterField — pembungkus label kecil untuk kontrol filter.
+ * FilterField: pembungkus label kecil untuk kontrol filter.
  */
 export function FilterField({ label, children, width = 150 }) {
     return (
         <div style={{ minWidth: width }}>
-            <label className="form-label small fw-semibold text-muted mb-1">{label}</label>
+            <label className="form-label pcm-form-label mb-1">{label}</label>
             {children}
         </div>
     );
 }
 
 /**
- * HseFilters — satu baris filter (cari + kontrol tambahan) untuk semua tabel
- * HSE. Jumlah baris yang tampil selalu dilaporkan apa adanya.
+ * HseFilters: satu toolbar filter (cari + kontrol tambahan) untuk semua tabel
+ * HSE, bentuknya sama dengan toolbar Engineering. Jumlah baris yang tampil
+ * selalu dilaporkan apa adanya.
  */
 export function HseFilters({
     search = '',
@@ -435,37 +584,31 @@ export function HseFilters({
     onReset,
 }) {
     return (
-        <div className="card border-0 shadow-sm mb-3">
-            <div className="card-body py-2">
-                <div className="d-flex flex-wrap align-items-end gap-2">
-                    <div className="flex-grow-1" style={{ minWidth: 220 }}>
-                        <div className="input-group input-group-sm">
-                            <span className="input-group-text bg-light border-end-0">
-                                <i className="cs-search" />
-                            </span>
-                            <input
-                                type="search"
-                                className="form-control border-start-0"
-                                placeholder={placeholder}
-                                value={search}
-                                onChange={(event) => onSearchChange(event.target.value)}
-                                aria-label="Cari data"
-                            />
-                        </div>
-                    </div>
-                    {children}
-                    {active && (
-                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onReset}>
-                            Reset filter
-                        </button>
-                    )}
+        <div className="pcm-toolbar mb-3 d-block">
+            <div className="pcm-filter-bar mb-0 align-items-end">
+                <div className="pcm-search pcm-filter-search" style={{ flex: '1 1 14rem' }}>
+                    <span className="pcm-search__icon"><HseIcon name="search" size="sm" /></span>
+                    <input
+                        type="search"
+                        className="form-control form-control-sm pcm-filter-input"
+                        style={{ paddingLeft: '2.35rem' }}
+                        placeholder={placeholder}
+                        value={search}
+                        onChange={(event) => onSearchChange(event.target.value)}
+                        aria-label="Cari data"
+                    />
                 </div>
-                <div className="text-muted small mt-2">
-                    Menampilkan <strong className="text-dark">{shown}</strong> dari{' '}
-                    <strong className="text-dark">{total}</strong> baris
-                    {active ? ' · filter aktif' : ''}.
-                </div>
+                {children}
+                {active && (
+                    <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onReset}>
+                        Reset filter
+                    </button>
+                )}
             </div>
+            <span className="pcm-count d-block mt-2" aria-live="polite">
+                Menampilkan <strong>{shown}</strong> dari <strong>{total}</strong> baris
+                {active ? ' (filter aktif)' : ''}
+            </span>
         </div>
     );
 }
@@ -516,7 +659,7 @@ export function DateRangeFilter({ from, to, onFromChange, onToChange, labelFrom 
  */
 export function PhotoLink({ resource, row, field, label = 'Foto' }) {
     const [busy, setBusy] = React.useState(false);
-    if (!row?.id || !row[field]) return <span className="text-muted">-</span>;
+    if (!row?.id || !row[field]) return <span className="pcm-cell-sub">-</span>;
 
     const open = async () => {
         setBusy(true);
@@ -536,13 +679,63 @@ export function PhotoLink({ resource, row, field, label = 'Foto' }) {
     );
 }
 
-export function EmptyState({ colSpan, message }) {
+/**
+ * Status kosong di dalam tabel: penjelasan plus tombol yang menyelesaikannya.
+ * Label tombol sengaja berbeda dari tombol utama di toolbar.
+ */
+export function EmptyState({ colSpan, title, message, actionLabel, onAction }) {
     return (
         <tr>
-            <td colSpan={colSpan} className="text-center text-muted py-4">
-                {message}
+            <td colSpan={colSpan} className="p-0">
+                <div className="pcm-state border-0 bg-transparent py-4">
+                    <span className="pcm-state__icon"><HseIcon name="clipboard" size="lg" /></span>
+                    {title && <p className="pcm-state__title">{title}</p>}
+                    <p className="pcm-state__text">{message}</p>
+                    {actionLabel && onAction && (
+                        <button type="button" className="btn btn-outline-primary btn-sm mt-3" onClick={onAction}>
+                            {actionLabel}
+                        </button>
+                    )}
+                </div>
             </td>
         </tr>
+    );
+}
+
+/* Status loading dan error layar (DESIGN.md bagian 9). */
+export function LoadingState({ text = 'Memuat data HSE dari server.' }) {
+    return (
+        <div className="pcm-state mb-4" role="status" aria-live="polite">
+            <span className="spinner-border spinner-border-sm text-primary mb-2" aria-hidden="true" />
+            <p className="pcm-state__title">Memuat data</p>
+            <p className="pcm-state__text">{text}</p>
+        </div>
+    );
+}
+
+export function ErrorAlert({ message }) {
+    if (!message) return null;
+    return (
+        <div role="alert" className="alert alert-danger py-2 small d-flex align-items-start gap-2">
+            <HseIcon name="alert" size="sm" />
+            <span>{message}</span>
+        </div>
+    );
+}
+
+/* Kolom AKSI selalu ada; baris tanpa aksi yang diizinkan menampilkan "-". */
+export function RowActions({ children }) {
+    const items = React.Children.toArray(children).filter(Boolean);
+    if (items.length === 0) return <span className="pcm-cell-sub">-</span>;
+    return <div className="d-inline-flex flex-nowrap justify-content-end gap-1">{items}</div>;
+}
+
+/* Judul kolom tabel register, gaya Engineering. */
+export function Th({ children, className = '', style }) {
+    return (
+        <th scope="col" className={className} style={style}>
+            <span className="pcm-th-title">{children}</span>
+        </th>
     );
 }
 

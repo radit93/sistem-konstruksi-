@@ -3,9 +3,10 @@ import { api } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import {
-    DateRangeFilter, EmptyState, Field, FilterField, HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS,
-    HseFilters, HseModal, LocationSelect, PhotoLink, SectionToolbar, StatusBadge, StatusFilter, fmtDate, inDateRange,
-    isOverdue, labelOf, matchesSearch, submitHseForm, today, useHseFilters,
+    AddButton, DateRangeFilter, EmptyState, ErrorAlert, Field, FilterField, HAZARD_CATEGORIES, HAZARD_SEVERITIES,
+    HAZARD_STATUS, HseFilters, HseModal, HseTiles, LocationSelect, PhotoLink, PrintButton, RowActions, SectionToolbar,
+    StatusBadge, StatusFilter, Th, fmtDate, fmtNumber, inDateRange, isOverdue, labelOf, matchesSearch, submitHseForm,
+    today, useHseFilters,
 } from './HseShared';
 
 const emptyForm = () => ({
@@ -28,11 +29,13 @@ const emptyForm = () => ({
     verification_note: '',
 });
 
+/* Tingkat risiko sungguhan: rendah netral, sedang warning, tinggi dan
+   kritis danger. */
 const SEVERITY_TONE = {
     LOW: 'pcm-chip--neutral',
     MEDIUM: 'pcm-chip--warning',
     HIGH: 'pcm-chip--danger',
-    CRITICAL: 'pcm-chip--neutral',
+    CRITICAL: 'pcm-chip--danger',
 };
 
 export function HseHazardSection({
@@ -182,6 +185,11 @@ export function HseHazardSection({
         event.preventDefault();
         setError('');
 
+        if (mode !== 'respond' && !String(form.location || '').trim()) {
+            setError('Lokasi temuan wajib diisi.');
+            return;
+        }
+
         if (mode !== 'respond' && form.pic_mode === 'external' &&!form.pic_name.trim() && !form.pic_company.trim()) {
             setError('Isi nama PIC atau pilih PIC internal.');
             return;
@@ -238,6 +246,10 @@ export function HseHazardSection({
         && String(row.pic_user_id) === String(user?.id)
         && can(user, 'hse.hazard.respond');
 
+    const unfinishedCount = rows.filter((row) => row.status !== 'CLOSED').length;
+    const overdueCount = rows.filter(isOverdue).length;
+    const closedCount = rows.filter((row) => row.status === 'CLOSED').length;
+
     return (
         <div>
             <SectionToolbar
@@ -245,15 +257,18 @@ export function HseHazardSection({
                 description="Siapa pun yang punya akun boleh melapor; PIC memperbaiki; HSE memverifikasi."
                 count={visibleRows.length}
             >
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
-                    <i className="cs-file me-1"></i> Cetak / PDF
-                </button>
-                {canReport && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                        <i className="cs-plus me-1"></i> Lapor hazard
-                    </button>
-                )}
+                <PrintButton onClick={onPrint} />
+                {canReport && <AddButton onClick={openCreate}>Lapor hazard</AddButton>}
             </SectionToolbar>
+
+            <HseTiles
+                items={[
+                    { label: 'Total temuan', value: fmtNumber(rows.length, 0), unit: 'temuan', tone: 'primary' },
+                    { label: 'Belum selesai', value: fmtNumber(unfinishedCount, 0), unit: 'temuan', tone: unfinishedCount > 0 ? 'warning' : undefined },
+                    { label: 'Lewat tenggat', value: fmtNumber(overdueCount, 0), unit: 'temuan', tone: overdueCount > 0 ? 'danger' : undefined },
+                    { label: 'Ditutup', value: fmtNumber(closedCount, 0), unit: 'temuan' },
+                ]}
+            />
 
             <HseFilters
                 search={filters.search}
@@ -287,97 +302,112 @@ export function HseHazardSection({
                 />
             </HseFilters>
 
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            <ErrorAlert message={error} />
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
-                                <th>No. Temuan</th>
-                                <th>Tanggal</th>
-                                <th>Lokasi</th>
-                                <th>Kategori</th>
-                                <th>Uraian &amp; pelapor</th>
-                                <th>PIC</th>
-                                <th>Due</th>
-                                <th>Status</th>
-                                <th>Bukti</th>
-                                <th className="text-end">Aksi</th>
+                                <Th>No. Temuan</Th>
+                                <Th>Lokasi &amp; kategori</Th>
+                                <Th style={{ minWidth: 180 }}>Uraian, pelapor &amp; bukti</Th>
+                                <Th>PIC</Th>
+                                <Th>Status &amp; tenggat</Th>
+                                <Th className="text-end">Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={10}
+                                    colSpan={6}
+                                    title={filtersActive ? 'Tidak ada temuan yang cocok' : 'Belum ada temuan hazard'}
                                     message={filtersActive
                                         ? 'Tidak ada temuan yang cocok dengan filter. Ubah kata kunci atau reset filter.'
                                         : 'Belum ada temuan hazard. Laporkan unsafe act/condition pertama untuk project ini.'}
+                                    actionLabel={filtersActive ? 'Tampilkan semua data' : (canReport ? 'Laporkan temuan pertama' : null)}
+                                    onAction={filtersActive ? resetFilters : openCreate}
                                 />
                             ) : visibleRows.map((row) => {
                                 const pic = row.pic_user_id ? usersById[String(row.pic_user_id)] : null;
                                 const overdue = isOverdue(row);
                                 return (
                                     <tr key={row.id}>
-                                        <td className="fw-semibold text-dark text-nowrap">{row.hazard_no}</td>
-                                        <td className="text-nowrap">{fmtDate(row.found_date)}</td>
-                                        <td>{row.location || '-'}</td>
-                                        <td>
-                                            <div>{labelOf(HAZARD_CATEGORIES, row.category)}</div>
-                                            <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'} mt-1`}>
-                                                {labelOf(HAZARD_SEVERITIES, row.severity)}
-                                            </span>
+                                        <td className="text-nowrap">
+                                            <div className="pcm-cell-id">{row.hazard_no}</div>
+                                            <div className="pcm-cell-sub">{fmtDate(row.found_date)}</div>
                                         </td>
-                                        <td style={{ minWidth: 240 }}>
-                                            <div className="text-dark">{row.description || '-'}</div>
-                                            <div className="text-muted small">
+                                        <td>
+                                            <div>{row.location || '-'}</div>
+                                            <div className="pcm-cell-sub">{labelOf(HAZARD_CATEGORIES, row.category)}</div>
+                                            <div className="mt-1">
+                                                <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'}`}>
+                                                    {labelOf(HAZARD_SEVERITIES, row.severity)}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div className="pcm-table-cell-2line">{row.description || '-'}</div>
+                                            <div className="pcm-cell-sub">
                                                 Pelapor: {row.reporter_name || row.reporter_company || '-'}
                                                 {row.reporter_company && row.reporter_name ? ` · ${row.reporter_company}` : ''}
                                             </div>
+                                            <div className="pcm-cell-sub d-flex flex-wrap align-items-center gap-2">
+                                                <span>Bukti:</span>
+                                                <PhotoLink resource="hse-hazards" row={row} field="photo_before" label="Before" />
+                                                <PhotoLink resource="hse-hazards" row={row} field="photo_after" label="After" />
+                                            </div>
                                         </td>
-                                        <td style={{ minWidth: 140 }}>
-                                            <div>{row.pic_name || pic?.name || '-'}</div>
-                                            <div className="text-muted small">{row.pic_company || pic?.department?.code || '-'}</div>
+                                        <td>
+                                            <div className="pcm-cell-strong">{row.pic_name || pic?.name || '-'}</div>
+                                            <div className="pcm-cell-sub">{row.pic_company || pic?.department?.code || '-'}</div>
                                         </td>
-                                        <td className={`text-nowrap ${overdue ? 'text-danger fw-semibold' : ''}`}>
-                                            {fmtDate(row.due_date)}
-                                        </td>
-                                        <td><StatusBadge value={row.status} list={HAZARD_STATUS} /></td>
                                         <td className="text-nowrap">
-                                            <div><PhotoLink resource="hse-hazards" row={row} field="photo_before" label="Before" /></div>
-                                            <div><PhotoLink resource="hse-hazards" row={row} field="photo_after" label="After" /></div>
+                                            <StatusBadge value={row.status} list={HAZARD_STATUS} />
+                                            {overdue && (
+                                                <div className="mt-1"><span className="pcm-chip pcm-chip--danger">Lewat tenggat</span></div>
+                                            )}
+                                            <div
+                                                className="pcm-cell-sub mt-1"
+                                                style={overdue ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined}
+                                            >
+                                                Due {fmtDate(row.due_date)}
+                                            </div>
                                         </td>
                                         <td className="text-end text-nowrap">
-                                            {(isPic(row) || canManage) && row.status !== 'CLOSED' && (
-                                                <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openRespond(row)}>
-                                                    Tanggapi
-                                                </button>
-                                            )}
-                                            {canManage && (
-                                                <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                    Ubah
-                                                </button>
-                                            )}
-                                            {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-sm btn-success me-1"
-                                                    onClick={() => {
-                                                        setVerifying(row);
-                                                        setVerifyAction(row.status === 'CLOSED' ? 'REOPENED' : 'CLOSED');
-                                                        setVerifyNote(row.verification_note || '');
-                                                    }}
-                                                >
-                                                    Verifikasi
-                                                </button>
-                                            )}
-                                            {/* Temuan tertutup adalah catatan audit: buka kembali
-                                                lewat Verifikasi bila perlu dikoreksi. */}
-                                            {canManage && row.status !== 'CLOSED' && (
-                                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                    Hapus
-                                                </button>
-                                            )}
+                                            <RowActions>
+                                                {(isPic(row) || canManage) && row.status !== 'CLOSED' && (
+                                                    <button key="respond" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openRespond(row)}>
+                                                        Tanggapi
+                                                    </button>
+                                                )}
+                                                {canManage && (
+                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
+                                                        Ubah
+                                                    </button>
+                                                )}
+                                                {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
+                                                    <button
+                                                        key="verify"
+                                                        type="button"
+                                                        className="pcm-btn pcm-btn--sm pcm-btn--primary"
+                                                        onClick={() => {
+                                                            setVerifying(row);
+                                                            setVerifyAction(row.status === 'CLOSED' ? 'REOPENED' : 'CLOSED');
+                                                            setVerifyNote(row.verification_note || '');
+                                                        }}
+                                                    >
+                                                        Verifikasi
+                                                    </button>
+                                                )}
+                                                {/* Temuan tertutup adalah catatan audit: buka kembali
+                                                    lewat Verifikasi bila perlu dikoreksi. */}
+                                                {canManage && row.status !== 'CLOSED' && (
+                                                    <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
+                                                        Hapus
+                                                    </button>
+                                                )}
+                                            </RowActions>
                                         </td>
                                     </tr>
                                 );
@@ -413,7 +443,7 @@ export function HseHazardSection({
                     )}
                 >
                     <form id="hse-hazard-form" onSubmit={submit} className="row g-3">
-                        {error && <div className="col-12"><div className="alert alert-danger py-2 small mb-0">{error}</div></div>}
+                        {error && <div className="col-12"><ErrorAlert message={error} /></div>}
 
                         {mode !== 'respond' && (
                             <>
@@ -490,8 +520,7 @@ export function HseHazardSection({
                                 )}
 
                                 <div className="col-12">
-                                    <hr className="my-1" />
-                                    <div className="fw-semibold small text-dark mb-2">PIC (penanggung jawab perbaikan)</div>
+                                    <span className="pcm-form-section__title mt-1">PIC (penanggung jawab perbaikan)</span>
                                     {/* Daftar user hanya dimuat untuk HSE; pelapor lain mengisi PIC dengan nama [H-5]. */}
                                     {canManage && (
                                     <div className="d-flex flex-wrap gap-3 mb-2">
@@ -564,8 +593,7 @@ export function HseHazardSection({
 
                                 {mode === 'create' && (
                                     <div className="col-12">
-                                        <hr className="my-1" />
-                                        <div className="fw-semibold small text-dark mb-2">Pelapor</div>
+                                        <span className="pcm-form-section__title mt-1">Pelapor</span>
                                         {canManage && (
                                         <div className="d-flex flex-wrap gap-3 mb-2">
                                             <label className="form-check-label small">
@@ -589,7 +617,7 @@ export function HseHazardSection({
                                         </div>
                                         )}
                                         {!canManage && (
-                                            <div className="small text-muted mb-2">Tercatat atas nama {user?.name}.</div>
+                                            <div className="pcm-cell-sub mb-2">Tercatat atas nama {user?.name}.</div>
                                         )}
                                         {canManage && form.reporter_mode === 'other' && (
                                             <div className="row g-2">
@@ -709,7 +737,7 @@ export function HseHazardSection({
                 >
                     <form id="hse-verify-form" onSubmit={submitVerify} className="row g-3">
                         <div className="col-12">
-                            <label className="form-label small fw-semibold">Keputusan</label>
+                            <label className="form-label pcm-form-label">Keputusan</label>
                             <select
                                 className="form-select"
                                 value={verifyAction}
@@ -720,7 +748,7 @@ export function HseHazardSection({
                             </select>
                         </div>
                         <div className="col-12">
-                            <label className="form-label small fw-semibold">Catatan verifikasi</label>
+                            <label className="form-label pcm-form-label">Catatan verifikasi</label>
                             <textarea
                                 className="form-control"
                                 rows="3"

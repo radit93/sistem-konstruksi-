@@ -3,8 +3,8 @@ import { api } from '../api';
 import { can } from '../auth';
 import { ProjectGuard } from './ProjectGuard';
 import {
-    HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePrintStyles,
-    LOG_KINDS, PERMIT_TYPES, PERMIT_STATUS, PrintSheet, SHIFTS,
+    ErrorAlert, HAZARD_CATEGORIES, HAZARD_SEVERITIES, HAZARD_STATUS, HsePageHead, HsePrintStyles,
+    LOG_KINDS, LoadingState, PERMIT_TYPES, PERMIT_STATUS, PrintButton, PrintSheet, SHIFTS,
     fmtDate, fmtDateTime, fmtNumber, inDateRange, labelOf, loadHseOptions, localDateOf, monthRange,
 } from './hse/HseShared';
 import { HseSummarySection } from './hse/HseSummarySection';
@@ -24,6 +24,15 @@ const SECTION_TABS = {
     hse_manhours: 'manhours',
 };
 
+const SECTION_LABELS = {
+    summary: 'Ringkasan',
+    log: 'Log Harian',
+    permit: 'Permit to Work',
+    hazard: 'Hazard & Temuan',
+    tbm: 'Toolbox Meeting',
+    manhours: 'Safe Man-hours',
+};
+
 export function HseTab({
     currentSection = 'hse_summary',
     projects = [],
@@ -37,6 +46,9 @@ export function HseTab({
     onReload,
     activeProjectId,
     onSetActiveProject,
+    /* Opsional: status muat dari loader global (app.jsx). */
+    loading = false,
+    error = '',
 }) {
     const canViewHse = can(user, 'hse.view') || can(user, 'hse.write');
     const canEdit = can(user, 'hse.write');
@@ -62,6 +74,8 @@ export function HseTab({
 
     const [printMode, setPrintMode] = useState(null);
     const [projectSummary, setProjectSummary] = useState(hseSummary);
+    const [summaryLoading, setSummaryLoading] = useState(false);
+    const [summaryError, setSummaryError] = useState('');
     const [period, setPeriod] = useState(() => monthRange());
 
     const activeProject = useMemo(
@@ -132,6 +146,7 @@ export function HseTab({
        project_id; tanpa ini kartu ringkasan mencampur semua project. Effect
        dijalankan ulang setiap parent selesai memuat data (hseSummary baru). */
     useEffect(() => {
+        setSummaryError('');
         if (!canViewHse || !activeProjectId) {
             setProjectSummary(null);
             return undefined;
@@ -143,9 +158,15 @@ export function HseTab({
         }
 
         let alive = true;
+        setSummaryLoading(true);
         api.get(`/hse-summary?project_id=${activeProjectId}`)
             .then((data) => { if (alive) setProjectSummary(data || null); })
-            .catch(() => { if (alive) setProjectSummary(null); });
+            .catch((err) => {
+                if (!alive) return;
+                setProjectSummary(null);
+                setSummaryError(err?.message || 'Ringkasan HSE gagal dimuat.');
+            })
+            .finally(() => { if (alive) setSummaryLoading(false); });
 
         return () => { alive = false; };
     }, [canViewHse, activeProjectId, hseSummary]);
@@ -231,18 +252,19 @@ export function HseTab({
 
     if (!canViewHse && !canReport && !canRequestPermit) {
         return (
-            <div className="alert alert-light border">
-                Akun ini tidak memiliki akses HSE. Hubungi Super Admin untuk izin <code>hse.view</code> atau
-                <code className="ms-1">hse.hazard.report</code>.
+            <div className="container-fluid px-4 py-4">
+                <div className="pcm-state">
+                    <span className="pcm-state__icon"><svg className="pcm-i pcm-i--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg></span>
+                    <p className="pcm-state__title">Akun ini tidak memiliki akses HSE</p>
+                    <p className="pcm-state__text">
+                        Hubungi Super Admin untuk izin <code>hse.view</code> atau <code>hse.hazard.report</code>.
+                    </p>
+                </div>
             </div>
         );
     }
 
     const printButton = (mode) => () => setPrintMode(mode);
-
-    const projectLabel = activeProject
-        ? `${activeProject.name || 'Project'}${activeProject.job_no ? ` • JOB ${activeProject.job_no}` : ''}`
-        : 'Memuat data project...';
 
     return (
         <div className="container-fluid px-4 py-4">
@@ -259,45 +281,32 @@ export function HseTab({
             </div>
 
             <div className="d-print-none">
-                {/* Project context bar: sama seperti departemen lain. */}
-                <div className="card border-0 shadow-sm mb-4">
-                    <div className="card-body py-2">
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                            <span
-                                className="text-muted fw-bold text-uppercase"
-                                style={{ fontSize: '0.72rem', letterSpacing: '0.06em' }}
-                            >
-                                Project
-                            </span>
-                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                                {projectLabel}
-                            </span>
-                            <span className="text-muted small">
-                                Data HSE terkunci ke project ini.
-                            </span>
-                            {canViewHse && (
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-dark btn-sm ms-auto"
-                                    onClick={printButton('all')}
-                                >
-                                    <i className="cs-file me-1"></i> Cetak semua modul
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                {/* Header band navy: judul modul dan konteks project (acuan Engineering). */}
+                <HsePageHead
+                    section={SECTION_LABELS[tab] || 'HSE'}
+                    project={activeProject}
+                    actions={canViewHse ? (
+                        <PrintButton light onClick={printButton('all')} label="Cetak semua modul" />
+                    ) : null}
+                />
 
                 {!canViewHse && (
-                    <div className="alert alert-light border small">
-                        Modul HSE lengkap hanya untuk departemen HSE. Anda dapat melihat semua temuan dalam project ini,
-                        melaporkan hazard baru, dan mengisi tindakan perbaikan bila ditunjuk sebagai PIC.
+                    <div className="pcm-card mb-4">
+                        <div className="pcm-card__body py-2 pcm-cell-sub">
+                            Modul HSE lengkap hanya untuk departemen HSE. Anda dapat melihat semua temuan dalam project ini,
+                            melaporkan hazard baru, dan mengisi tindakan perbaikan bila ditunjuk sebagai PIC.
+                        </div>
                     </div>
                 )}
+
+                <ErrorAlert message={error} />
+                {loading && tab !== 'summary' && <LoadingState />}
 
                 {tab === 'summary' && canViewHse && (
                     <HseSummarySection
                         summary={projectSummary}
+                        loading={summaryLoading || loading}
+                        error={summaryError}
                         hazards={hazards}
                         permits={permits}
                         period={period}

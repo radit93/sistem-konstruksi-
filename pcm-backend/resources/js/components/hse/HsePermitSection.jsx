@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { api } from '../../api';
 import { confirmDelete } from '../../confirm';
 import {
-    DateRangeFilter, EmptyState, Field, HseFilters, HseModal, LineSelect, LocationSelect, PhotoLink,
-    PERMIT_STATUS, PERMIT_TYPES,
-    SectionToolbar, StatusBadge, StatusFilter, fmtDateTime, fromInputDateTime, inDateRange, labelOf,
+    AddButton, DateRangeFilter, EmptyState, ErrorAlert, Field, HseFilters, HseModal, HseTiles, LineSelect,
+    LocationSelect, PhotoLink, PERMIT_STATUS, PERMIT_TYPES, PrintButton, RowActions,
+    SectionToolbar, StatusBadge, StatusFilter, Th, fmtDateTime, fmtNumber, fromInputDateTime, inDateRange, labelOf,
     localDateOf, matchesSearch, submitHseForm, toInputDateTime, useHseFilters,
 } from './HseShared';
 
@@ -88,6 +88,11 @@ export function HsePermitSection({
         event.preventDefault();
         setError('');
 
+        if (!String(form.work_location || '').trim()) {
+            setError('Lokasi kerja wajib dipilih.');
+            return;
+        }
+
         if (form.valid_from && form.valid_to && new Date(form.valid_to) <= new Date(form.valid_from)) {
             setError('Masa berlaku selesai harus setelah waktu mulai.');
             return;
@@ -170,6 +175,10 @@ export function HsePermitSection({
         }
     };
 
+    const pendingCount = rows.filter((row) => row.status === 'PENDING').length;
+    const activeCount = rows.filter((row) => row.status === 'APPROVED' && !isPermitExpired(row)).length;
+    const expiredCount = rows.filter(isPermitExpired).length;
+
     return (
         <div>
             <SectionToolbar
@@ -177,15 +186,18 @@ export function HsePermitSection({
                 description="Izin kerja berisiko: hot work, confined space, ketinggian, lifting, dan lainnya."
                 count={visibleRows.length}
             >
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
-                    <i className="cs-file me-1"></i> Cetak / PDF
-                </button>
-                {(canEdit || canRequest) && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                        <i className="cs-plus me-1"></i> Ajukan permit
-                    </button>
-                )}
+                <PrintButton onClick={onPrint} />
+                {(canEdit || canRequest) && <AddButton onClick={openCreate}>Ajukan permit</AddButton>}
             </SectionToolbar>
+
+            <HseTiles
+                items={[
+                    { label: 'Total permit', value: fmtNumber(rows.length, 0), unit: 'izin', tone: 'primary' },
+                    { label: 'Menunggu persetujuan', value: fmtNumber(pendingCount, 0), unit: 'izin', tone: pendingCount > 0 ? 'warning' : undefined },
+                    { label: 'Aktif', value: fmtNumber(activeCount, 0), unit: 'izin' },
+                    { label: 'Kedaluwarsa', value: fmtNumber(expiredCount, 0), unit: 'izin', tone: expiredCount > 0 ? 'warning' : undefined },
+                ]}
+            />
 
             <HseFilters
                 search={filters.search}
@@ -207,101 +219,105 @@ export function HsePermitSection({
                 />
             </HseFilters>
 
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            <ErrorAlert message={error} />
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
-                                <th>No. Permit</th>
-                                <th>Jenis</th>
-                                <th>Lokasi / Line</th>
-                                <th>Pemohon</th>
-                                <th>Masa berlaku</th>
-                                <th>Status</th>
-                                <th>Lampiran</th>
-                                {(canEdit || canApprove || canRequest) && <th className="text-end">Aksi</th>}
+                                <Th>No. Permit &amp; jenis</Th>
+                                <Th>Lokasi &amp; line</Th>
+                                <Th>Pemohon &amp; lampiran</Th>
+                                <Th>Masa berlaku</Th>
+                                <Th>Status</Th>
+                                <Th className="text-end">Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={canEdit || canApprove || canRequest ? 8 : 7}
+                                    colSpan={6}
+                                    title={filters.active ? 'Tidak ada permit yang cocok' : 'Belum ada permit'}
                                     message={filters.active
                                         ? 'Tidak ada permit yang cocok dengan filter. Ubah kata kunci atau reset filter.'
-                                        : 'Belum ada permit untuk project ini.'}
+                                        : 'Belum ada permit untuk project ini. Pekerjaan berisiko wajib punya PTW yang disetujui HSE.'}
+                                    actionLabel={filters.active ? 'Tampilkan semua data' : ((canEdit || canRequest) ? 'Buat pengajuan PTW' : null)}
+                                    onAction={filters.active ? filters.reset : openCreate}
                                 />
                             ) : visibleRows.map((row) => {
                                 const expired = isPermitExpired(row);
                                 return (
                                     <tr key={row.id}>
-                                        <td className="fw-semibold text-dark">{row.permit_no}</td>
-                                        <td>{labelOf(PERMIT_TYPES, row.permit_type)}</td>
+                                        <td>
+                                            <div className="pcm-cell-id text-nowrap">{row.permit_no}</div>
+                                            <div className="pcm-cell-sub">{labelOf(PERMIT_TYPES, row.permit_type)}</div>
+                                        </td>
                                         <td>
                                             <div>{row.work_location || '-'}</div>
-                                            <div className="text-muted small">{row.line_no || '-'}</div>
+                                            <div className="pcm-cell-sub pcm-code">{row.line_no || '-'}</div>
                                         </td>
                                         <td>
-                                            <div>{row.applicant_name}</div>
-                                            <div className="text-muted small">{row.applicant_company || '-'}</div>
+                                            <div className="pcm-cell-strong">{row.applicant_name}</div>
+                                            <div className="pcm-cell-sub">{row.applicant_company || '-'}</div>
+                                            <div className="pcm-cell-sub">
+                                                Lampiran: <PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Dokumen" />
+                                            </div>
                                         </td>
-                                        <td className="text-nowrap small">
-                                            {fmtDateTime(row.valid_from)}
-                                            <br />
-                                            <span className={expired ? 'text-danger fw-semibold' : 'text-muted'}>
+                                        <td className="text-nowrap">
+                                            <div>{fmtDateTime(row.valid_from)}</div>
+                                            <div
+                                                className="pcm-cell-sub"
+                                                style={expired ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined}
+                                            >
                                                 s.d. {fmtDateTime(row.valid_to)}
-                                            </span>
+                                            </div>
                                         </td>
                                         <td>
                                             <StatusBadge value={row.status} list={PERMIT_STATUS} />
                                             {expired && row.status !== 'EXPIRED' && (
-                                                <div className="pcm-chip pcm-chip--warning mt-1">Kedaluwarsa</div>
+                                                <div className="mt-1"><span className="pcm-chip pcm-chip--warning">Kedaluwarsa</span></div>
                                             )}
                                             {row.rejection_reason && (
-                                                <div className="text-danger small mt-1">{row.rejection_reason}</div>
+                                                <div className="pcm-cell-sub mt-1" style={{ color: 'var(--pcm-danger)' }}>{row.rejection_reason}</div>
                                             )}
                                         </td>
-                                        <td><PhotoLink resource="hse-permits" row={row} field="attachment_path" label="Dokumen" /></td>
-                                        {(canEdit || canApprove || canRequest) && (
-                                            <td className="text-end text-nowrap">
+                                        <td className="text-end text-nowrap">
+                                            <RowActions>
                                                 {canApprove && row.status === 'PENDING' && (
-                                                    <>
-                                                        <button type="button" className="btn btn-sm btn-success me-1" disabled={busy} onClick={() => approve(row)}>
-                                                            Setujui
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-danger me-1"
-                                                            onClick={() => { setRejecting(row); setRejectReason(''); }}
-                                                        >
-                                                            Tolak
-                                                        </button>
-                                                    </>
+                                                    <button key="approve" type="button" className="pcm-btn pcm-btn--sm pcm-btn--primary" disabled={busy} onClick={() => approve(row)}>
+                                                        Setujui
+                                                    </button>
                                                 )}
-                                                {canModify(row) && (
-                                                    <>
-                                                        {/* Pemohon hanya mengubah permit yang belum disetujui;
-                                                            HSE boleh mengubah selama belum ditutup. */}
-                                                        {(canEdit ? row.status !== 'CLOSED' : ['PENDING', 'REJECTED'].includes(row.status)) && (
-                                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                                {row.status === 'REJECTED' ? 'Perbaiki & ajukan' : 'Ubah'}
-                                                            </button>
-                                                        )}
-                                                        {['APPROVED', 'EXPIRED'].includes(row.status) && (
-                                                            <button type="button" className="btn btn-sm btn-outline-secondary me-1" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
-                                                                Tutup
-                                                            </button>
-                                                        )}
-                                                        {['PENDING', 'REJECTED'].includes(row.status) && (
-                                                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                                Hapus
-                                                            </button>
-                                                        )}
-                                                    </>
+                                                {canApprove && row.status === 'PENDING' && (
+                                                    <button
+                                                        key="reject"
+                                                        type="button"
+                                                        className="pcm-btn pcm-btn--sm pcm-btn--danger"
+                                                        onClick={() => { setRejecting(row); setRejectReason(''); }}
+                                                    >
+                                                        Tolak
+                                                    </button>
                                                 )}
-                                            </td>
-                                        )}
+                                                {/* Pemohon hanya mengubah permit yang belum disetujui;
+                                                    HSE boleh mengubah selama belum ditutup. */}
+                                                {canModify(row) && (canEdit ? row.status !== 'CLOSED' : ['PENDING', 'REJECTED'].includes(row.status)) && (
+                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
+                                                        {row.status === 'REJECTED' ? 'Perbaiki & ajukan' : 'Ubah'}
+                                                    </button>
+                                                )}
+                                                {canModify(row) && ['APPROVED', 'EXPIRED'].includes(row.status) && (
+                                                    <button key="close" type="button" className="pcm-btn pcm-btn--sm" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
+                                                        Tutup
+                                                    </button>
+                                                )}
+                                                {canModify(row) && ['PENDING', 'REJECTED'].includes(row.status) && (
+                                                    <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
+                                                        Hapus
+                                                    </button>
+                                                )}
+                                            </RowActions>
+                                        </td>
                                     </tr>
                                 );
                             })}
@@ -328,7 +344,7 @@ export function HsePermitSection({
                     )}
                 >
                     <form id="hse-permit-form" onSubmit={submit} className="row g-3">
-                        {error && <div className="col-12"><div className="alert alert-danger py-2 small mb-0">{error}</div></div>}
+                        {error && <div className="col-12"><ErrorAlert message={error} /></div>}
 
                         <Field label="Jenis pekerjaan" required>
                             <select
@@ -455,7 +471,7 @@ export function HsePermitSection({
                     )}
                 >
                     <form id="hse-reject-form" onSubmit={submitReject}>
-                        <label className="form-label small fw-semibold">Alasan penolakan</label>
+                        <label className="form-label pcm-form-label">Alasan penolakan</label>
                         <textarea
                             className="form-control"
                             rows="3"

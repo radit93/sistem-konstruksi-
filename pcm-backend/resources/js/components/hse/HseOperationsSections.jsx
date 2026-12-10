@@ -4,9 +4,9 @@ import { confirmDelete } from '../../confirm';
 import { SearchSelect } from '../SearchSelect';
 import { buildPlantAreaOptions } from '../masterParameters';
 import {
-    DateRangeFilter, EmptyState, Field, FilterField, HseFilters, HseModal, LocationSelect, PhotoLink, SHIFTS,
-    SectionToolbar, fmtDate, fmtNumber, inDateRange, labelOf, matchesSearch,
-    submitHseForm, today, useHseFilters,
+    AddButton, DateRangeFilter, EmptyState, ErrorAlert, Field, FilterField, HseFilters, HseModal, HseTiles,
+    LocationSelect, PhotoLink, PrintButton, RowActions, SHIFTS, SectionToolbar, Th, fmtDate, fmtNumber, inDateRange,
+    labelOf, matchesSearch, submitHseForm, today, useHseFilters,
 } from './HseShared';
 
 /* -------------------------------------------------------------------------
@@ -126,6 +126,12 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
         }
     };
 
+    const attendeesTotal = rows.reduce((sum, row) => sum + (Number(row.attendees_count) || 0), 0);
+    const lastTbmDate = rows.reduce((last, row) => {
+        const date = String(row.tbm_date || '').slice(0, 10);
+        return date > last ? date : last;
+    }, '');
+
     return (
         <div>
             <SectionToolbar
@@ -133,15 +139,17 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                 description="Briefing keselamatan harian beserta jumlah dan daftar peserta."
                 count={visibleRows.length}
             >
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
-                    <i className="cs-file me-1"></i> Cetak / PDF
-                </button>
-                {canEdit && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                        <i className="cs-plus me-1"></i> Catat TBM
-                    </button>
-                )}
+                <PrintButton onClick={onPrint} />
+                {canEdit && <AddButton onClick={openCreate}>Catat TBM</AddButton>}
             </SectionToolbar>
+
+            <HseTiles
+                items={[
+                    { label: 'Total TBM', value: fmtNumber(rows.length, 0), unit: 'kegiatan', tone: 'primary' },
+                    { label: 'Peserta tercatat', value: fmtNumber(attendeesTotal, 0), unit: 'orang' },
+                    { label: 'TBM terakhir', value: lastTbmDate ? fmtDate(lastTbmDate) : '-' },
+                ]}
+            />
 
             <HseFilters
                 search={filters.search}
@@ -172,50 +180,60 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                 />
             </HseFilters>
 
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            <ErrorAlert message={error} />
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
-                                <th>Tanggal</th>
-                                <th>Shift</th>
-                                <th>Lokasi</th>
-                                <th>Topik</th>
-                                <th>Peserta</th>
-                                <th>Pemimpin</th>
-                                <th>Bukti</th>
-                                {canEdit && <th className="text-end">Aksi</th>}
+                                <Th>Tanggal &amp; shift</Th>
+                                <Th style={{ minWidth: 240 }}>Topik &amp; lokasi</Th>
+                                <Th>Peserta</Th>
+                                <Th>Bukti</Th>
+                                <Th className="text-end">Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={canEdit ? 8 : 7}
+                                    colSpan={5}
+                                    title={filtersActive ? 'Tidak ada TBM yang cocok' : 'Belum ada TBM'}
                                     message={filtersActive
                                         ? 'Tidak ada TBM yang cocok dengan filter. Ubah kata kunci atau reset filter.'
-                                        : 'Belum ada TBM untuk project ini.'}
+                                        : 'Belum ada TBM untuk project ini. Catat briefing keselamatan beserta pesertanya.'}
+                                    actionLabel={filtersActive ? 'Tampilkan semua data' : (canEdit ? 'Buat catatan TBM pertama' : null)}
+                                    onAction={filtersActive ? resetFilters : openCreate}
                                 />
                             ) : visibleRows.map((row) => (
                                 <tr key={row.id}>
-                                    <td className="text-nowrap fw-semibold">{fmtDate(row.tbm_date)}</td>
-                                    <td>{labelOf(SHIFTS, row.shift)}</td>
-                                    <td>{row.location || '-'}</td>
-                                    <td style={{ minWidth: 220 }}>{row.topic}</td>
-                                    <td className="text-nowrap">{fmtNumber(row.attendees_count, 0)} orang</td>
-                                    <td>{row.leader_name || '-'}</td>
+                                    <td className="text-nowrap">
+                                        <div className="pcm-cell-strong">{fmtDate(row.tbm_date)}</div>
+                                        <div className="pcm-cell-sub">Shift {labelOf(SHIFTS, row.shift)}</div>
+                                    </td>
+                                    <td>
+                                        <div className="pcm-table-cell-2line">{row.topic}</div>
+                                        <div className="pcm-cell-sub">{row.location || '-'}</div>
+                                    </td>
+                                    <td className="text-nowrap">
+                                        <div className="pcm-cell-strong">{fmtNumber(row.attendees_count, 0)} orang</div>
+                                        <div className="pcm-cell-sub">Pemimpin: {row.leader_name || '-'}</div>
+                                    </td>
                                     <td><PhotoLink resource="hse-tbm" row={row} field="photo_path" /></td>
-                                    {canEdit && (
-                                        <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                Ubah
-                                            </button>
-                                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                Hapus
-                                            </button>
-                                        </td>
-                                    )}
+                                    <td className="text-end text-nowrap">
+                                        <RowActions>
+                                            {canEdit && (
+                                                <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
+                                                    Ubah
+                                                </button>
+                                            )}
+                                            {canEdit && (
+                                                <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
+                                                    Hapus
+                                                </button>
+                                            )}
+                                        </RowActions>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -241,7 +259,7 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                     )}
                 >
                     <form id="hse-tbm-form" onSubmit={submit} className="row g-3">
-                        {error && <div className="col-12"><div className="alert alert-danger py-2 small mb-0">{error}</div></div>}
+                        {error && <div className="col-12"><ErrorAlert message={error} /></div>}
 
                         <Field label="Tanggal" required>
                             <input
@@ -435,6 +453,9 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
         }
     };
 
+    const totalManhours = rows.reduce((sum, row) => sum + (Number(row.manhours) || 0), 0);
+    const workDays = new Set(rows.map((row) => String(row.work_date || '').slice(0, 10)).filter(Boolean)).size;
+
     return (
         <div>
             <SectionToolbar
@@ -442,15 +463,17 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                 description="Jumlah pekerja × jam kerja per hari. Angka ini yang dipakai KPI, bukan konstanta."
                 count={visibleRows.length}
             >
-                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onPrint}>
-                    <i className="cs-file me-1"></i> Cetak / PDF
-                </button>
-                {canEdit && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                        <i className="cs-plus me-1"></i> Input man-hours
-                    </button>
-                )}
+                <PrintButton onClick={onPrint} />
+                {canEdit && <AddButton onClick={openCreate}>Input man-hours</AddButton>}
             </SectionToolbar>
+
+            <HseTiles
+                items={[
+                    { label: 'Total man-hours', value: fmtNumber(totalManhours, 2), unit: 'jam', tone: 'primary' },
+                    { label: 'Hari tercatat', value: fmtNumber(workDays, 0), unit: 'hari' },
+                    { label: 'Baris catatan', value: fmtNumber(rows.length, 0), unit: 'baris' },
+                ]}
+            />
 
             <HseFilters
                 search={filters.search}
@@ -471,50 +494,59 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                 />
             </HseFilters>
 
-            {error && <div className="alert alert-danger py-2 small">{error}</div>}
+            <ErrorAlert message={error} />
 
-            <div className="card border-0 shadow-sm">
+            <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                        <thead className="table-light">
+                    <table className="table table-hover align-middle pcm-table mb-0">
+                        <thead>
                             <tr>
-                                <th>Tanggal</th>
-                                <th>Area</th>
-                                <th>Kontraktor</th>
-                                <th>Pekerja</th>
-                                <th>Jam / orang</th>
-                                <th>Man-hours</th>
-                                <th>Catatan</th>
-                                {canEdit && <th className="text-end">Aksi</th>}
+                                <Th>Tanggal</Th>
+                                <Th style={{ minWidth: 180 }}>Area &amp; kontraktor</Th>
+                                <Th>Pekerja &amp; jam</Th>
+                                <Th className="text-end">Man-hours</Th>
+                                <Th style={{ minWidth: 160 }}>Catatan</Th>
+                                <Th className="text-end">Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={canEdit ? 8 : 7}
+                                    colSpan={6}
+                                    title={filters.active ? 'Tidak ada man-hours yang cocok' : 'Belum ada catatan man-hours'}
                                     message={filters.active
                                         ? 'Tidak ada man-hours yang cocok dengan filter. Ubah kata kunci atau reset filter.'
                                         : 'Belum ada catatan man-hours. KPI akan tetap 0 sampai ada data.'}
+                                    actionLabel={filters.active ? 'Tampilkan semua data' : (canEdit ? 'Isi man-hours pertama' : null)}
+                                    onAction={filters.active ? filters.reset : openCreate}
                                 />
                             ) : visibleRows.map((row) => (
                                 <tr key={row.id}>
-                                    <td className="text-nowrap fw-semibold">{fmtDate(row.work_date)}</td>
-                                    <td>{row.area || '-'}</td>
-                                    <td>{row.contractor || '-'}</td>
-                                    <td className="text-nowrap">{fmtNumber(row.worker_count, 0)}</td>
-                                    <td className="text-nowrap">{fmtNumber(row.work_hours, 2)}</td>
-                                    <td className="text-nowrap fw-bold text-dark">{fmtNumber(row.manhours, 2)}</td>
-                                    <td className="text-muted">{row.notes || '-'}</td>
-                                    {canEdit && (
-                                        <td className="text-end text-nowrap">
-                                            <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => openEdit(row)}>
-                                                Ubah
-                                            </button>
-                                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => remove(row)}>
-                                                Hapus
-                                            </button>
-                                        </td>
-                                    )}
+                                    <td className="text-nowrap pcm-cell-strong">{fmtDate(row.work_date)}</td>
+                                    <td>
+                                        <div>{row.area || '-'}</div>
+                                        <div className="pcm-cell-sub">{row.contractor || '-'}</div>
+                                    </td>
+                                    <td className="text-nowrap">
+                                        <div>{fmtNumber(row.worker_count, 0)} pekerja</div>
+                                        <div className="pcm-cell-sub">{fmtNumber(row.work_hours, 2)} jam / orang</div>
+                                    </td>
+                                    <td className="text-nowrap text-end pcm-cell-strong">{fmtNumber(row.manhours, 2)}</td>
+                                    <td className="pcm-cell-sub">{row.notes || '-'}</td>
+                                    <td className="text-end text-nowrap">
+                                        <RowActions>
+                                            {canEdit && (
+                                                <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
+                                                    Ubah
+                                                </button>
+                                            )}
+                                            {canEdit && (
+                                                <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
+                                                    Hapus
+                                                </button>
+                                            )}
+                                        </RowActions>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -539,7 +571,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                     )}
                 >
                     <form id="hse-manhour-form" onSubmit={submit} className="row g-3">
-                        {error && <div className="col-12"><div className="alert alert-danger py-2 small mb-0">{error}</div></div>}
+                        {error && <div className="col-12"><ErrorAlert message={error} /></div>}
 
                         <Field label="Tanggal" required hint="Satu tanggal + area + kontraktor hanya boleh dicatat sekali.">
                             <input
@@ -605,7 +637,7 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                             label="Total man-hours"
                             hint={Number(form.worker_count) > 0
                                 ? `${fmtNumber(form.worker_count, 0)} pekerja × ${fmtNumber(form.work_hours, 2)} jam = ${fmtNumber(preview, 2)} man-hours`
-                                : 'Isi jumlah pekerja - total muncul otomatis (pekerja × jam) dan dihitung ulang oleh server.'}
+                                : 'Isi jumlah pekerja. Total muncul otomatis (pekerja × jam) dan dihitung ulang oleh server.'}
                         >
                             <input
                                 className="form-control"

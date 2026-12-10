@@ -234,7 +234,7 @@ export function HsePermitSection({
                                 <Th style={{ minWidth: 260 }}>Pekerjaan &amp; lokasi</Th>
                                 <Th>Pemohon</Th>
                                 <Th style={{ width: '1%' }}>Masa berlaku</Th>
-                                <Th style={{ minWidth: 150 }}>Status</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Status</Th>
                                 <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
@@ -276,23 +276,10 @@ export function HsePermitSection({
                                         <td className="text-nowrap">
                                             <PermitPeriod from={row.valid_from} to={row.valid_to} expired={expired} />
                                         </td>
-                                        <td>
-                                            <StatusBadge value={row.status} list={PERMIT_STATUS} />
-                                            {expired && row.status !== 'EXPIRED' && (
-                                                <div className="mt-1"><span className="pcm-chip pcm-chip--warning">Kedaluwarsa</span></div>
-                                            )}
-                                            {row.status === 'PENDING' && canApprove && isHseMember && isOwner(row) && (
-                                                <div className="pcm-cell-sub mt-1">Menunggu persetujuan anggota HSE lain</div>
-                                            )}
-                                            {row.rejection_reason && (
-                                                <div
-                                                    className="pcm-cell-sub mt-1 pcm-table-cell-2line"
-                                                    style={{ color: 'var(--pcm-danger)', maxWidth: 240 }}
-                                                    title={row.rejection_reason}
-                                                >
-                                                    {row.rejection_reason}
-                                                </div>
-                                            )}
+                                        <td className="text-center">
+                                            <span title={row.rejection_reason || undefined}>
+                                                <StatusBadge value={expired && row.status === 'APPROVED' ? 'EXPIRED' : row.status} list={PERMIT_STATUS} />
+                                            </span>
                                         </td>
                                         <td className="text-center text-nowrap">
                                             <RowActions>

@@ -309,18 +309,19 @@ export function HseHazardSection({
                     <table className="table table-hover align-middle pcm-table mb-0">
                         <thead>
                             <tr>
-                                <Th>No. Temuan</Th>
-                                <Th>Lokasi &amp; kategori</Th>
-                                <Th style={{ minWidth: 180 }}>Uraian, pelapor &amp; bukti</Th>
+                                <Th style={{ width: '1%' }}>No. Temuan</Th>
+                                <Th style={{ minWidth: 240 }}>Temuan</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Severity</Th>
                                 <Th>PIC</Th>
-                                <Th>Status &amp; tenggat</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Status</Th>
+                                <Th className="text-center" style={{ width: '1%' }}>Tenggat</Th>
                                 <Th className="text-center" style={{ width: '1%' }}>Aksi</Th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleRows.length === 0 ? (
                                 <EmptyState
-                                    colSpan={6}
+                                    colSpan={7}
                                     title={filtersActive ? 'Tidak ada temuan yang cocok' : 'Belum ada temuan hazard'}
                                     message={filtersActive
                                         ? 'Tidak ada temuan yang cocok dengan filter. Ubah kata kunci atau reset filter.'
@@ -331,6 +332,8 @@ export function HseHazardSection({
                             ) : visibleRows.map((row) => {
                                 const pic = row.pic_user_id ? usersById[String(row.pic_user_id)] : null;
                                 const overdue = isOverdue(row);
+                                const reporter = [row.reporter_name, row.reporter_company].filter(Boolean).join(' · ');
+                                const hasEvidence = row.photo_before || row.photo_after;
                                 return (
                                     <tr key={row.id}>
                                         <td className="text-nowrap">
@@ -338,52 +341,47 @@ export function HseHazardSection({
                                             <div className="pcm-cell-sub">{fmtDate(row.found_date)}</div>
                                         </td>
                                         <td>
-                                            <div>{row.location || '-'}</div>
-                                            <div className="pcm-cell-sub">{labelOf(HAZARD_CATEGORIES, row.category)}</div>
-                                            <div className="mt-1">
-                                                <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'}`}>
-                                                    {labelOf(HAZARD_SEVERITIES, row.severity)}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div className="pcm-table-cell-2line">{row.description || '-'}</div>
+                                            <div className="pcm-table-cell-2line" title={row.description || ''}>{row.description || '-'}</div>
                                             <div className="pcm-cell-sub">
-                                                Pelapor: {row.reporter_name || row.reporter_company || '-'}
-                                                {row.reporter_company && row.reporter_name ? ` · ${row.reporter_company}` : ''}
+                                                {row.location || '-'} · {labelOf(HAZARD_CATEGORIES, row.category)}
                                             </div>
                                             <div className="pcm-cell-sub d-flex flex-wrap align-items-center gap-2">
-                                                <span>Bukti:</span>
-                                                <PhotoLink resource="hse-hazards" row={row} field="photo_before" label="Before" />
-                                                <PhotoLink resource="hse-hazards" row={row} field="photo_after" label="After" />
+                                                <span>Pelapor: {reporter || 'anonim'}</span>
+                                                {hasEvidence && (
+                                                    <>
+                                                        <PhotoLink resource="hse-hazards" row={row} field="photo_before" label="Foto before" />
+                                                        {row.photo_after && <PhotoLink resource="hse-hazards" row={row} field="photo_after" label="Foto after" />}
+                                                    </>
+                                                )}
                                             </div>
+                                        </td>
+                                        <td className="text-center">
+                                            <span className={`pcm-chip ${SEVERITY_TONE[row.severity] || 'pcm-chip--neutral'}`}>
+                                                {labelOf(HAZARD_SEVERITIES, row.severity)}
+                                            </span>
                                         </td>
                                         <td>
-                                            <div className="pcm-cell-strong">{row.pic_name || pic?.name || '-'}</div>
+                                            <div className="pcm-cell-strong text-nowrap">{row.pic_name || pic?.name || '-'}</div>
                                             <div className="pcm-cell-sub">{row.pic_company || pic?.department?.code || '-'}</div>
                                         </td>
-                                        <td className="text-nowrap">
+                                        <td className="text-center">
                                             <StatusBadge value={row.status} list={HAZARD_STATUS} />
-                                            {overdue && (
-                                                <div className="mt-1"><span className="pcm-chip pcm-chip--danger">Lewat tenggat</span></div>
-                                            )}
-                                            <div
-                                                className="pcm-cell-sub mt-1"
-                                                style={overdue ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined}
-                                            >
-                                                Due {fmtDate(row.due_date)}
-                                            </div>
+                                        </td>
+                                        <td className="text-center text-nowrap">
+                                            <DueCell date={row.due_date} overdue={overdue} />
                                         </td>
                                         <td className="text-center text-nowrap">
                                             <RowActions>
-                                                {(isPic(row) || canManage) && row.status !== 'CLOSED' && (
+                                                {/* HSE memakai Edit (sudah memuat tindakan & status); Tanggapi
+                                                    untuk PIC dari departemen lain. */}
+                                                {isPic(row) && !canManage && row.status !== 'CLOSED' && (
                                                     <button key="respond" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openRespond(row)}>
                                                         Tanggapi
                                                     </button>
                                                 )}
                                                 {canManage && (
-                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
-                                                        Ubah
+                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm pcm-btn--edit" onClick={() => openEdit(row)}>
+                                                        Edit
                                                     </button>
                                                 )}
                                                 {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
@@ -760,5 +758,20 @@ export function HseHazardSection({
                 </HseModal>
             )}
         </div>
+    );
+}
+
+/* Tenggat perbaikan: tanggal, dan berapa hari terlambat bila lewat. */
+function DueCell({ date, overdue }) {
+    if (!date) return <span className="pcm-cell-sub">-</span>;
+    const days = overdue
+        ? Math.max(1, Math.round((new Date(today()) - new Date(String(date).slice(0, 10))) / 86400000))
+        : 0;
+
+    return (
+        <>
+            <div style={overdue ? { color: 'var(--pcm-danger)', fontWeight: 700 } : undefined}>{fmtDate(date)}</div>
+            {overdue && <div className="pcm-cell-sub" style={{ color: 'var(--pcm-danger)' }}>lewat {days} hari</div>}
+        </>
     );
 }

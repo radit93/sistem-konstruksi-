@@ -15,7 +15,7 @@ import {
     pickConstructionFields,
     useJointMasters
 } from './ConstructionChecklist';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip, RepairReasonPanel } from './construction/jointUi';
+import { ConstructionPageHeader, IsoFilter, JointModal, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
@@ -46,10 +46,12 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
     const masters = useJointMasters();
 
     const shopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
+    const isoFilter = useIsoFilter(shopJoints);
+    const isoJoints = isoFilter.scoped;
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
-        return shopJoints.filter(joint => matchesSearch(joint, query));
-    }, [shopJoints, search]);
+        return isoJoints.filter(joint => matchesSearch(joint, query));
+    }, [isoJoints, search]);
 
     const openEdit = (j) => {
         setError('');
@@ -103,7 +105,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                 )}
             />
 
-            <ConstructionKpiCards items={shopJoints} readyLabel="Siap kirim ke lapangan" />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Siap kirim ke lapangan" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
 
             <div className="pcm-toolbar mb-3">
                 <div className="pcm-toolbar__grow">
@@ -116,10 +118,12 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                     />
+                    <IsoFilter {...isoFilter} total={shopJoints.length} />
                     {projectSwitcher}
                 </div>
                 <span className="pcm-cell-sub">
                     Menampilkan <strong>{filtered.length}</strong> dari {shopJoints.length} joint
+                    {isoFilter.iso ? ` · isometrik ${isoFilter.iso}` : ''}
                 </span>
             </div>
 
@@ -178,7 +182,7 @@ export function FabricationTab({ joints, user, onReload, projectSwitcher = null 
                                     <td colSpan="7" className="text-center py-4 pcm-cell-sub">
                                         {shopJoints.length === 0
                                             ? 'Belum ada joint shop weld di project ini. Joint dibuat otomatis dari Welding Map Engineering.'
-                                            : 'Tidak ada joint yang cocok dengan pencarian.'}
+                                            : 'Tidak ada joint yang cocok dengan pencarian atau filter isometrik.'}
                                     </td>
                                 </tr>
                             )}

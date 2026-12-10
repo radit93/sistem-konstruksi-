@@ -141,7 +141,7 @@ export const constructionStats = (items) => {
 };
 
 /** Satu blok kartu KPI: TOTAL, PROGRES %, REPAIR OPEN, REPAIR CLOSED. */
-export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST' }) {
+export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST', scopeNote = 'Pada project aktif' }) {
     const stats = constructionStats(items);
     return (
         <div className="row g-3 mb-4">
@@ -152,7 +152,7 @@ export function ConstructionKpiCards({ items, readyLabel = 'READY HYDROTEST' }) 
                         {stats.total}
                         <span className="pcm-tile__unit">joint</span>
                     </strong>
-                    <span className="pcm-cell-sub">Pada project aktif</span>
+                    <span className="pcm-cell-sub">{scopeNote}</span>
                 </div>
             </div>
             <div className="col-6 col-lg-3">

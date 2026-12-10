@@ -5,7 +5,7 @@ import { formatDateId, toDateInput } from '../dates';
 import { jointLabel } from './FabricationTab';
 import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
-import { ConstructionPageHeader, JointModal, JointStatusChip, RepairChip, RepairReasonPanel } from './construction/jointUi';
+import { ConstructionPageHeader, IsoFilter, JointModal, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 import { ConstructionActiveProject } from './construction/ConstructionActiveProject';
 import {
     ConstructionChecklistSection,
@@ -108,6 +108,9 @@ export function FieldErectionTab({
         if (!allowedWorkTypes) return items;
         return items.filter(joint => allowedWorkTypes.includes(String(joint.erection_type || '')));
     }, [projectJoints, allowedWorkTypes]);
+
+    const isoFilter = useIsoFilter(fieldJoints);
+    const isoJoints = isoFilter.scoped;
 
     const openEdit = (j) => {
         setError('');
@@ -212,9 +215,9 @@ export function FieldErectionTab({
                         <button
                             type="button"
                             className="btn btn-outline-primary btn-sm"
-                            disabled={fieldJoints.length === 0}
+                            disabled={isoJoints.length === 0}
                             onClick={() => downloadConstructionCsv(
-                                fieldJoints,
+                                isoJoints,
                                 isFillPage ? 'construction-fill.csv' : 'field-erection.csv',
                                 isFillPage ? 'Data Construction Fill' : 'Data Field Erection'
                             )}
@@ -232,7 +235,7 @@ export function FieldErectionTab({
                 )}
             />
 
-            <ConstructionKpiCards items={fieldJoints} readyLabel="Kesiapan hydrotest" />
+            <ConstructionKpiCards items={isoJoints} readyLabel="Kesiapan hydrotest" scopeNote={isoFilter.iso ? `Isometrik ${isoFilter.iso}` : 'Pada project aktif'} />
 
             <div className="pcm-toolbar mb-3">
                 <div className="pcm-toolbar__grow">
@@ -240,9 +243,10 @@ export function FieldErectionTab({
                         projects={projects}
                         activeProjectId={activeProjectId}
                     />
+                    <IsoFilter {...isoFilter} total={fieldJoints.length} />
                 </div>
                 <span className="pcm-cell-sub">
-                    <strong>{fieldJoints.length}</strong> joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' / ')}
+                    <strong>{isoJoints.length}</strong>{isoFilter.iso ? ` dari ${fieldJoints.length}` : ''} joint {workTypeOptions.map(t => t.label.toLowerCase()).join(' / ')}
                 </span>
             </div>
 
@@ -261,7 +265,7 @@ export function FieldErectionTab({
                             </tr>
                         </thead>
                         <tbody>
-                            {fieldJoints.map(j => (
+                            {isoJoints.map(j => (
                                 <tr key={j.id}>
                                     <td className="ps-3">
                                         <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PcmSelect } from '../SearchSelect';
 
 /**
  * Potongan UI bersama layar Fabrication (Construction Shop, Construction
@@ -101,6 +102,56 @@ export function RepairReasonPanel({ joint, formatDate = (value) => value || '-' 
                 {fail.inspector ? ` · Inspector ${fail.inspector}` : ''}
             </div>
             {fail.remarks && <div className="mt-1">Catatan QC: {fail.remarks}</div>}
+        </div>
+    );
+}
+
+/**
+ * Filter per isometrik (drawing_no) untuk layar Fabrication. Pilihan diambil
+ * dari joint yang memang ada di layar ini, lengkap dengan jumlah joint-nya.
+ * Mengembalikan joint yang sudah tersaring supaya tabel, kartu ringkasan, dan
+ * export CSV memakai data yang sama.
+ */
+export function useIsoFilter(items) {
+    const [iso, setIso] = useState('');
+
+    const options = useMemo(() => {
+        const counts = new Map();
+        (items || []).forEach((joint) => {
+            const key = joint.drawing_no || '';
+            if (key) counts.set(key, (counts.get(key) || 0) + 1);
+        });
+        return [...counts.entries()]
+            .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+            .map(([value, count]) => ({ value, count }));
+    }, [items]);
+
+    // Isometrik yang sudah tidak ada (mis. setelah reload) kembali ke "semua".
+    const active = options.some((option) => option.value === iso) ? iso : '';
+
+    const scoped = useMemo(
+        () => (active ? (items || []).filter((joint) => joint.drawing_no === active) : (items || [])),
+        [items, active]
+    );
+
+    return { iso: active, setIso, options, scoped };
+}
+
+export function IsoFilter({ iso, setIso, options, total }) {
+    return (
+        <div style={{ minWidth: '16rem' }}>
+            <PcmSelect
+                value={iso}
+                onChange={(e) => setIso(e.target.value)}
+                ariaLabel="Filter isometrik"
+            >
+                <option value="">Semua isometrik ({total} joint)</option>
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.value} ({option.count} joint)
+                    </option>
+                ))}
+            </PcmSelect>
         </div>
     );
 }

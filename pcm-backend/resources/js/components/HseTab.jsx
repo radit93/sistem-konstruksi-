@@ -46,6 +46,7 @@ export function HseTab({
     onReload,
     activeProjectId,
     onSetActiveProject,
+    onSelectTab,
     /* Opsional: status muat dari loader global (app.jsx). */
     loading = false,
     error = '',
@@ -309,6 +310,12 @@ export function HseTab({
                         error={summaryError}
                         hazards={hazards}
                         permits={permits}
+                        tbmRows={tbm}
+                        manhourRows={manhours}
+                        logs={logs}
+                        canEdit={canEdit}
+                        canApprove={canApprove}
+                        onNavigate={onSelectTab}
                         period={period}
                         onPeriodChange={setPeriod}
                         periodValid={periodValid}

@@ -696,6 +696,7 @@ function App() {
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
+                            onSelectTab={setActiveTab}
                             onReload={() => reloadWithToast('Data HSE diperbarui')}
                         />
                     )}

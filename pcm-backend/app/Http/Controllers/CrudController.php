@@ -329,7 +329,8 @@ class CrudController extends Controller
         'drawings' => ['stock.view', 'inspection.view', 'joint.view'],
         'welding-maps' => ['stock.view', 'inspection.view', 'joint.view'],
         'material-standards' => 'stock.view',
-        'bill-of-materials' => 'stock.view',
+        // Fabrication memilih material joint lapangan dari BOM isometrik (hanya baca).
+        'bill-of-materials' => ['stock.view', 'joint.write'],
         'material-receivings' => 'material_inspection.write',
         'material-inspections' => 'material_inspection.write',
         // Hazard adalah register lintas departemen: temuan yang dilaporkan
@@ -370,7 +371,7 @@ class CrudController extends Controller
         'scopes' => ['scope.view', 'scope.write', 'progress.write', 'report.view'],
         'progress' => ['progress.write', 'scope.view', 'report.view'],
         'daily-progress' => ['progress.write', 'scope.view', 'report.view'],
-        'bill-of-materials' => ['drawing.view', 'stock.view', 'inspection.view', 'inspection.write'],
+        'bill-of-materials' => ['drawing.view', 'stock.view', 'inspection.view', 'inspection.write', 'joint.write'],
         'engineering-boqs' => ['drawing.view', 'stock.view', 'scope.view'],
         'document-controls' => ['drawing.view', 'stock.view'],
         'material-standards' => ['drawing.view', 'stock.view', 'material_inspection.view', 'material_inspection.write', 'joint.view'],
@@ -3092,6 +3093,93 @@ class CrudController extends Controller
         }
     }
 
+    /**
+     * Jenis pekerjaan lapangan yang joint-nya dibuat Fabrication sendiri dan
+     * materialnya wajib diambil dari BOM isometrik.
+     */
+    private const FIELD_ERECTION_TYPES = ['FILL_WELD', 'ASSEMBLY', 'BOLTED'];
+
+    /**
+     * Material A/B joint diambil dari BOM drawing yang sama lewat bom_a_id dan
+     * bom_b_id, bukan dari ketikan bebas. Joint lapangan baru wajib memilih
+     * keduanya; item, spec, dan ukuran diisi server dari baris BOM.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function applyJointBomMaterials(array $data, ?Joint $joint, ?Drawing $drawing, ?string $erectionType): array
+    {
+        $picks = ['a' => $data['bom_a_id'] ?? null, 'b' => $data['bom_b_id'] ?? null];
+        unset($data['bom_a_id'], $data['bom_b_id']);
+
+        $mustPick = $joint === null && in_array($erectionType, self::FIELD_ERECTION_TYPES, true);
+        $hasPick = collect($picks)->contains(fn ($id) => $id !== null && $id !== '');
+
+        if (! $mustPick && ! $hasPick) {
+            return $data;
+        }
+
+        $errors = [];
+        $rows = [];
+        foreach ($picks as $side => $id) {
+            $label = 'Material '.strtoupper($side);
+            if ($id === null || $id === '') {
+                if ($mustPick) {
+                    $errors["bom_{$side}_id"] = "{$label} wajib dipilih dari BOM isometrik.";
+                }
+
+                continue;
+            }
+
+            $row = $drawing
+                ? BillOfMaterial::query()->whereKey((int) $id)->where('drawing_id', $drawing->id)->first()
+                : null;
+
+            if (! $row) {
+                $errors["bom_{$side}_id"] = "{$label} tidak ada di BOM isometrik {$data['drawing_no']}.";
+
+                continue;
+            }
+
+            $rows[$side] = $row;
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        foreach ($rows as $side => $row) {
+            $data["item_{$side}"] = $row->component_type;
+            $data["spec_{$side}"] = $row->material_spec;
+        }
+
+        $sizeSource = $rows['a'] ?? $rows['b'] ?? null;
+        if ($sizeSource) {
+            $data['size_in'] = $this->parseInchSize((string) $sizeSource->size);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Ubah ukuran BOM seperti 4", 1/2", atau 1-1/2" menjadi inci desimal.
+     */
+    private function parseInchSize(string $size): ?float
+    {
+        $clean = trim(str_replace(['"', '”', 'inch', 'in'], '', strtolower($size)));
+        if (preg_match('/^(\d+)[-\s]+(\d+)\/(\d+)$/', $clean, $m) && (int) $m[3] > 0) {
+            return (int) $m[1] + (int) $m[2] / (int) $m[3];
+        }
+        if (preg_match('/^(\d+)\/(\d+)$/', $clean, $m) && (int) $m[2] > 0) {
+            return (int) $m[1] / (int) $m[2];
+        }
+        if (is_numeric($clean)) {
+            return (float) $clean;
+        }
+
+        return null;
+    }
+
     private function prepareJointPayload(array $data, ?Joint $joint = null): array
     {
         $erectionTypes = ['SHOP_WELD', 'FILL_WELD', 'ASSEMBLY', 'BOLTED'];
@@ -3151,6 +3239,7 @@ class CrudController extends Controller
         // Drawing adalah sumber kebenaran project. Lookup selalu dibatasi
         // project yang dipilih agar drawing bernomor sama di project lain tidak
         // menimpa project joint secara diam-diam.
+        $resolvedDrawing = null;
         if ($joint === null || $drawingProvided || $projectProvided) {
             $drawingQuery = Drawing::query()->where('drawing_no', $drawingNo);
 
@@ -3179,6 +3268,7 @@ class CrudController extends Controller
             }
 
             $data['project_id'] = (int) $drawings->first()->project_id;
+            $resolvedDrawing = $drawings->first();
 
             // Joint baru mengikuti line di register drawing, bukan ketikan bebas.
             $drawingLine = trim((string) $drawings->first()->line_no);
@@ -3188,6 +3278,16 @@ class CrudController extends Controller
         } else {
             unset($data['project_id']);
         }
+
+        $data = $this->applyJointBomMaterials(
+            $data,
+            $joint,
+            $resolvedDrawing ?? Drawing::query()
+                ->where('drawing_no', $drawingNo)
+                ->where('project_id', $joint?->project_id)
+                ->first(),
+            $erectionType
+        );
 
         // repair_cycle ditentukan server saat nomor repair dibuat.
         unset($data['repair_cycle']);

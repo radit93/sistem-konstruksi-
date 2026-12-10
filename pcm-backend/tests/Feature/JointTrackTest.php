@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BillOfMaterial;
 use App\Models\Department;
 use App\Models\Drawing;
 use App\Models\Inspection;
@@ -187,14 +188,54 @@ class JointTrackTest extends TestCase
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
             $drawing->update(['line_no' => '6"-P-1001-A1A']);
+            $pipe = $this->makeBomRow($drawing, ['component_type' => 'Pipe']);
             $this->actAs('fabrication');
 
             $created = $this->postJson('/api/joints', [
                 'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no,
                 'seq' => 5, 'erection_type' => 'FILL_WELD', 'line_no' => 'KETIK-BEBAS',
+                'bom_a_id' => $pipe->id, 'bom_b_id' => $pipe->id,
             ])->assertCreated()->json();
 
             $this->assertSame('6"-P-1001-A1A', $created['line_no']);
+        });
+    }
+
+    public function test_new_field_joint_takes_its_materials_from_the_drawing_bom(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $pipe = $this->makeBomRow($drawing, ['component_type' => 'Pipe', 'size' => '1-1/2"', 'material_spec' => 'ASTM A106 Gr. B']);
+            $flange = $this->makeBomRow($drawing, ['item_no' => '2', 'component_type' => 'Flange WN', 'size' => '4"', 'material_spec' => 'ASTM A105']);
+            $otherDrawingRow = $this->makeBomRow($this->makeDrawing('J-DWG-LAIN'));
+            $this->actAs('fabrication');
+            $base = ['project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'spool_no' => 'SP-01', 'seq' => 7, 'erection_type' => 'ASSEMBLY'];
+
+            $this->postJson('/api/joints', $base + ['item_a' => 'Ketik bebas', 'spec_a' => 'Random'])
+                ->assertStatus(422)->assertJsonValidationErrors(['bom_a_id', 'bom_b_id']);
+
+            $this->postJson('/api/joints', $base + ['bom_a_id' => $pipe->id, 'bom_b_id' => $otherDrawingRow->id])
+                ->assertStatus(422)->assertJsonValidationErrors('bom_b_id');
+
+            $created = $this->postJson('/api/joints', $base + [
+                'bom_a_id' => $pipe->id, 'bom_b_id' => $flange->id, 'item_a' => 'Ketik bebas', 'size_in' => 99,
+            ])->assertCreated()->json();
+
+            $this->assertSame(['Pipe', 'ASTM A106 Gr. B', 'Flange WN', 'ASTM A105'], [$created['item_a'], $created['spec_a'], $created['item_b'], $created['spec_b']]);
+            $this->assertEqualsWithDelta(1.5, (float) $created['size_in'], 0.001);
+        });
+    }
+
+    public function test_fabrication_can_read_but_not_change_the_bom(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $row = $this->makeBomRow($drawing);
+            $this->actAs('fabrication');
+
+            $this->getJson('/api/bill-of-materials?drawing_id='.$drawing->id)
+                ->assertOk()->assertJsonFragment(['id' => $row->id]);
+            $this->putJson('/api/bill-of-materials/'.$row->id, ['qty' => 99])->assertForbidden();
         });
     }
 
@@ -254,6 +295,27 @@ class JointTrackTest extends TestCase
         return Drawing::create([
             'project_id' => $project->id,
             'drawing_no' => $drawingNo,
+            'department_id' => Department::query()->where('code', 'ENG')->value('id'),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function makeBomRow(Drawing $drawing, array $attributes = []): BillOfMaterial
+    {
+        return BillOfMaterial::create($attributes + [
+            'project_id' => $drawing->project_id,
+            'drawing_id' => $drawing->id,
+            'spool_no' => 'SP-01',
+            'item_no' => '1',
+            'component_type' => 'Pipe',
+            'description' => 'Pipe 4" Sch 40',
+            'size' => '4"',
+            'rating_sch' => 'Sch 40',
+            'material_spec' => 'ASTM A106 Gr. B',
+            'qty' => 6,
+            'unit' => 'meter',
             'department_id' => Department::query()->where('code', 'ENG')->value('id'),
         ]);
     }

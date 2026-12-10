@@ -237,7 +237,7 @@ function useEscapeToClose(onClose) {
  * Modal form joint. Dipasang hanya saat terbuka; tutup lewat tombol,
  * Esc, atau klik backdrop.
  */
-export function JointModal({ title, subtitle, error, onClose, onSubmit, submitting, submitLabel, children }) {
+export function JointModal({ title, subtitle, error, onClose, onSubmit, submitting, submitLabel, submitDisabled = false, children }) {
     useEscapeToClose(onClose);
 
     return (
@@ -265,7 +265,7 @@ export function JointModal({ title, subtitle, error, onClose, onSubmit, submitti
                     </div>
                     <div className="modal-footer">
                         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Batal</button>
-                        <button type="submit" disabled={submitting} className="btn btn-primary btn-sm">
+                        <button type="submit" disabled={submitting || submitDisabled} className="btn btn-primary btn-sm">
                             {submitting ? 'Menyimpan...' : submitLabel}
                         </button>
                     </div>

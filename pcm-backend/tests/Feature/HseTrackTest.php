@@ -207,6 +207,40 @@ class HseTrackTest extends TestCase
         });
     }
 
+    public function test_permit_is_decided_by_another_hse_member_only(): void
+    {
+        $this->rolledBack(function () {
+            $project = $this->makeProject();
+
+            $creator = $this->actAs('hse');
+            $permitId = $this->postJson('/api/hse-permits', $this->permitPayload($project))
+                ->assertCreated()->json('id');
+
+            // Pembuat tidak bisa menyetujui, menolak, atau mengubah status sendiri.
+            $this->postJson("/api/hse-permits/{$permitId}/approve")->assertForbidden();
+            $this->postJson("/api/hse-permits/{$permitId}/reject", ['rejection_reason' => 'x'])->assertForbidden();
+            $this->putJson("/api/hse-permits/{$permitId}", ['status' => 'APPROVED'])->assertForbidden();
+
+            // Atasan non-HSE (PM, Super Admin) tidak memutus permit.
+            $this->actAs('project_manager');
+            $this->postJson("/api/hse-permits/{$permitId}/approve")->assertForbidden();
+            $this->actAs('superadmin');
+            $this->postJson("/api/hse-permits/{$permitId}/approve")->assertForbidden();
+
+            $colleague = User::factory()->create([
+                'role' => 'hse',
+                'department_id' => $creator->department_id,
+                'is_active' => true,
+            ]);
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($colleague, 'sanctum');
+            $this->postJson("/api/hse-permits/{$permitId}/approve")
+                ->assertOk()
+                ->assertJsonPath('status', 'APPROVED')
+                ->assertJsonPath('approved_by', $colleague->id);
+        });
+    }
+
     public function test_global_dashboard_shows_hse_kpis_to_other_roles(): void
     {
         $this->rolledBack(function () {
@@ -265,7 +299,8 @@ class HseTrackTest extends TestCase
 
     private function actAs(string $role): User
     {
-        $user = User::query()->where('email', "{$role}@pcm.local")->firstOrFail();
+        $email = $role === 'project_manager' ? 'manager@pcm.local' : "{$role}@pcm.local";
+        $user = User::query()->where('email', $email)->firstOrFail();
         $this->app['auth']->forgetGuards();
         $this->actingAs($user, 'sanctum');
 

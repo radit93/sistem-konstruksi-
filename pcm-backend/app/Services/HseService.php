@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\HsePermit;
 use App\Models\SystemParameter;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -183,6 +184,29 @@ class HseService
             ->where('valid_to', '<', now())
             ->when($projectId, fn (Builder $q) => $q->where('project_id', $projectId))
             ->update(['status' => 'EXPIRED', 'updated_at' => now()]);
+    }
+
+    /**
+     * Alasan user tidak boleh menyetujui/menolak permit, atau null bila boleh.
+     * Keputusan permit dipegang anggota departemen HSE (bukan atasan seperti
+     * PM atau Super Admin), dan pembuat permit tidak boleh memutus permitnya
+     * sendiri supaya selalu ada orang kedua yang memeriksa.
+     */
+    public function permitDecisionBlock(User $user, HsePermit $permit): ?string
+    {
+        if (! $user->hasPermission('hse.approve')) {
+            return 'Akses ditolak: butuh izin hse.approve untuk menyetujui permit.';
+        }
+
+        if ($user->department?->code !== 'HSE') {
+            return 'Persetujuan permit hanya oleh anggota departemen HSE.';
+        }
+
+        if ((int) $permit->created_by === (int) $user->id) {
+            return 'Permit yang Anda ajukan sendiri harus disetujui anggota HSE lain.';
+        }
+
+        return null;
     }
 
     /**

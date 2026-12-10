@@ -2103,11 +2103,12 @@ class CrudController extends Controller
             ]);
         }
 
-        $canApprove = $request->user()->hasPermission('hse.approve');
+        $decisionBlock = app(HseService::class)->permitDecisionBlock($request->user(), $permit);
+        $canApprove = $decisionBlock === null;
         $next = $data['status'] ?? $permit->status;
 
         if ($next !== $permit->status && in_array($next, ['APPROVED', 'REJECTED'], true) && ! $canApprove) {
-            abort(403, 'Akses ditolak: butuh izin hse.approve untuk menyetujui permit.');
+            abort(403, $decisionBlock);
         }
 
         if ($next === 'APPROVED' && ! in_array($permit->status, ['PENDING', 'APPROVED'], true)) {
@@ -2194,6 +2195,8 @@ class CrudController extends Controller
             ]);
         }
 
+        $this->assertPermitDecision($request, $permit);
+
         $permit->update([
             'status' => 'APPROVED',
             'approved_by' => $request->user()->id,
@@ -2202,6 +2205,12 @@ class CrudController extends Controller
         ]);
 
         return response()->json($permit->fresh());
+    }
+
+    private function assertPermitDecision(Request $request, HsePermit $permit): void
+    {
+        $block = app(HseService::class)->permitDecisionBlock($request->user(), $permit);
+        abort_if($block !== null, 403, $block ?? '');
     }
 
     public function rejectHsePermit(Request $request, int $id)
@@ -2223,6 +2232,8 @@ class CrudController extends Controller
                 'status' => "Permit berstatus {$permit->status} tidak bisa ditolak.",
             ]);
         }
+
+        $this->assertPermitDecision($request, $permit);
 
         $permit->update([
             'status' => 'REJECTED',

@@ -36,6 +36,10 @@ export function HsePermitSection({
     /* D-4 (a): HSE mengelola semua permit; pemohon hanya permit miliknya. */
     const isOwner = (row) => user && String(row.created_by) === String(user.id);
     const canModify = (row) => canEdit || (canRequest && isOwner(row));
+    /* Keputusan permit hanya oleh anggota HSE yang bukan pembuatnya (sama
+       dengan HseService::permitDecisionBlock di backend). */
+    const isHseMember = user?.department?.code === 'HSE';
+    const canDecide = (row) => canApprove && isHseMember && !isOwner(row);
     const [showModal, setShowModal] = useState(false);
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(emptyForm());
@@ -277,6 +281,9 @@ export function HsePermitSection({
                                             {expired && row.status !== 'EXPIRED' && (
                                                 <div className="mt-1"><span className="pcm-chip pcm-chip--warning">Kedaluwarsa</span></div>
                                             )}
+                                            {row.status === 'PENDING' && canApprove && isHseMember && isOwner(row) && (
+                                                <div className="pcm-cell-sub mt-1">Menunggu persetujuan anggota HSE lain</div>
+                                            )}
                                             {row.rejection_reason && (
                                                 <div
                                                     className="pcm-cell-sub mt-1 pcm-table-cell-2line"
@@ -289,12 +296,12 @@ export function HsePermitSection({
                                         </td>
                                         <td className="text-center text-nowrap">
                                             <RowActions>
-                                                {canApprove && row.status === 'PENDING' && (
+                                                {canDecide(row) && row.status === 'PENDING' && (
                                                     <button key="approve" type="button" className="pcm-btn pcm-btn--sm pcm-btn--primary" disabled={busy} onClick={() => approve(row)}>
                                                         Setujui
                                                     </button>
                                                 )}
-                                                {canApprove && row.status === 'PENDING' && (
+                                                {canDecide(row) && row.status === 'PENDING' && (
                                                     <button
                                                         key="reject"
                                                         type="button"

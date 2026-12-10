@@ -307,13 +307,20 @@ export function HsePermitSection({
                                                 {/* Pemohon hanya mengubah permit yang belum disetujui;
                                                     HSE boleh mengubah selama belum ditutup. */}
                                                 {canModify(row) && (canEdit ? row.status !== 'CLOSED' : ['PENDING', 'REJECTED'].includes(row.status)) && (
-                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
-                                                        {row.status === 'REJECTED' ? 'Perbaiki & ajukan' : 'Ubah'}
+                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm pcm-btn--edit" onClick={() => openEdit(row)}>
+                                                        {row.status === 'REJECTED' ? 'Perbaiki & ajukan' : 'Edit'}
                                                     </button>
                                                 )}
                                                 {canModify(row) && ['APPROVED', 'EXPIRED'].includes(row.status) && (
-                                                    <button key="close" type="button" className="pcm-btn pcm-btn--sm" disabled={busy} onClick={() => changeStatus(row, 'CLOSED')}>
-                                                        Tutup
+                                                    <button
+                                                        key="close"
+                                                        type="button"
+                                                        className="pcm-btn pcm-btn--sm pcm-btn--done"
+                                                        disabled={busy}
+                                                        title="Pekerjaan selesai, tutup permit"
+                                                        onClick={() => changeStatus(row, 'CLOSED')}
+                                                    >
+                                                        Done
                                                     </button>
                                                 )}
                                                 {canModify(row) && ['PENDING', 'REJECTED'].includes(row.status) && (

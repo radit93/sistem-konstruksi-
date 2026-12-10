@@ -22,6 +22,14 @@ class Joint extends Model
     /** Kolom turunan untuk unique index; bukan data yang dibaca layar. */
     protected $hidden = ['spool_key'];
 
+    /*
+     * ndt_selected dan ndt_reason sengaja tidak ada di $fillable: hanya
+     * NdtSamplingService yang boleh mengisinya (forceFill), bukan form joint.
+     */
+    protected $casts = [
+        'ndt_selected' => 'boolean',
+    ];
+
     public function project()
     {
         return $this->belongsTo(Project::class);

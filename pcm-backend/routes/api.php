@@ -12,6 +12,7 @@ use App\Http\Controllers\MaterialDocumentController;
 use App\Http\Controllers\MaterialInventoryController;
 use App\Http\Controllers\MaterialMasterController;
 use App\Http\Controllers\MaterialReportController;
+use App\Http\Controllers\QcNdtController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
@@ -55,6 +56,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/hse-permits/{id}/approve', [CrudController::class, 'approveHsePermit']);
     Route::post('/hse-permits/{id}/reject', [CrudController::class, 'rejectHsePermit']);
     Route::get('/material-requirements', [CrudController::class, 'materialRequirements']);
+
+    // D-8 (b): rencana dan sampel NDT per line/welder (QA/QC).
+    Route::prefix('qc')->group(function () {
+        Route::get('/ndt-plan', [QcNdtController::class, 'plan']);
+        Route::put('/ndt-extents', [QcNdtController::class, 'updateExtent']);
+        Route::post('/ndt-samples', [QcNdtController::class, 'selectSamples']);
+        Route::put('/ndt-selection/{id}', [QcNdtController::class, 'updateSelection'])->whereNumber('id');
+    });
 
     Route::prefix('material-reports')->group(function () {
         Route::get('/receiving', [MaterialReportController::class, 'receiving']);

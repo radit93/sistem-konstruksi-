@@ -7,7 +7,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client';
 import { api } from './api';
 import { localDate } from './dates';
-import { Sidebar, ROLE_SIDEBAR_MENUS, OPERATIONAL_MENU_IDS, DEPARTMENT_MENUS } from './components/Sidebar';
+import { Sidebar, ROLE_SIDEBAR_MENUS, OPERATIONAL_MENU_IDS, DEPARTMENT_MENUS, passesOwnerScope } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
 import { OverviewTab } from './components/OverviewTab';
@@ -410,6 +410,8 @@ function App() {
            Material Standard). Tanpa pewarisan, tab anak lama ikut ditolak. */
         const allowed = (menu, owner = null) => {
             if (user.is_superadmin) return true;
+            // Menu Fabrication hanya untuk pelaksananya (sama dengan Sidebar).
+            if (!passesOwnerScope(menu, user, permissions)) return false;
             if (menu.anyOf) return menu.anyOf.some((code) => permissions.includes(code));
             if (menu.perm) return permissions.includes(menu.perm);
             return owner ? allowed(owner) : false;
@@ -455,6 +457,13 @@ function App() {
         /* Fallback juga harus membuka anak pertama yang diizinkan, bukan
            menu induk yang hanya berfungsi sebagai folder. */
         let fallback = 'overview';
+        // Utamakan layar utama role ini (mis. QA/QC ke QA-QC Inspection).
+        const roleHome = resolveMenu(ROLE_DEFAULT_TABS[user.role] || '');
+        if (roleHome && allowed(roleHome.owner) && allowed(roleHome.target, roleHome.owner) && inScope(roleHome.owner)
+            && !(Array.isArray(roleHome.target.children) && roleHome.target.children.length > 0)) {
+            setActiveTab(roleHome.target.id);
+            return;
+        }
         for (const menu of ROLE_SIDEBAR_MENUS) {
             if (!allowed(menu) || !inScope(menu)) continue;
             if (Array.isArray(menu.children) && menu.children.length > 0) {

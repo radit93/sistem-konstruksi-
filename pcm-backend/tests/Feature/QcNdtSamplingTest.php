@@ -154,6 +154,27 @@ class QcNdtSamplingTest extends TestCase
         });
     }
 
+    public function test_qaqc_reads_test_packages_but_cannot_change_them(): void
+    {
+        $this->rolledBack(function () {
+            $project = $this->makeProject();
+            $joint = $this->makeJoint($project, 'L-500', 'W-5', 1);
+
+            $this->actAs('testpackage');
+            $pkg = $this->makePackage($project, [$joint->id]);
+
+            // D-11 (a): QA/QC memantau paket uji, hanya baca. Izin menu harus ada
+            // di akun (bukan hanya jalur baca API lewat inspection.view).
+            $qaqc = $this->actAs('qaqc');
+            $this->assertContains('testpackage.view', $qaqc->permissionCodes());
+            $this->assertNotContains('testpackage.write', $qaqc->permissionCodes());
+            $this->assertContains($pkg, collect($this->getJson('/api/test-packages')->assertOk()->json())->pluck('id')->all());
+            $this->getJson("/api/test-packages/{$pkg}")->assertOk();
+            $this->postJson('/api/test-packages', ['project_id' => $project->id, 'system_name' => 'QC'])->assertForbidden();
+            $this->putJson("/api/test-packages/{$pkg}", ['status' => 'READY_FOR_TEST'])->assertForbidden();
+        });
+    }
+
     private function makeProject(): Project
     {
         return Project::create(['name' => 'NDT Sampling Project', 'job_no' => 'NDT'.random_int(1000, 9999)]);

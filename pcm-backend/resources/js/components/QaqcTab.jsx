@@ -107,6 +107,53 @@ function IconAlert({ className = '' }) {
     );
 }
 
+/* Field data Fabrication yang ditampilkan read-only di detail joint QA/QC. */
+const FAB_SECTIONS = [
+    {
+        title: 'Fit-up',
+        fields: [
+            ['fit_date', 'Tanggal fit-up', 'date'],
+            ['fitup_alignment', 'Alignment'],
+            ['fitup_root_gap', 'Root gap'],
+            ['fitup_bevel', 'Bevel'],
+            ['fitup_hi_low', 'Hi-low'],
+            ['fitup_tack_weld', 'Tack weld'],
+            ['fitup_inspector', 'Inspector fit-up'],
+            ['fitup_inspection_date', 'Tanggal cek fit-up', 'date'],
+        ],
+    },
+    {
+        title: 'Pengelasan',
+        fields: [
+            ['weld_date', 'Tanggal las', 'date'],
+            ['welder', 'Welder'],
+            ['wps', 'WPS'],
+            ['welding_process', 'Proses las'],
+            ['filler_material', 'Filler'],
+            ['preheat', 'Preheat'],
+            ['interpass_temperature', 'Interpass'],
+            ['shop_field', 'Lokasi'],
+        ],
+    },
+    {
+        title: 'Repair',
+        fields: [
+            ['repair_no', 'No repair'],
+            ['repair_defect', 'Defect'],
+            ['repair_method', 'Metode repair'],
+            ['repair_welder', 'Welder repair'],
+            ['repair_date', 'Tanggal repair', 'date'],
+            ['repair_status', 'Status repair'],
+        ],
+    },
+];
+
+const fabValue = (joint, key, format) => {
+    const value = joint?.[key];
+    if (value === null || value === undefined || String(value).trim() === '') return '-';
+    return format === 'date' ? String(value).slice(0, 10) : String(value);
+};
+
 const NDT_REASON_LABEL = {
     RANDOM: 'Sampel acak',
     PENALTY_1: 'Penalti 1',
@@ -1509,27 +1556,34 @@ export function QaqcTab({
                                     </div>
                                 </div>
 
-                                {/* Checklist Konstruksi / Fitup */}
-                                <h6 className="fw-bold text-dark mb-2">Parameter Fit-Up &amp; Welding</h6>
+                                {/* Data Fabrication (hanya baca): dicatat role Fabrication di layar
+                                    Fabrication Shop/Fill/Erection. QA/QC membacanya di sini, tanpa menu
+                                    Fabrication. Nilai kosong tampil "-", bukan angka contoh. */}
+                                <h6 className="fw-bold text-dark mb-2">
+                                    Data Fabrication <span className="text-muted fw-normal small">(hanya baca, diisi Fabrication)</span>
+                                </h6>
                                 <div className="bg-light border rounded p-3 mb-4">
-                                    <div className="row g-2 small">
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Alignment:</span>{' '}
-                                            <strong>{activeJoint.fitup_alignment || 'OK'}</strong>
+                                    {FAB_SECTIONS.map((section) => (
+                                        <div key={section.title} className="mb-2">
+                                            <div className="small fw-bold text-uppercase mb-1" style={{ color: 'var(--pcm-muted)', letterSpacing: '0.04em' }}>
+                                                {section.title}
+                                            </div>
+                                            <div className="row g-2 small">
+                                                {section.fields.map(([key, label, format]) => (
+                                                    <div key={key} className="col-6 col-md-3">
+                                                        <span className="text-muted">{label}:</span>{' '}
+                                                        <strong>{fabValue(activeJoint, key, format)}</strong>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Root Gap:</span>{' '}
-                                            <strong>{activeJoint.fitup_root_gap || '3.2 mm'}</strong>
+                                    ))}
+                                    {activeJoint.construction_remarks && (
+                                        <div className="small mt-2">
+                                            <span className="text-muted">Remarks Fabrication:</span>{' '}
+                                            <strong>{activeJoint.construction_remarks}</strong>
                                         </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Bevel:</span>{' '}
-                                            <strong>{activeJoint.fitup_bevel || '37.5°'}</strong>
-                                        </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">WPS Ref:</span>{' '}
-                                            <strong>{activeJoint.wps || 'WPS-01'}</strong>
-                                        </div>
-                                    </div>
+                                    )}
                                 </div>
 
                                 {/* Riwayat Laporan Inspeksi pada Joint Ini */}

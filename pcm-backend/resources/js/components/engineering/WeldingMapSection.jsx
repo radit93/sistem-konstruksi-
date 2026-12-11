@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ProjectPageHead, SectionHeader, StatTiles } from '../ui/PageLayout';
 import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
@@ -820,60 +821,35 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
     return (
         <div>
-            {/* Header Banner Terpadu: Judul Project, Client & Summary Metric */}
-            <div className="bg-white border rounded p-4 mb-4 shadow-sm">
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div className="min-w-0">
-                        <h1 className="h3 fw-bolder text-dark mb-1" style={{ letterSpacing: '-0.02em' }}>
-                            {currentProject ? currentProject.name : 'Welding Map & Joint Register'}
-                        </h1>
-                        <div className="d-flex flex-wrap align-items-center gap-2 small">
-                            {currentProject ? (
-                                <>
-                                    <span className="fw-bold text-dark pcm-code bg-light px-2 py-0.5 rounded border">
-                                        JOB NO: {currentProject.job_no || '-'}
-                                    </span>
-                                    <span className="text-muted">&bull;</span>
-                                    <span className="fw-bold" style={{ color: '#0f172a' }}>
-                                        Client: {currentProject.client || 'General Client'}
-                                    </span>
-                                </>
-                            ) : (
-                                <span className="text-muted">
-                                    Pemetaan detail sambungan las, spool fabrication, dan penomoran joint
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* 5 Box Metrik Kompak Simetris */}
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                            <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Total Joint</span>
-                            <strong className="h5 fw-bolder text-dark mb-0">{stats.total}</strong>
-                        </div>
-                        <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                            <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Total DI</span>
-                            <strong className="h5 fw-bolder text-dark mb-0 pcm-code">{stats.totalDia.toFixed(1)}</strong>
-                        </div>
-                        <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                            <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>ISO / Spool</span>
-                            <strong className="h5 fw-bolder text-dark mb-0">{stats.isoCount} / {stats.spools}</strong>
-                        </div>
-                        <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                            <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Shop / Field</span>
-                            <strong className="h5 fw-bolder text-dark mb-0">{stats.shopCount} / {stats.fieldCount}</strong>
-                        </div>
-                        <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '115px' }}>
-                            <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Electrode Cost</span>
-                            <strong className="h5 fw-bolder text-success mb-0 pcm-code">{formatRupiah(stats.totalWeldingCost)}</strong>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <ProjectPageHead
+                module="Engineering"
+                section="Welding Map"
+                project={currentProject}
+                note={currentProject ? "Joint per ISO dan spool pada project ini" : "Pilih project lewat Project List untuk menyaring joint"}
+                loadingText="Semua project"
+            />
+            <SectionHeader
+                title="Welding Map & Joint Register"
+                description="Pemetaan detail sambungan las, spool fabrication, dan penomoran joint."
+            >
+                {canEdit && (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => handleOpenModal()}>
+                        + Tambah Joint
+                    </button>
+                )}
+            </SectionHeader>
+            <StatTiles
+                items={[
+                    { label: 'Total Joint', value: stats.total, tone: 'primary', unit: 'joint' },
+                    { label: 'Total DI', value: stats.totalDia.toFixed(1), unit: 'DI', mono: true },
+                    { label: 'ISO / Spool', value: `${stats.isoCount} / ${stats.spools}` },
+                    { label: 'Shop / Field', value: `${stats.shopCount} / ${stats.fieldCount}` },
+                    { label: 'Electrode Cost', value: formatRupiah(stats.totalWeldingCost), tone: 'success', mono: true },
+                ]}
+            />
 
             {/* Toolbar: Search, Add Joint, Spool, Location, Expand/Collapse */}
-            <div className="wm-toolbar d-flex flex-wrap align-items-center gap-2 mb-4">
+            <div className="pcm-toolbar wm-toolbar pcm-qc-toolbar mb-3">
                 {/* 1. Search */}
                 <div className="flex-grow-1 min-w-0" style={{ minWidth: '220px' }}>
                     <div className="pcm-search w-100" style={{ maxWidth: '100%' }}>
@@ -889,18 +865,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         />
                     </div>
                 </div>
-
-                {/* 2. Add Joint Mapping */}
-                {canEdit && (
-                    <button
-                        type="button"
-                        className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
-                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
-                        onClick={() => handleOpenModal()}
-                    >
-                        <span>+ Tambah Joint</span>
-                    </button>
-                )}
 
                 {/* 3. Spool Filter */}
                 <PcmSelect

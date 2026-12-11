@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ProjectPageHead, SectionHeader } from '../ui/PageLayout';
 import { PcmSelect } from '../SearchSelect';
 
 /**
@@ -193,16 +194,23 @@ export function JointToolbar({ search, setSearch, searchLabel, isoFilter, total,
     );
 }
 
-/** Judul halaman seperti Engineering: judul, keterangan, dan aksi di kanan. */
-export function ConstructionPageHeader({ title, description, actions = null }) {
+/**
+ * Kepala halaman Fabrication, pola sama dengan HSE: kartu project navy, lalu
+ * judul seksi dengan tombol aksi di kanan.
+ */
+export function ConstructionPageHeader({ title, description, project, actions = null }) {
     return (
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-            <div>
-                <h2 className="h3 fw-bolder text-dark mb-0" style={{ letterSpacing: '-0.02em' }}>{title}</h2>
-                {description && <p className="pcm-cell-sub mt-1 mb-0">{description}</p>}
-            </div>
-            {actions && <div className="d-flex align-items-center gap-2 flex-wrap">{actions}</div>}
-        </div>
+        <>
+            <ProjectPageHead
+                module="Fabrication"
+                section={title}
+                project={project}
+                note="Data joint terkunci ke project ini. Ganti lewat Project List."
+            />
+            <SectionHeader title={title} description={description}>
+                {actions}
+            </SectionHeader>
+        </>
     );
 }
 

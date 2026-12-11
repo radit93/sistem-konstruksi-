@@ -536,6 +536,7 @@ export function QaqcTab({
             {/* Kartu konteks project + angka ringkas (pola Engineering / Welding Map) */}
             <QcProjectHeader
                 project={activeProject}
+                emptyProjectLabel="Semua project"
                 title="QA-QC Inspection"
                 subtitle="Inspeksi visual (VT), NDT (RT, UT, PT), PMI, dan riwayat repair sambungan las"
                 readOnly={!canEdit}
@@ -548,7 +549,7 @@ export function QaqcTab({
             />
 
             {/* Toolbar: cari, project, isometric */}
-            <div className="d-flex flex-wrap align-items-center gap-2 mb-3 pcm-qc-toolbar">
+            <div className="pcm-toolbar pcm-qc-toolbar mb-3">
                 <QcSearch
                     value={search}
                     onChange={setSearch}

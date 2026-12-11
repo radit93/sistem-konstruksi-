@@ -7,6 +7,7 @@ import { DailyLogSection } from './pm/DailyLogSection';
 import { MilestoneSection } from './pm/MilestoneSection';
 import { ProjectReportSection } from './pm/ProjectReportSection';
 import { PcmSelect } from './SearchSelect';
+import { ProjectPageHead } from './ui/PageLayout';
 import { useModalDismiss, backdropProps } from './material/useModalDismiss';
 
 /* -------------------------------------------------------------------------
@@ -365,8 +366,48 @@ export function ProjectManagerTab({
         }
     };
 
+    /* Kepala halaman per project, pola sama dengan HSE: kartu navy berisi
+       project aktif; tombol Project List dan pilihan pindah project di kanan. */
+    const renderProjectHead = (section) => (
+        <ProjectPageHead
+            module="Project Management"
+            section={section}
+            project={activeProject}
+            note="Data terkunci ke project ini"
+            actions={(
+                <>
+                    {isPmOversight && (
+                        <button
+                            type="button"
+                            className="btn btn-outline-light btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
+                            onClick={() => (onSelectTab ? onSelectTab('pm_projects') : handleSelectProject(null))}
+                        >
+                            <IconArrowLeft size="sm" />
+                            <span>Project List</span>
+                        </button>
+                    )}
+                    <div className="pcm-page-head__switch">
+                        <PcmSelect
+                            searchable={false}
+                            clearable={false}
+                            value={activeProject?.id}
+                            ariaLabel="Pindah project"
+                            onChange={(e) => handleSelectProject(e.target.value)}
+                        >
+                            {projects.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
+                                </option>
+                            ))}
+                        </PcmSelect>
+                    </div>
+                </>
+            )}
+        />
+    );
+
     return (
-        <div className="py-1">
+        <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             {/* ============================================================
                 VIEW A: HALAMAN PROJECT LIST (TAMPILAN LIST / TABEL SAJA)
                 ============================================================ */}
@@ -546,39 +587,7 @@ export function ProjectManagerTab({
             {/* PROJECT MILESTONE: LANGSUNG RENDER TANPA DIBLOKIR STATUS PROYEK */}
             {currentSection === 'pm_milestone' && (
                 <div>
-                    {activeProject && !isPmOversight && (
-                        <div
-                            className="pcm-crumbs mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 bg-white border"
-                            style={{ borderRadius: 'var(--pcm-radius-card)', boxShadow: 'var(--pcm-elev-1)', borderColor: 'var(--pcm-line-soft)' }}
-                        >
-                            <div className="d-flex align-items-center gap-2 flex-wrap">
-                                <span className="pcm-chip pcm-chip--primary pcm-code">
-                                    JOB: {activeProject.job_no || '-'}
-                                </span>
-                                <span className="fw-bold text-dark">{activeProject.name}</span>
-                                <span className="pcm-chip pcm-chip--neutral">
-                                    <IconBuilding size="sm" />
-                                    <span>{activeProject.client || 'Client Umum'}</span>
-                                </span>
-                            </div>
-
-                            <div className="d-flex align-items-center gap-2">
-                                <span className="text-muted small fw-semibold text-nowrap">Pindah Proyek:</span>
-                                <PcmSelect
-                                    searchable={false}
-                                    clearable={false}
-                                    value={activeProject.id}
-                                    onChange={(e) => handleSelectProject(e.target.value)}
-                                >
-                                    {projects.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
-                                        </option>
-                                    ))}
-                                </PcmSelect>
-                            </div>
-                        </div>
-                    )}
+                    {activeProject && !isPmOversight && renderProjectHead('Milestone')}
                     <MilestoneSection
                         project={activeProject || enrichedProjects[0] || projects[0] || null}
                         projects={enrichedProjects}
@@ -599,48 +608,7 @@ export function ProjectManagerTab({
             {currentSection !== 'pm_projects' && currentSection !== 'pm_milestone' && currentSection !== 'pm_scurve' && activeProject && (
                 <div>
                     {/* BREADCRUMB & PROJECT CONTEXT BAR */}
-                    <div
-                        className="pcm-crumbs mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 bg-white border"
-                        style={{ borderRadius: 'var(--pcm-radius-card)', boxShadow: 'var(--pcm-elev-1)', borderColor: 'var(--pcm-line-soft)' }}
-                    >
-                        <div className="d-flex align-items-center gap-2 flex-wrap">
-                            {isPmOversight && (
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
-                                    onClick={() => (onSelectTab ? onSelectTab('pm_projects') : handleSelectProject(null))}
-                                >
-                                    <IconArrowLeft size="sm" />
-                                    <span>Project List</span>
-                                </button>
-                            )}
-                            <span className="pcm-chip pcm-chip--primary pcm-code">
-                                JOB: {activeProject.job_no || '-'}
-                            </span>
-                            <span className="fw-bold text-dark">{activeProject.name}</span>
-                            <span className="pcm-chip pcm-chip--neutral">
-                                <IconBuilding size="sm" />
-                                <span>{activeProject.client || 'Client Umum'}</span>
-                            </span>
-                        </div>
-
-                        {/* Quick Project Switcher */}
-                        <div className="d-flex align-items-center gap-2">
-                            <span className="text-muted small fw-semibold text-nowrap">Pindah Proyek:</span>
-                            <PcmSelect
-                                searchable={false}
-                                clearable={false}
-                                value={activeProject.id}
-                                onChange={(e) => handleSelectProject(e.target.value)}
-                            >
-                                {projects.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.job_no ? `[${p.job_no}] ` : ''}{p.name}
-                                    </option>
-                                ))}
-                            </PcmSelect>
-                        </div>
-                    </div>
+                    {renderProjectHead(SECTION_LABELS[currentSection] || 'Project')}
 
                     {/* SUB-MODUL KONTEN PROYEK (LAYOUT IDENTIK DENGAN NILAI TERISOLASI) */}
                     {currentSection === 'pm_budget' && (

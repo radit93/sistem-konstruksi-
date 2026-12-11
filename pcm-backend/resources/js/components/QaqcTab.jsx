@@ -1,9 +1,12 @@
 import React, { useCallback, useState, useMemo } from 'react';
-import { api } from '../api';
+import { api, notify } from '../api';
 import { can } from '../auth';
 import { localDate } from '../dates';
 import { PcmSelect } from './SearchSelect';
 import { QcProjectHeader, QcSearch } from './qaqc/QcLayout';
+import { QcWorkQueue, qcQueueOf } from './qaqc/QcWorkQueue';
+import { QcWelderSummary } from './qaqc/QcWelderSummary';
+import { QcNdtPlan } from './qaqc/QcNdtPlan';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
 } from './hse/HseShared';
@@ -104,6 +107,91 @@ function IconAlert({ className = '' }) {
     );
 }
 
+/* Field data Fabrication yang ditampilkan read-only di detail joint QA/QC. */
+const FAB_SECTIONS = [
+    {
+        title: 'Fit-up',
+        fields: [
+            ['fit_date', 'Tanggal fit-up', 'date'],
+            ['fitup_alignment', 'Alignment'],
+            ['fitup_root_gap', 'Root gap'],
+            ['fitup_bevel', 'Bevel'],
+            ['fitup_hi_low', 'Hi-low'],
+            ['fitup_tack_weld', 'Tack weld'],
+            ['fitup_inspector', 'Inspector fit-up'],
+            ['fitup_inspection_date', 'Tanggal cek fit-up', 'date'],
+        ],
+    },
+    {
+        title: 'Pengelasan',
+        fields: [
+            ['weld_date', 'Tanggal las', 'date'],
+            ['welder', 'Welder'],
+            ['wps', 'WPS'],
+            ['welding_process', 'Proses las'],
+            ['filler_material', 'Filler'],
+            ['preheat', 'Preheat'],
+            ['interpass_temperature', 'Interpass'],
+            ['shop_field', 'Lokasi'],
+        ],
+    },
+    {
+        title: 'Repair',
+        fields: [
+            ['repair_no', 'No repair'],
+            ['repair_defect', 'Defect'],
+            ['repair_method', 'Metode repair'],
+            ['repair_welder', 'Welder repair'],
+            ['repair_date', 'Tanggal repair', 'date'],
+            ['repair_status', 'Status repair'],
+        ],
+    },
+];
+
+const fabValue = (joint, key, format) => {
+    const value = joint?.[key];
+    if (value === null || value === undefined || String(value).trim() === '') return '-';
+    return format === 'date' ? String(value).slice(0, 10) : String(value);
+};
+
+const NDT_REASON_LABEL = {
+    RANDOM: 'Sampel acak',
+    PENALTY_1: 'Penalti 1',
+    PENALTY_2: 'Penalti 2',
+    FULL_LOT: 'Seluruh lot',
+};
+
+/** Kolom NDT: wajib atau tidak, dan alasan pemilihan sampel (D-8). */
+function NdtCell({ joint }) {
+    // Info NDT baru relevan setelah joint dilas.
+    if (!['WELDED', 'VISUAL_OK', 'NDT_OK', 'REPAIR', 'TESTED'].includes((joint.status || '').toUpperCase())) {
+        return null;
+    }
+    if ((joint.joint_type || '').toUpperCase() === 'BOLTED') {
+        return <span className="small text-muted">Tanpa NDT</span>;
+    }
+    const percent = Number(joint.ndt_percent ?? 100);
+    if (joint.ndt_required === false) {
+        return (
+            <div>
+                <span className="pcm-chip pcm-chip--neutral">Bukan sampel</span>
+                <div className="pcm-cell-sub small text-muted">Line {percent}%</div>
+            </div>
+        );
+    }
+    const reason = joint.ndt_selected ? NDT_REASON_LABEL[joint.ndt_reason] : null;
+    return (
+        <div>
+            <span className={`pcm-chip ${joint.ndt_reason && joint.ndt_reason !== 'RANDOM' ? 'pcm-chip--danger' : 'pcm-chip--warning'}`}>
+                Wajib NDT
+            </span>
+            <div className="pcm-cell-sub small text-muted">
+                {percent >= 100 ? 'Line 100%' : (reason || 'Sudah diperiksa')}
+            </div>
+        </div>
+    );
+}
+
 export function QaqcTab({
     joints = [],
     inspections = [],
@@ -118,7 +206,9 @@ export function QaqcTab({
     const [search, setSearch] = useState('');
     const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId || '');
     const [selectedDrawingNo, setSelectedDrawingNo] = useState('');
-    const [subTab, setSubTab] = useState('joints'); // 'joints' or 'reports'
+    const [subTab, setSubTab] = useState('joints'); // 'joints' | 'reports' | 'ndt' | 'welders'
+    const [queueFilter, setQueueFilter] = useState(''); // '' | 'vt' | 'ndt' | 'repair' | 'clear'
+    const [sampleBusyId, setSampleBusyId] = useState(null);
     const activeProject = (projects || []).find(p => String(p.id) === String(selectedProjectId));
 
     // Sinkronkan selectedProjectId jika prop activeProjectId berubah
@@ -211,15 +301,24 @@ export function QaqcTab({
         }));
     }, [drawings, selectedProjectId]);
 
+    // Joint dalam project dan isometric terpilih (dasar antrian dan rekap welder).
+    const scopedJoints = useMemo(() => (joints || []).filter(j => {
+        if (selectedProjectId && !jointInProject(j)) {
+            return false;
+        }
+        return !selectedDrawingNo || (j.drawing_no || '').toLowerCase() === selectedDrawingNo.toLowerCase();
+    }), [joints, selectedProjectId, selectedDrawingNo, jointInProject]);
+
+    const scopedInspections = useMemo(() => {
+        const ids = new Set(scopedJoints.map(j => j.id));
+        return (inspections || []).filter(r => ids.has(r.joint_id));
+    }, [inspections, scopedJoints]);
+
     // Filter Joints
     const filteredJoints = useMemo(() => {
-        return (joints || []).filter(j => {
-            // Project filter
-            if (selectedProjectId && !jointInProject(j)) {
-                return false;
-            }
-            // Isometric filter
-            if (selectedDrawingNo && (j.drawing_no || '').toLowerCase() !== selectedDrawingNo.toLowerCase()) {
+        return scopedJoints.filter(j => {
+            // Antrian inspeksi yang dipilih
+            if (queueFilter && qcQueueOf(j) !== queueFilter) {
                 return false;
             }
             // Text search
@@ -231,7 +330,7 @@ export function QaqcTab({
                 (j.line_no || '').toLowerCase().includes(q) ||
                 (j.welder || '').toLowerCase().includes(q);
         });
-    }, [joints, selectedProjectId, selectedDrawingNo, search, jointInProject]);
+    }, [scopedJoints, queueFilter, search]);
 
     // Filter Inspection Reports
     const filteredReports = useMemo(() => {
@@ -366,6 +465,30 @@ export function QaqcTab({
             setError(err.message || 'Gagal memperbarui laporan inspeksi');
         } finally {
             setLoading(false);
+        }
+    };
+
+    /* D-8: QC memilih/membatalkan joint sebagai sampel NDT. Hanya untuk line
+       di bawah 100%; aturan target per welder dijaga server. */
+    const canToggleSample = (j) => canEdit
+        && !isBoltedJoint(j)
+        && Number(j?.ndt_percent ?? 100) < 100
+        // Joint yang sudah punya laporan NDT otomatis sampel; tidak perlu tombol.
+        && (j?.ndt_selected || j?.ndt_required === false)
+        && ['WELDED', 'VISUAL_OK', 'NDT_OK', 'REPAIR'].includes((j?.status || '').toUpperCase());
+
+    const handleToggleSample = async (j) => {
+        setSampleBusyId(j.id);
+        try {
+            const res = await api.put(`/qc/ndt-selection/${j.id}`, { selected: !j.ndt_selected });
+            notify(res.ndt_selected
+                ? `${jointLabel(j)} dipilih sebagai sampel NDT.`
+                : `${jointLabel(j)} dibatalkan dari sampel NDT.`);
+            if (onReload) onReload();
+        } catch (err) {
+            notify(err.message || 'Gagal mengubah sampel NDT.');
+        } finally {
+            setSampleBusyId(null);
         }
     };
 
@@ -529,7 +652,17 @@ export function QaqcTab({
                 </div>
             )}
 
-            {/* Sub-tab Navigation: Joints vs Log Laporan (LPG) */}
+            {/* Antrian inspeksi: titik mulai kerja harian QC */}
+            <QcWorkQueue
+                joints={scopedJoints}
+                active={queueFilter}
+                onSelect={(key) => {
+                    setQueueFilter(key);
+                    if (key) setSubTab('joints');
+                }}
+            />
+
+            {/* Sub-tab Navigation: Joints, Log Laporan, Rencana NDT, Rekap Welder */}
             <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                 <div className="d-flex flex-wrap gap-2" role="group">
                     <button
@@ -552,11 +685,32 @@ export function QaqcTab({
                         <IconFileText />
                         <span>Log Laporan Inspeksi (LPG) ({filteredReports.length})</span>
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setSubTab('ndt')}
+                        className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
+                            subTab === 'ndt' ? 'btn-primary' : 'btn-outline-secondary'
+                        }`}
+                    >
+                        <IconCheck />
+                        <span>Rencana NDT</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSubTab('welders')}
+                        className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
+                            subTab === 'welders' ? 'btn-primary' : 'btn-outline-secondary'
+                        }`}
+                    >
+                        <IconAlert />
+                        <span>Rekap Welder</span>
+                    </button>
                 </div>
                 <div className="text-muted small">
-                    {subTab === 'joints'
-                        ? `Menampilkan ${filteredJoints.length} joint terdaftar`
-                        : `Menampilkan ${filteredReports.length} laporan QC resmi`}
+                    {subTab === 'joints' && `Menampilkan ${filteredJoints.length} joint terdaftar`}
+                    {subTab === 'reports' && `Menampilkan ${filteredReports.length} laporan QC resmi`}
+                    {subTab === 'ndt' && 'Persen NDT per line dan sampel per welder'}
+                    {subTab === 'welders' && 'Kinerja welder pada project dan isometric terpilih'}
                 </div>
             </div>
 
@@ -573,7 +727,7 @@ export function QaqcTab({
                                     <th scope="col" style={{ minWidth: '130px' }}>
                                         <span className="pcm-th-title">Spool &amp; Tipe</span>
                                     </th>
-                                    <th scope="col" style={{ minWidth: '180px' }}>
+                                    <th scope="col" style={{ minWidth: '155px' }}>
                                         <span className="pcm-th-title">Isometric &amp; Line</span>
                                     </th>
                                     <th scope="col" style={{ minWidth: '150px' }}>
@@ -647,6 +801,22 @@ export function QaqcTab({
                                                 <span className={`pcm-chip ${statusChip(j.status)}`}>
                                                     {j.status || 'PLANNED'}
                                                 </span>
+                                                <div className="mt-1">
+                                                    <NdtCell joint={j} />
+                                                </div>
+                                                {canToggleSample(j) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleSample(j)}
+                                                        className="btn btn-link btn-sm p-0 small"
+                                                        disabled={sampleBusyId === j.id}
+                                                        title={j.ndt_selected
+                                                            ? 'Batalkan joint ini dari sampel NDT'
+                                                            : 'Jadikan joint ini sampel NDT'}
+                                                    >
+                                                        {j.ndt_selected ? 'Batal sampel' : 'Jadikan sampel'}
+                                                    </button>
+                                                )}
                                             </td>
                                             <td className="text-end text-nowrap">
                                                 <div className="d-inline-flex gap-1.5">
@@ -682,6 +852,16 @@ export function QaqcTab({
                         </table>
                     </div>
                 </div>
+            )}
+
+            {/* Tab 3: Rencana NDT (D-8) */}
+            {subTab === 'ndt' && (
+                <QcNdtPlan projectId={selectedProjectId} canEdit={canEdit} onChanged={onReload} />
+            )}
+
+            {/* Tab 4: Rekap Welder */}
+            {subTab === 'welders' && (
+                <QcWelderSummary joints={scopedJoints} inspections={scopedInspections} />
             )}
 
             {/* Tab 2: Inspection Reports Log (LPG) */}
@@ -1376,27 +1556,34 @@ export function QaqcTab({
                                     </div>
                                 </div>
 
-                                {/* Checklist Konstruksi / Fitup */}
-                                <h6 className="fw-bold text-dark mb-2">Parameter Fit-Up &amp; Welding</h6>
+                                {/* Data Fabrication (hanya baca): dicatat role Fabrication di layar
+                                    Fabrication Shop/Fill/Erection. QA/QC membacanya di sini, tanpa menu
+                                    Fabrication. Nilai kosong tampil "-", bukan angka contoh. */}
+                                <h6 className="fw-bold text-dark mb-2">
+                                    Data Fabrication <span className="text-muted fw-normal small">(hanya baca, diisi Fabrication)</span>
+                                </h6>
                                 <div className="bg-light border rounded p-3 mb-4">
-                                    <div className="row g-2 small">
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Alignment:</span>{' '}
-                                            <strong>{activeJoint.fitup_alignment || 'OK'}</strong>
+                                    {FAB_SECTIONS.map((section) => (
+                                        <div key={section.title} className="mb-2">
+                                            <div className="small fw-bold text-uppercase mb-1" style={{ color: 'var(--pcm-muted)', letterSpacing: '0.04em' }}>
+                                                {section.title}
+                                            </div>
+                                            <div className="row g-2 small">
+                                                {section.fields.map(([key, label, format]) => (
+                                                    <div key={key} className="col-6 col-md-3">
+                                                        <span className="text-muted">{label}:</span>{' '}
+                                                        <strong>{fabValue(activeJoint, key, format)}</strong>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Root Gap:</span>{' '}
-                                            <strong>{activeJoint.fitup_root_gap || '3.2 mm'}</strong>
+                                    ))}
+                                    {activeJoint.construction_remarks && (
+                                        <div className="small mt-2">
+                                            <span className="text-muted">Remarks Fabrication:</span>{' '}
+                                            <strong>{activeJoint.construction_remarks}</strong>
                                         </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">Bevel:</span>{' '}
-                                            <strong>{activeJoint.fitup_bevel || '37.5°'}</strong>
-                                        </div>
-                                        <div className="col-6 col-md-3">
-                                            <span className="text-muted">WPS Ref:</span>{' '}
-                                            <strong>{activeJoint.wps || 'WPS-01'}</strong>
-                                        </div>
-                                    </div>
+                                    )}
                                 </div>
 
                                 {/* Riwayat Laporan Inspeksi pada Joint Ini */}

@@ -170,6 +170,8 @@ class AccessCatalog
                 'dashboard.view',
                 'joint.view', 'joint.cross',
                 'inspection.view', 'inspection.write',
+                // D-11 (a): QA/QC ikut memantau kesiapan test package, hanya baca.
+                'testpackage.view',
                 'material_inspection.view', 'material_inspection.write',
                 'milestone.view', 'milestone.write',
                 'report.view',

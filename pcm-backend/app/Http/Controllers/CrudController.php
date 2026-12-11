@@ -43,6 +43,7 @@ use App\Models\WeldingMap;
 use App\Services\HseService;
 use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
+use App\Services\NdtSamplingService;
 use App\Support\MaterialText;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,7 +78,8 @@ class CrudController extends Controller
 
     public function __construct(
         private readonly MaterialFlowService $materialFlow,
-        private readonly MaterialRequirementService $materialRequirements
+        private readonly MaterialRequirementService $materialRequirements,
+        private readonly NdtSamplingService $ndtSampling
     ) {}
 
     /**
@@ -809,7 +811,8 @@ class CrudController extends Controller
 
         // app.jsx memanggil api.get('/x') lalu memakai hasilnya sebagai array langsung.
         if ($res === 'joints') {
-            $rows->each(fn (Joint $joint) => $this->appendJointMeta($joint, $request->user()));
+            $extents = $this->ndtSampling->extentMap($rows->pluck('project_id')->all());
+            $rows->each(fn (Joint $joint) => $this->appendJointMeta($joint, $request->user(), $extents));
         }
 
         return response()->json($rows);
@@ -1129,6 +1132,7 @@ class CrudController extends Controller
 
                 if ($inspection->result === 'FAIL') {
                     $this->markJointForRepair($joint, $inspection);
+                    $this->ndtSampling->applyProgressiveSampling($joint, $inspection);
                 } elseif ($kind === 'VISUAL' && $currentStatus === $builtStatus) {
                     $joint->update(['status' => 'VISUAL_OK']);
                 } elseif (in_array($kind, self::NDT_KINDS, true) && $currentStatus === 'VISUAL_OK' && ! $isBolted) {
@@ -3070,6 +3074,7 @@ class CrudController extends Controller
             if ($joint && $resultChanges) {
                 if ($inspection->result === 'FAIL') {
                     $this->markJointForRepair($joint, $inspection);
+                    $this->ndtSampling->applyProgressiveSampling($joint, $inspection);
                 } else {
                     if ($previousResult === 'FAIL') {
                         $this->revertRepairCycle($joint);
@@ -3652,10 +3657,16 @@ class CrudController extends Controller
             : ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED'];
     }
 
-    private function appendJointMeta(Joint $joint, $user): Joint
+    /**
+     * @param  array<string, int>|null  $ndtExtents  persen NDT per line (NdtSamplingService::extentMap)
+     */
+    private function appendJointMeta(Joint $joint, $user, ?array $ndtExtents = null): Joint
     {
         $joint->setAttribute('allowed_transitions', $this->allowedJointTransitions($joint, $user));
         $joint->setAttribute('status_stepper', $this->jointStatusStepper($joint));
+        // D-8: apakah joint ini wajib lolos RT/UT/PT, dan persen NDT line-nya.
+        $joint->setAttribute('ndt_percent', $this->ndtSampling->percentFor($joint, $ndtExtents));
+        $joint->setAttribute('ndt_required', $this->ndtSampling->isRequired($joint, $ndtExtents));
 
         return $joint;
     }
@@ -4704,9 +4715,13 @@ class CrudController extends Controller
         $joints = Joint::query()
             ->whereIn('id', $jointIds)
             ->with(['inspections:id,joint_id,kind,result', 'testPackages:id,status'])
-            ->get(['id', 'status', 'spool_no', 'joint_type']);
+            ->get(['id', 'project_id', 'line_no', 'welder', 'status', 'spool_no', 'joint_type', 'repair_status', 'ndt_selected', 'ndt_reason']);
 
-        $notReady = $joints->reject(function (Joint $joint): bool {
+        // D-8: joint las yang bukan sampel NDT cukup VISUAL_OK bila lot
+        // (line + welder) sudah diterima. Hasil per lot disimpan sementara.
+        $lotCache = [];
+
+        $notReady = $joints->reject(function (Joint $joint) use (&$lotCache): bool {
             $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
 
             if ($joint->status === 'TESTED') {
@@ -4718,7 +4733,11 @@ class CrudController extends Controller
                     ));
             }
 
-            return $joint->status === 'NDT_OK' || ($isBolted && $joint->status === 'VISUAL_OK');
+            if ($isBolted) {
+                return $joint->status === 'VISUAL_OK';
+            }
+
+            return $this->ndtSampling->weldedJointPassesQc($joint, $lotCache);
         });
 
         if ($notReady->isNotEmpty()) {
@@ -4726,7 +4745,7 @@ class CrudController extends Controller
 
             throw ValidationException::withMessages([
                 'status' => sprintf(
-                    '%d dari %d joint belum lolos NDT (%s). Selesaikan inspeksi QC dulu.',
+                    '%d dari %d joint belum lolos QC (%s). Selesaikan NDT, atau sampel NDT lot welder-nya, dulu.',
                     $notReady->count(),
                     $joints->count(),
                     $labels

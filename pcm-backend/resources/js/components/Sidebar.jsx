@@ -88,6 +88,39 @@ export const DEPARTMENT_MENUS = {
     HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
+/**
+ * Menu milik departemen pelaksana (ownerPerm) hanya tampil untuk pemegang izin
+ * tulisnya. Role yang cukup membaca datanya (QA/QC, Test Package) membacanya
+ * dari layar mereka sendiri. PM dan superadmin tetap melihat sebagai pengawas.
+ */
+export function passesOwnerScope(menu, user, permissions = []) {
+    if (!menu?.ownerPerm || user?.is_superadmin || user?.role === 'project_manager') return true;
+    return permissions.includes(menu.ownerPerm);
+}
+
+const QC_GROUP = 'QA-QC Inspection';
+const REFERENCE_MENU_IDS = ['material_standard', 'master_pipe'];
+
+/**
+ * Susunan sidebar untuk departemen QA/QC (role qaqc dan testpackage):
+ * Global Dashboard, grup QA/QC (Project List, QA-QC Inspection, Test Package,
+ * Material Inspection), Referensi (standar material), lalu menu lintas
+ * departemen (HSE, milestone, laporan). Role lain tidak berubah.
+ */
+export function arrangeQaqcMenus(menus, allow) {
+    const isQaqcRole = !allow('drawing.view') && !allow('stock.view')
+        && (allow('inspection.view') || allow('testpackage.view'));
+    if (!isQaqcRole) return menus;
+
+    const head = menus.filter((m) => m.id === 'overview');
+    const qc = menus.filter((m) => m.group === QC_GROUP);
+    const inspection = menus.filter((m) => m.id === 'mat_inspection').map((m) => ({ ...m, group: QC_GROUP }));
+    const references = menus.filter((m) => REFERENCE_MENU_IDS.includes(m.id)).map((m) => ({ ...m, group: 'Referensi' }));
+    const placed = new Set([...head, ...qc, ...inspection, ...references].map((m) => m.id));
+
+    return [...head, ...qc, ...inspection, ...references, ...menus.filter((m) => !placed.has(m.id))];
+}
+
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
 export const ROLE_SIDEBAR_MENUS = [
     {
@@ -277,6 +310,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Project List',
         perm: 'joint.view',
         group: 'Fabrication',
+        ownerPerm: 'joint.write',
         desc: 'Pilih project untuk membuka data fabrication'
     },
     {
@@ -284,6 +318,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Fabrication Shop',
         perm: 'joint.view',
         group: 'Fabrication',
+        ownerPerm: 'joint.write',
         desc: 'Fabrikasi spool, fit-up QC, dan repair tracking per project'
     },
     {
@@ -291,6 +326,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Fabrication Fill',
         perm: 'joint.view',
         group: 'Fabrication',
+        ownerPerm: 'joint.write',
         desc: 'Sambungan fill weld lapangan per project'
     },
     {
@@ -298,6 +334,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Field Erection',
         perm: 'joint.view',
         group: 'Fabrication',
+        ownerPerm: 'joint.write',
         desc: 'Assembly dan bolted connection di lapangan per project'
     },
     {
@@ -475,10 +512,11 @@ export function Sidebar({
         return { ...menu, children };
     };
 
-    let displayedMenus = ROLE_SIDEBAR_MENUS
+    let displayedMenus = arrangeQaqcMenus(ROLE_SIDEBAR_MENUS
         .filter((menu) => (menu.anyOf ? menu.anyOf.some(allow) : allow(menu.perm)))
+        .filter((menu) => passesOwnerScope(menu, user, permissions))
         .map(filterMenuChildren)
-        .filter((menu) => !Array.isArray(menu.children) || menu.children.length > 0);
+        .filter((menu) => !Array.isArray(menu.children) || menu.children.length > 0), allow);
 
     // Untuk superadmin: susun menu utama dan administrasi secara ringkas.
     // Dropdown departemen ditaruh langsung di dalam menu sidebar, tepat di bawah Departments.

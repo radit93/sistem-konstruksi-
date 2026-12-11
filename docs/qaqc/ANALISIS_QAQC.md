@@ -4,9 +4,9 @@ Disusun: 2026-12-10 (branch `neil`, setelah merge `origin/main` 87ebdc1).
 Tujuan: menyamakan pemahaman tim tentang kerja QA/QC piping, membandingkannya dengan
 yang sudah ada di aplikasi, lalu menyepakati apa yang dikerjakan dan oleh track mana.
 
-Status 2026-12-10: D-8 diputuskan user (opsi b) dan Fase 1 + Fase 2 sudah dikerjakan
-di branch `neil` (lihat bagian 9). D-9 s/d D-11 masih menunggu keputusan tim di
-STAGE.md bagian 7.
+Status 2026-12-11: D-8 (b) dan D-11 (a) diputuskan user. Fase 1, Fase 2, dan Fase 3
+(sidebar QA/QC) sudah dikerjakan di branch `neil` (lihat bagian 9). D-9 dan D-10 masih
+menunggu keputusan tim di STAGE.md bagian 7.
 
 ---
 
@@ -219,7 +219,7 @@ dan continuity, NCR joint, dossier.
 ## 8. Checklist sebelum eksekusi
 
 - [ ] Pemilik track Q (`bangil`) meninjau hasil Fase 1/2 (dikerjakan `neil` atas permintaan user).
-- [x] D-8 diisi di STAGE.md (opsi b). D-9 s/d D-11 masih `_belum_`.
+- [x] D-8 (b) dan D-11 (a) diisi di STAGE.md. D-9 dan D-10 masih `_belum_`.
 - [ ] Kalau ada ITP/spec proyek nyata: cocokkan persentase NDT, hold point fit-up, PWHT.
 - [x] Test berjalan di DB `pcm_dashboard_test` (`DB_PORT=3307`), bukan `pcm_dashboard`.
 - [x] `app.js` tidak di-commit.
@@ -240,7 +240,9 @@ Commit: `635b389` (backend D-8) dan `c7dca0f` (layar QA-QC).
 | QC-6 Pilih sampel | Selesai | Otomatis per lot (tersebar merata, bisa diulang) atau manual per joint |
 | QC-7 Gate test package | Selesai | Joint bukan sampel lolos setelah VISUAL_OK bila lot diterima. Transisi status joint tidak berubah: paket PASSED tetap menjadikan TESTED |
 | QC-8 Progressive sampling | Selesai | FAIL sampel acak: +2 (PENALTY_1). FAIL penalti 1: +2 (PENALTY_2). FAIL penalti 2: seluruh lot (FULL_LOT). Re-exam hasil repair tidak memicu penalti |
-| QC-9, QC-10 | Belum | Wilayah P, menunggu D-11 |
+| QC-9 Material Inspection di grup QA/QC | Selesai (11 Des) | Sidebar role qaqc: grup QA-QC Inspection berisi Project List, QA-QC Inspection, Test Package, Material Inspection; referensi di grup Referensi |
+| QC-10 Test Package untuk QA/QC (D-11 a) | Selesai (11 Des) | `testpackage.view`, mode baca |
+| Sidebar tanpa grup Fabrication | Selesai (11 Des) | Menu Fabrication hanya untuk pemegang `joint.write` (PM/superadmin tetap). Data Fabrication dibaca QC di detail joint (fit-up, pengelasan, repair). Link lama `#construction` diarahkan ke QA-QC Inspection |
 
 ### Cara pakai untuk QC
 

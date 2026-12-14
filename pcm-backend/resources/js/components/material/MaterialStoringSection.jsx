@@ -452,7 +452,7 @@ export function MaterialStoringSection({
             <div className="pcm-card mb-4">
                 <div className="card-body py-3 px-3">
                     <div className="row g-2 align-items-center">
-                        <div className="col-12 col-md-5">
+                        <div className="col-12 col-md-4">
                             <input
                                 type="text"
                                 className="form-control"
@@ -476,7 +476,7 @@ export function MaterialStoringSection({
                                 <option value="GASKET">GASKET (Spiral Wound / Sheet)</option>
                             </PcmSelect>
                         </div>
-                        <div className="col-6 col-md-2">
+                        <div className="col-6 col-md-3">
                             <PcmSelect
                                 
                                 value={filterStockStatus}
@@ -593,7 +593,7 @@ export function MaterialStoringSection({
                                                     )}
                                                 </td>
                                                 {canEdit && (
-                                                    <td className="px-3 text-end" style={{ minWidth: '190px', maxWidth: '190px', whiteSpace: 'normal' }}>
+                                                    <td className="px-3 text-end text-nowrap">
                                                         <button
                                                             type="button"
                                                             className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"

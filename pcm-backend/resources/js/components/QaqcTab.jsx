@@ -7,6 +7,7 @@ import { QcProjectHeader, QcSearch } from './qaqc/QcLayout';
 import { QcWorkQueue, qcQueueOf } from './qaqc/QcWorkQueue';
 import { QcWelderSummary } from './qaqc/QcWelderSummary';
 import { QcNdtPlan } from './qaqc/QcNdtPlan';
+import { QcFitupApproval, fitupQueueOf } from './qaqc/QcFitupApproval';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
 } from './hse/HseShared';
@@ -206,7 +207,7 @@ export function QaqcTab({
     const [search, setSearch] = useState('');
     const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId || '');
     const [selectedDrawingNo, setSelectedDrawingNo] = useState('');
-    const [subTab, setSubTab] = useState('joints'); // 'joints' | 'reports' | 'ndt' | 'welders'
+    const [subTab, setSubTab] = useState('joints'); // 'joints' | 'fitup' | 'reports' | 'ndt' | 'welders'
     const [queueFilter, setQueueFilter] = useState(''); // '' | 'vt' | 'ndt' | 'repair' | 'clear'
     const [sampleBusyId, setSampleBusyId] = useState(null);
     const activeProject = (projects || []).find(p => String(p.id) === String(selectedProjectId));
@@ -677,6 +678,16 @@ export function QaqcTab({
                     </button>
                     <button
                         type="button"
+                        onClick={() => setSubTab('fitup')}
+                        className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
+                            subTab === 'fitup' ? 'btn-primary' : 'btn-outline-secondary'
+                        }`}
+                    >
+                        <IconCheck />
+                        <span>Persetujuan Fit-up ({fitupQueueOf(scopedJoints).filter((j) => j.fit_date).length})</span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setSubTab('reports')}
                         className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
                             subTab === 'reports' ? 'btn-primary' : 'btn-outline-secondary'
@@ -708,6 +719,7 @@ export function QaqcTab({
                 </div>
                 <div className="text-muted small">
                     {subTab === 'joints' && `Menampilkan ${filteredJoints.length} joint terdaftar`}
+                    {subTab === 'fitup' && 'Fit-up yang diajukan Fabrication menunggu keputusan QC'}
                     {subTab === 'reports' && `Menampilkan ${filteredReports.length} laporan QC resmi`}
                     {subTab === 'ndt' && 'Persen NDT per line dan sampel per welder'}
                     {subTab === 'welders' && 'Kinerja welder pada project dan isometric terpilih'}
@@ -852,6 +864,11 @@ export function QaqcTab({
                         </table>
                     </div>
                 </div>
+            )}
+
+            {/* Persetujuan Fit-up (D-9 b) */}
+            {subTab === 'fitup' && (
+                <QcFitupApproval joints={scopedJoints} canEdit={canEdit} onChanged={onReload} />
             )}
 
             {/* Tab 3: Rencana NDT (D-8) */}

@@ -40,10 +40,13 @@ use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
+use App\Services\DrawingExcelExport;
 use App\Services\HseService;
 use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
 use App\Services\NdtSamplingService;
+use App\Services\ProjectIsoExcelExport;
+use App\Services\ProjectIsoReport;
 use App\Support\MaterialText;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -51,6 +54,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -465,21 +469,25 @@ class CrudController extends Controller
 
     private function checkRead(Request $request, string $res): void
     {
+        abort_unless(
+            $this->canRead($request, $res),
+            403,
+            'Akses ditolak: butuh izin baca '.implode(' atau ', $this->readPermissions[$res] ?? [])
+        );
+    }
+
+    private function canRead(Request $request, string $res): bool
+    {
         $permissions = $this->readPermissions[$res] ?? null;
 
         if ($permissions === null) {
-            return;
+            return true;
         }
 
         $user = $request->user();
-        $allowed = collect($permissions)->some(
-            fn (string $permission): bool => $user?->hasPermission($permission)
-        );
 
-        abort_unless(
-            $allowed,
-            403,
-            'Akses ditolak: butuh izin baca '.implode(' atau ', $permissions)
+        return collect($permissions)->some(
+            fn (string $permission): bool => (bool) $user?->hasPermission($permission)
         );
     }
 
@@ -866,8 +874,10 @@ class CrudController extends Controller
         $data = $request->all();
         $this->validateResourceInput($request, $res, $data);
 
+        $newLineService = null;
         if ($res === 'drawings') {
             $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']));
+            $newLineService = $this->pendingLineService($request, $data);
         }
 
         if ($res === 'test-packages' && ! empty($data['pkg_no'])) {
@@ -875,12 +885,13 @@ class CrudController extends Controller
         }
 
         if ($res === 'drawings') {
-            // Lokasi berkas hanya ditentukan server, tidak pernah dari input klien.
-            unset($data['scan_path']);
+            // Lokasi dan nama berkas hanya ditentukan server, tidak pernah dari input klien.
+            unset($data['scan_path'], $data['scan_original_name']);
         }
 
         if ($res === 'drawings' && $request->hasFile('file')) {
             $data['scan_path'] = $this->storeDrawingUpload($request);
+            $data['scan_original_name'] = $this->drawingUploadOriginalName($request);
         }
         if ($res === 'drawings' && isset($data['fitup_specs']) && is_string($data['fitup_specs'])) {
             $data['fitup_specs'] = json_decode($data['fitup_specs'], true);
@@ -932,6 +943,9 @@ class CrudController extends Controller
                     'status' => "Joint baru selalu berstatus PLANNED, tidak bisa langsung {$data['status']}.",
                 ]);
             }
+
+            $this->assertFitupQcFieldsUntouched($data);
+            $this->assertWeldingAfterFitup(new Joint(['status' => 'PLANNED']), $data);
         }
 
         if ($res === 'welding-maps') {
@@ -1459,7 +1473,7 @@ class CrudController extends Controller
         $numberColumn = ['hse' => 'log_no', 'hse-permits' => 'permit_no', 'hse-hazards' => 'hazard_no'][$res] ?? null;
         for ($attempt = 1; ; $attempt++) {
             try {
-                $obj = $this->createRecord($model, $data, $res);
+                $obj = $this->createRecord($model, $data, $res, $newLineService);
                 break;
             } catch (QueryException $exception) {
                 if ($numberColumn && $attempt < 3
@@ -1487,15 +1501,16 @@ class CrudController extends Controller
      * @param  class-string<Model>  $model
      * @param  array<string, mixed>  $data
      */
-    private function createRecord(string $model, array $data, string $res): Model
+    private function createRecord(string $model, array $data, string $res, ?array $newLineService = null): Model
     {
-        return DB::transaction(function () use ($model, $data, $res) {
+        return DB::transaction(function () use ($model, $data, $res, $newLineService) {
             $created = $model::create($data);
 
             if ($res === 'welding-maps') {
                 $this->syncWeldingMapToJoint($created);
             } elseif ($res === 'drawings') {
                 $this->syncFitupSpecsToBom($created);
+                $this->ensureLineService($created, $newLineService);
             }
 
             return $created;
@@ -1530,6 +1545,8 @@ class CrudController extends Controller
         }
 
         $this->validateResourceInput($request, $res, $data, $id);
+
+        $newLineService = $res === 'drawings' ? $this->pendingLineService($request, $data) : null;
 
         if ($res === 'drawings') {
             $projectId = (int) ($data['project_id'] ?? $obj->project_id);
@@ -1641,6 +1658,9 @@ class CrudController extends Controller
                     );
                 }
 
+                $this->assertFitupQcFieldsUntouched($payload, $obj);
+                $this->assertWeldingAfterFitup($obj, $payload);
+
                 if (array_key_exists('status', $payload)) {
                     $payload['status'] = strtoupper((string) $payload['status']) ?: $obj->status;
                     $this->validateJointStatusTransition($obj, (string) $payload['status'], $request->user());
@@ -1671,12 +1691,13 @@ class CrudController extends Controller
             return response()->json($joint);
         }
         if ($res === 'drawings') {
-            // Lokasi berkas hanya ditentukan server, tidak pernah dari input klien.
-            unset($data['scan_path']);
+            // Lokasi dan nama berkas hanya ditentukan server, tidak pernah dari input klien.
+            unset($data['scan_path'], $data['scan_original_name']);
         }
         if ($res === 'drawings' && $request->hasFile('file')) {
             $oldPath = (string) ($obj->scan_path ?? '');
             $data['scan_path'] = $this->storeDrawingUpload($request);
+            $data['scan_original_name'] = $this->drawingUploadOriginalName($request);
             if (str_starts_with($oldPath, 'drawings/')) {
                 Storage::disk('local')->delete($oldPath);
             }
@@ -1912,7 +1933,7 @@ class CrudController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($obj, $data, $res) {
+            DB::transaction(function () use ($obj, $data, $res, $newLineService) {
                 $before = clone $obj;
                 $obj->update($data);
 
@@ -1920,6 +1941,7 @@ class CrudController extends Controller
                     $this->syncWeldingMapToJoint($obj->fresh(), $before);
                 } elseif ($res === 'drawings') {
                     $this->renameDrawingReferences($before, $obj);
+                    $this->ensureLineService($obj, $newLineService);
 
                     if (isset($data['fitup_specs'])) {
                         $this->syncFitupSpecsToBom($obj->fresh());
@@ -2435,6 +2457,403 @@ class CrudController extends Controller
     }
 
     /**
+     * Kolom welding map yang diisi dari form isometrik (bagian Joint & Welding).
+     */
+    private const JOINT_SHEET_MAP_FIELDS = [
+        'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'dia_inch',
+        'mat_a_item', 'mat_a_group', 'mat_a_category', 'mat_a_spec', 'mat_a_size', 'mat_a_sch',
+        'mat_b_item', 'mat_b_group', 'mat_b_category', 'mat_b_spec', 'mat_b_size', 'mat_b_sch',
+    ];
+
+    /**
+     * Data pelaksanaan joint yang boleh diisi Engineer dari form isometrik (keputusan user 2026-12-11).
+     */
+    private const JOINT_SHEET_FIELD_FIELDS = ['fit_date', 'welding_process', 'welder', 'weld_date'];
+
+    /**
+     * Baris Joint & Welding milik satu isometrik: welding map + data pelaksanaan joint-nya.
+     */
+    public function drawingJointSheet(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('drawing.write'), 403, 'Akses ditolak: butuh izin drawing.write');
+        $drawing = $this->scope($request, Drawing::query(), 'drawings', true)->findOrFail($id);
+
+        return response()->json($this->jointSheetRows($drawing));
+    }
+
+    /**
+     * Unduh laporan Excel satu isometrik (kop drawing, material, Joint & Welding).
+     * Hak baca sama dengan data drawing itu sendiri.
+     */
+    public function exportDrawingExcel(Request $request, int $id, DrawingExcelExport $export): Response
+    {
+        $this->checkRead($request, 'drawings');
+        $drawing = $this->scope($request, Drawing::query(), 'drawings')->with('project')->findOrFail($id);
+
+        return response($export->build($drawing, $this->jointSheetRows($drawing)), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$export->fileName($drawing).'"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    /**
+     * Laporan satu project per isometrik: tiap ISO beserta seluruh joint-nya (preview).
+     * Hak baca mengikuti drawing; tiap role hanya melihat ISO yang boleh ia baca.
+     * Penyaringan dilakukan di Excel (AutoFilter), bukan di server.
+     */
+    public function projectIsoReport(Request $request, int $id, ProjectIsoReport $report): JsonResponse
+    {
+        $project = $this->projectForIsoReport($request, $id);
+
+        return response()->json(['project' => $project->only(['id', 'job_no', 'name'])] + $report->build(
+            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id),
+            $project->id,
+            $request->getSchemeAndHttpHost(),
+        ));
+    }
+
+    public function exportProjectIsoReport(Request $request, int $id, ProjectIsoReport $report, ProjectIsoExcelExport $export): Response
+    {
+        $project = $this->projectForIsoReport($request, $id);
+        $data = $report->build(
+            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id),
+            $project->id,
+            $request->getSchemeAndHttpHost(),
+        );
+
+        return response($export->build($project, $data), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$export->fileName($project).'"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    private function projectForIsoReport(Request $request, int $id): Project
+    {
+        $this->checkRead($request, 'drawings');
+
+        return Project::query()->findOrFail($id);
+    }
+
+    /**
+     * Simpan seluruh baris Joint & Welding satu isometrik dalam satu transaksi.
+     * Baris welding map yang tidak dikirim lagi dihapus (dengan aturan hapus yang sama
+     * seperti menu Welding Map). Status joint tidak pernah diubah di sini.
+     */
+    public function saveDrawingJointSheet(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('drawing.write'), 403, 'Akses ditolak: butuh izin drawing.write');
+        $drawing = $this->scope($request, Drawing::query(), 'drawings', true)->findOrFail($id);
+
+        $text = ['nullable', 'string', 'max:128'];
+        $payload = $request->validate([
+            'joints' => ['present', 'array', 'max:500'],
+            'joints.*.id' => ['nullable', 'integer'],
+            'joints.*.spool_no' => ['required', 'string', 'max:64'],
+            'joints.*.joint_no' => ['required', 'string', 'max:64'],
+            // Welding Joint di form kertas = lokasi pengelasan (Shop/Field).
+            'joints.*.location' => ['required', 'in:Shop,Field'],
+            'joints.*.joint_type' => ['required', 'string', 'max:32'],
+            'joints.*.size' => ['nullable', 'string', 'max:64'],
+            'joints.*.dia_inch' => ['nullable', 'numeric', 'min:0'],
+            'joints.*.mat_a_item' => $text, 'joints.*.mat_a_group' => $text, 'joints.*.mat_a_category' => $text,
+            'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text,
+            'joints.*.mat_b_item' => $text, 'joints.*.mat_b_group' => $text, 'joints.*.mat_b_category' => $text,
+            'joints.*.mat_b_spec' => $text, 'joints.*.mat_b_size' => $text, 'joints.*.mat_b_sch' => $text,
+            'joints.*.fit_date' => ['nullable', 'date'],
+            'joints.*.weld_date' => ['nullable', 'date', 'after_or_equal:joints.*.fit_date'],
+            'joints.*.welding_process' => ['nullable', 'string', 'max:64'],
+            'joints.*.welder' => ['nullable', 'string', 'max:64'],
+        ], [
+            'joints.*.weld_date.after_or_equal' => 'Welding Date tidak boleh sebelum Fit Up Date.',
+            'joints.*.location.required' => 'Pilih Welding Joint (Shop atau Field).',
+            'joints.*.location.in' => 'Welding Joint harus Shop atau Field.',
+            'joints.*.joint_type.required' => 'Pilih Type sambungan.',
+            'joints.*.spool_no.required' => 'Pilih spool.',
+            'joints.*.joint_no.required' => 'Isi nomor joint.',
+        ]);
+
+        $rows = array_values($payload['joints']);
+        $this->assertJointSheetUnique($rows);
+
+        DB::transaction(function () use ($drawing, $rows) {
+            $existing = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
+            $keptIds = collect($rows)->pluck('id')->filter()->map(fn ($value) => (int) $value);
+
+            foreach ($keptIds as $index => $mapId) {
+                if (! $existing->has($mapId)) {
+                    throw ValidationException::withMessages([
+                        "joints.{$index}.joint_no" => 'Baris joint ini bukan milik drawing ini. Muat ulang form.',
+                    ]);
+                }
+            }
+
+            // Hapus dulu supaya nomor joint yang dibebaskan bisa dipakai baris baru.
+            foreach ($existing->except($keptIds->all()) as $map) {
+                $this->deleteJointOfWeldingMap($map);
+                $map->delete();
+            }
+
+            foreach ($rows as $index => $row) {
+                try {
+                    $this->saveJointSheetRow($drawing, $row, isset($row['id']) ? $existing->get((int) $row['id']) : null);
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(collect($exception->errors())
+                        ->mapWithKeys(fn (array $messages, string $field) => ["joints.{$index}.{$field}" => $messages])
+                        ->all());
+                }
+            }
+        });
+
+        return response()->json($this->jointSheetRows($drawing->fresh()));
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function assertJointSheetUnique(array $rows): void
+    {
+        $seen = [];
+
+        foreach ($rows as $index => $row) {
+            $seq = $this->weldingMapSeq($row['joint_no'] ?? null);
+            if ($seq === null) {
+                throw ValidationException::withMessages([
+                    "joints.{$index}.joint_no" => 'Nomor joint harus memuat angka, misalnya J-01.',
+                ]);
+            }
+
+            $key = strtoupper(trim((string) $row['spool_no'])).'|'.$seq;
+            if (isset($seen[$key])) {
+                throw ValidationException::withMessages([
+                    "joints.{$index}.joint_no" => "Joint {$row['joint_no']} ganda pada spool {$row['spool_no']}.",
+                ]);
+            }
+            $seen[$key] = true;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function saveJointSheetRow(Drawing $drawing, array $row, ?WeldingMap $map): void
+    {
+        $mapData = array_intersect_key($row, array_flip(self::JOINT_SHEET_MAP_FIELDS)) + [
+            'project_id' => $drawing->project_id,
+            'drawing_id' => $drawing->id,
+            'iso_drawing_no' => $drawing->drawing_no,
+            'line_no' => $drawing->line_no,
+            'sheet' => $drawing->sheet ?: 'Sheet 1 of 1',
+        ];
+        // Kolom NOT NULL di welding_maps: size diturunkan dari size material A/B.
+        $sizes = array_values(array_unique(array_filter([$mapData['mat_a_size'] ?? null, $mapData['mat_b_size'] ?? null])));
+        $mapData['size'] = ($mapData['size'] ?? '') ?: implode(' x ', $sizes);
+        $mapData['dia_inch'] = $mapData['dia_inch'] ?? 0;
+
+        $this->assertWeldingMapJointAvailable($mapData, $map);
+
+        if ($map) {
+            $before = clone $map;
+            $map->update($mapData);
+            $this->syncWeldingMapToJoint($map->fresh(), $before);
+        } else {
+            $map = WeldingMap::create($mapData + [
+                'status' => 'PLANNED',
+                // Default kolom 'WPS-01' adalah tebakan; WPS diisi di menu Welding Map.
+                'wps_no' => '',
+                'department_id' => $drawing->department_id,
+            ]);
+            $this->syncWeldingMapToJoint($map);
+        }
+
+        $joint = $this->jointOfWeldingMap($map->fresh());
+        if (! $joint) {
+            return;
+        }
+
+        $field = [];
+        foreach (self::JOINT_SHEET_FIELD_FIELDS as $column) {
+            $value = $row[$column] ?? null;
+            $field[$column] = $value === '' ? null : $value;
+        }
+
+        $current = collect(self::JOINT_SHEET_FIELD_FIELDS)->mapWithKeys(fn (string $column) => [
+            $column => $joint->{$column} instanceof \DateTimeInterface ? $joint->{$column}->format('Y-m-d') : $joint->{$column},
+        ])->all();
+        $changed = array_filter($field, fn ($value, string $column) => (string) $value !== (string) ($current[$column] ?? ''), ARRAY_FILTER_USE_BOTH);
+
+        if ($changed === []) {
+            return;
+        }
+
+        // Rekaman mutu: joint terkunci tidak boleh diubah welder-nya (sama dengan J-2).
+        if ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) {
+            $this->assertJointIdentityUnchanged($joint, $changed, "Joint {$map->joint_no} sudah diinspeksi atau diuji;");
+        }
+        $this->assertWeldingAfterFitup($joint, $changed);
+        $this->validateJointMasters($changed, $joint);
+        $joint->update($changed);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function jointSheetRows(Drawing $drawing): array
+    {
+        return WeldingMap::query()
+            ->where('drawing_id', $drawing->id)
+            ->get()
+            ->sortBy(fn (WeldingMap $map) => sprintf('%s|%06d', $map->spool_no, $this->weldingMapSeq($map->joint_no) ?? 0), SORT_NATURAL)
+            ->values()
+            ->map(function (WeldingMap $map): array {
+                $joint = $this->jointOfWeldingMap($map);
+                $date = fn ($value) => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : ($value ? substr((string) $value, 0, 10) : null);
+
+                return array_merge(
+                    ['id' => $map->id],
+                    $map->only(self::JOINT_SHEET_MAP_FIELDS),
+                    [
+                        'joint_id' => $joint?->id,
+                        'joint_status' => $joint?->status,
+                        'joint_locked' => $joint ? ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) : false,
+                        'fit_date' => $date($joint?->fit_date),
+                        'weld_date' => $date($joint?->weld_date),
+                        'welding_process' => $joint?->welding_process,
+                        'welder' => $joint?->welder,
+                        'fitup_qc_status' => $joint?->fitup_qc_status,
+                        'fitup_qc_note' => $joint?->fitup_qc_note,
+                        'fitup_approved' => $joint ? $this->isFitupApproved($joint) : false,
+                    ],
+                );
+            })
+            ->all();
+    }
+
+    /**
+     * Urutan status joint untuk ringkasan progres isometrik (lihat jointTransitionMap).
+     */
+    private const JOINT_STATUS_RANK = [
+        'PLANNED' => 0, 'RECEIVED' => 1, 'ISSUED' => 2, 'FITUP_OK' => 3, 'WELDED' => 4,
+        'VISUAL_OK' => 5, 'NDT_OK' => 6, 'TESTED' => 7, 'REINSTATED' => 8,
+    ];
+
+    /**
+     * Detail lengkap satu isometrik untuk modal Engineering: line service,
+     * welding map, progres joint, BOM, riwayat dokumen, dan test package.
+     * Bagian yang tidak boleh dibaca user bernilai null, tidak pernah 403.
+     */
+    public function drawingDetail(Request $request, int $id): JsonResponse
+    {
+        $this->checkRead($request, 'drawings');
+
+        $drawing = $this->scope($request, Drawing::query(), 'drawings')->with('project')->findOrFail($id);
+        $projectId = $drawing->project_id;
+
+        // Joint lama tanpa project_id mengikuti isometric-nya (sama dengan index /joints).
+        $jointsOfDrawing = fn (Builder $query): Builder => $query
+            ->where('joints.drawing_no', $drawing->drawing_no)
+            ->where(fn (Builder $q) => $q->where('joints.project_id', $projectId)->orWhereNull('joints.project_id'));
+
+        $lineService = null;
+        if ($drawing->line_no && $this->canRead($request, 'line-services')) {
+            $lineService = $this->scope($request, LineService::query(), 'line-services')
+                ->where('line_no', $drawing->line_no)
+                ->where(fn (Builder $q) => $q->where('project_id', $projectId)->orWhereNull('project_id'))
+                ->orderByRaw('project_id IS NULL')
+                ->first(['line_no', 'service_name', 'fluid_code', 'piping_class', 'design_press', 'design_temp',
+                    'operating_press', 'operating_temp', 'test_press', 'test_medium', 'insulation']);
+        }
+
+        $weldingMap = $this->canRead($request, 'welding-maps')
+            ? $this->scope($request, WeldingMap::query(), 'welding-maps')
+                ->where('drawing_id', $drawing->id)
+                ->orderBy('spool_no')->orderBy('joint_no')
+                ->get(['id', 'spool_no', 'joint_no', 'joint_type', 'size', 'dia_inch', 'thickness', 'length_mm',
+                    'location', 'wps_no', 'mat_a_item', 'mat_a_spec', 'mat_b_item', 'mat_b_spec', 'status'])
+            : null;
+
+        $joints = null;
+        $progress = null;
+        if ($this->canRead($request, 'joints')) {
+            $joints = $jointsOfDrawing($this->scope($request, Joint::query(), 'joints'))
+                ->with(['inspections' => fn ($q) => $q->select(['id', 'joint_id', 'kind', 'result', 'defect_type', 'report_no', 'insp_date'])->orderBy('insp_date')])
+                ->orderBy('spool_no')->orderBy('seq')
+                ->get(['id', 'project_id', 'line_no', 'spool_no', 'seq', 'joint_type', 'shop_field', 'erection_type', 'size_in',
+                    'welder', 'wps', 'fit_date', 'weld_date', 'status', 'repair_no', 'repair_status', 'repair_defect', 'ndt_selected']);
+            $extents = $this->ndtSampling->extentMap([$projectId]);
+            $joints->each(fn (Joint $joint) => $joint->setAttribute('ndt_required', $this->ndtSampling->isRequired($joint, $extents)));
+            $progress = $this->drawingJointProgress($joints);
+        }
+
+        $bom = $this->canRead($request, 'bill-of-materials')
+            ? $this->scope($request, BillOfMaterial::query(), 'bill-of-materials')
+                ->where('drawing_id', $drawing->id)
+                ->orderBy('spool_no')->orderBy('item_no')
+                ->get(['id', 'spool_no', 'item_no', 'component_type', 'description', 'size', 'rating_sch',
+                    'material_spec', 'qty', 'unit', 'tag_number'])
+            : null;
+
+        $documents = $this->canRead($request, 'document-controls')
+            ? $this->scope($request, DocumentControl::query(), 'document-controls')
+                ->where(fn (Builder $q) => $q->where('drawing_id', $drawing->id)
+                    ->orWhere(fn (Builder $legacy) => $legacy->whereNull('drawing_id')
+                        ->where('drawing_no', $drawing->drawing_no)->where('project_id', $projectId)))
+                ->orderByDesc('issued_date')->orderByDesc('id')
+                ->get(['id', 'document_no', 'title', 'rev_no', 'status_doc', 'incoming_date', 'issued_date',
+                    'distributed_to', 'receiver_name', 'transmittal_no', 'remarks'])
+            : null;
+
+        $testPackages = $this->canRead($request, 'test-packages')
+            ? $this->scope($request, TestPackage::query(), 'test-packages')
+                ->whereHas('joints', $jointsOfDrawing)
+                ->withCount(['joints as drawing_joints_count' => $jointsOfDrawing])
+                ->orderBy('pkg_no')
+                ->get(['id', 'pkg_no', 'system_name', 'line_no', 'test_kind', 'test_pressure_bar', 'schedule_date', 'status'])
+            : null;
+
+        return response()->json([
+            'drawing' => $drawing,
+            'line_service' => $lineService,
+            'welding_map' => $weldingMap,
+            'joints' => $joints,
+            'progress' => $progress,
+            'bom' => $bom,
+            'documents' => $documents,
+            'test_packages' => $testPackages,
+        ]);
+    }
+
+    /**
+     * @return array{total: int, fitup: int, welded: int, visual: int, ndt: int, ndt_required: int, tested: int, repair_open: int}
+     */
+    private function drawingJointProgress(Collection $joints): array
+    {
+        $progress = ['total' => $joints->count(), 'fitup' => 0, 'welded' => 0, 'visual' => 0,
+            'ndt' => 0, 'ndt_required' => 0, 'tested' => 0, 'repair_open' => 0];
+
+        foreach ($joints as $joint) {
+            $status = strtoupper((string) $joint->status);
+            $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+            // Joint REPAIR sudah pernah fit-up dan dilas; dihitung di dua tahap itu.
+            $rank = $status === 'REPAIR' ? 4 : (self::JOINT_STATUS_RANK[$status] ?? 0);
+
+            $progress['fitup'] += $rank >= 3 ? 1 : 0;
+            $progress['welded'] += ! $isBolted && $rank >= 4 ? 1 : 0;
+            $progress['visual'] += $rank >= 5 ? 1 : 0;
+            // Wajib NDT mengikuti D-8 (persen per line + sampel), dihitung di drawingDetail().
+            if ($joint->ndt_required) {
+                $progress['ndt_required']++;
+                $progress['ndt'] += $rank >= 6 ? 1 : 0;
+            }
+            $progress['tested'] += $rank >= 7 ? 1 : 0;
+            $progress['repair_open'] += $status === 'REPAIR' ? 1 : 0;
+        }
+
+        return $progress;
+    }
+
+    /**
      * Foto dan lampiran HSE disimpan privat; berkas lama di disk publik tetap
      * bisa dibuka lewat jalur ini.
      */
@@ -2523,6 +2942,17 @@ class CrudController extends Controller
         $safeName = Str::uuid()->toString().'.'.$ext;
 
         return $file->storeAs('drawings', $safeName, 'local');
+    }
+
+    /**
+     * Nama asli berkas hanya untuk ditampilkan; tidak pernah dipakai sebagai path.
+     */
+    private function drawingUploadOriginalName(Request $request): ?string
+    {
+        $name = trim(basename((string) $request->file('file')?->getClientOriginalName()));
+        $name = preg_replace('/[\x00-\x1F\x7F]+/u', '', $name) ?? '';
+
+        return $name === '' ? null : Str::limit($name, 250, '');
     }
 
     private function storeHseUpload(Request $request, array $data, string $fileField, string $column): array
@@ -3561,6 +3991,125 @@ class CrudController extends Controller
         return sprintf('R-%03d', $max + 1);
     }
 
+    /** Kolom keputusan fit-up QC; hanya diisi lewat persetujuan fit-up (D-9 b). */
+    private const FITUP_QC_FIELDS = ['fitup_inspector', 'fitup_inspection_date', 'fitup_qc_status', 'fitup_qc_note'];
+
+    /** Kolom pengelasan yang baru boleh diisi setelah fit-up disetujui QC. */
+    private const WELDING_AFTER_FITUP_FIELDS = ['welder' => 'Welder Stamp', 'weld_date' => 'Welding Date'];
+
+    /**
+     * Form joint boleh mengirim ulang nilai keputusan QC yang sudah ada, tetapi tidak mengubahnya.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertFitupQcFieldsUntouched(array $payload, ?Joint $joint = null): void
+    {
+        foreach (self::FITUP_QC_FIELDS as $field) {
+            if (! array_key_exists($field, $payload)) {
+                continue;
+            }
+            $current = $joint?->{$field};
+            $current = $current instanceof \DateTimeInterface ? $current->format('Y-m-d') : (string) ($current ?? '');
+            if (substr((string) ($payload[$field] ?? ''), 0, 10) !== substr($current, 0, 10)) {
+                throw ValidationException::withMessages([
+                    $field => 'Data pemeriksaan fit-up diisi QA/QC lewat Persetujuan Fit-up.',
+                ]);
+            }
+        }
+    }
+
+    /** Fit-up dianggap disetujui bila status sudah melewati FITUP_OK atau joint sedang repair. */
+    private function isFitupApproved(Joint $joint): bool
+    {
+        $status = strtoupper((string) ($joint->status ?: 'PLANNED'));
+
+        return $status === 'REPAIR' || (self::JOINT_STATUS_RANK[$status] ?? 0) >= self::JOINT_STATUS_RANK['FITUP_OK'];
+    }
+
+    /**
+     * Welder dan Welding Date baru boleh diisi atau diubah setelah QC menyetujui fit-up.
+     * Nilai yang tidak berubah (atau dikosongkan) tidak diperiksa.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertWeldingAfterFitup(Joint $joint, array $payload): void
+    {
+        if ($this->isFitupApproved($joint)) {
+            return;
+        }
+
+        foreach (self::WELDING_AFTER_FITUP_FIELDS as $field => $label) {
+            if (! array_key_exists($field, $payload) || blank($payload[$field])) {
+                continue;
+            }
+            $current = $joint->{$field};
+            $current = $current instanceof \DateTimeInterface ? $current->format('Y-m-d') : (string) ($current ?? '');
+            if (substr((string) $payload[$field], 0, 10) === substr($current, 0, 10)) {
+                continue;
+            }
+
+            throw ValidationException::withMessages([
+                $field => "{$label} baru bisa diisi setelah QA/QC menyetujui fit-up joint ini.",
+            ]);
+        }
+    }
+
+    /**
+     * D-9 (b): QA/QC menyetujui atau menolak fit-up yang diajukan Fabrication.
+     * Setuju: joint ISSUED dengan Fit Up Date menjadi FITUP_OK. Tolak: status tetap, catatan wajib.
+     */
+    public function approveJointFitup(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('inspection.write'), 403, 'Hanya QA/QC yang boleh menyetujui fit-up.');
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:APPROVED,REJECTED'],
+            'fitup_inspector' => ['required', 'string', 'max:64'],
+            'fitup_inspection_date' => ['required', 'date'],
+            'fitup_qc_note' => ['nullable', 'required_if:decision,REJECTED', 'string', 'max:255'],
+        ], [
+            'decision.*' => 'Pilih keputusan: setujui atau tolak.',
+            'fitup_inspector.required' => 'Pilih Inspector QC.',
+            'fitup_inspection_date.required' => 'Isi tanggal pemeriksaan fit-up.',
+            'fitup_qc_note.required_if' => 'Alasan penolakan wajib diisi.',
+        ]);
+
+        $joint = DB::transaction(function () use ($request, $id, $validated) {
+            $joint = $this->scope($request, Joint::query(), 'joints')->lockForUpdate()->findOrFail($id);
+            $status = strtoupper((string) ($joint->status ?: 'PLANNED'));
+
+            if ($status !== 'ISSUED') {
+                throw ValidationException::withMessages([
+                    'decision' => $this->isFitupApproved($joint)
+                        ? 'Fit-up joint ini sudah disetujui.'
+                        : "Joint masih {$status}; material harus ISSUED dulu sebelum fit-up diperiksa.",
+                ]);
+            }
+            if (! $joint->fit_date) {
+                throw ValidationException::withMessages([
+                    'decision' => 'Fabrication belum mengisi Fit Up Date; fit-up belum diajukan.',
+                ]);
+            }
+            if (substr((string) $joint->fit_date, 0, 10) > substr($validated['fitup_inspection_date'], 0, 10)) {
+                throw ValidationException::withMessages([
+                    'fitup_inspection_date' => 'Tanggal pemeriksaan tidak boleh sebelum Fit Up Date.',
+                ]);
+            }
+            $this->validateJointMasters(['fitup_inspector' => $validated['fitup_inspector']], $joint);
+
+            $joint->forceFill([
+                'fitup_inspector' => $validated['fitup_inspector'],
+                'fitup_inspection_date' => $validated['fitup_inspection_date'],
+                'fitup_qc_status' => $validated['decision'],
+                'fitup_qc_note' => $validated['fitup_qc_note'] ?? null,
+            ] + ($validated['decision'] === 'APPROVED' ? ['status' => 'FITUP_OK'] : []))->save();
+
+            return $joint->fresh()->load('inspections');
+        });
+
+        return response()->json($this->appendJointMeta($joint, $request->user()));
+    }
+
     private function validateJointStatusTransition(Joint $joint, string $nextStatus, $user): void
     {
         $current = strtoupper((string) ($joint->status ?: 'PLANNED'));
@@ -3588,9 +4137,11 @@ class CrudController extends Controller
         if (in_array($next, $structural, true)) {
             $message = in_array($next, ['VISUAL_OK', 'NDT_OK'], true)
                 ? 'Status Visual/NDT hanya boleh diubah lewat Inspection.'
+                : ($next === 'FITUP_OK'
+                    ? 'Fit-up OK hanya bisa dinyatakan QA/QC lewat persetujuan fit-up.'
                 : ($next === 'TESTED'
                     ? 'Status TESTED hanya boleh diubah oleh Test Package.'
-                    : 'Role Anda tidak memiliki izin untuk transisi status ini.');
+                    : 'Role Anda tidak memiliki izin untuk transisi status ini.'));
 
             throw ValidationException::withMessages(['status' => $message]);
         }
@@ -3633,13 +4184,17 @@ class CrudController extends Controller
 
         return array_values(array_filter(
             $this->jointTransitionMap($joint)[$current] ?? [],
-            function (string $next) use ($user): bool {
+            function (string $next) use ($user, $current): bool {
                 // Visual dan NDT hanya lahir dari laporan Inspection.
                 if (in_array($next, ['VISUAL_OK', 'NDT_OK'], true)) {
                     return false;
                 }
                 if ($next === 'TESTED') {
                     return $user->hasPermission('testpackage.write');
+                }
+                // D-9 (b): fit-up pertama (ISSUED -> FITUP_OK) hanya lewat persetujuan QC.
+                if ($next === 'FITUP_OK' && $current === 'ISSUED') {
+                    return false;
                 }
 
                 return $user->hasPermission('joint.write');
@@ -3677,6 +4232,70 @@ class CrudController extends Controller
      *
      * @param  array<string, mixed>  $data
      */
+    /**
+     * Form isometrik boleh mengetik Line No yang belum ada di master Line
+     * Service (create_line_service=1). Line itu ikut ditambahkan ke master
+     * saat drawing disimpan; data lain dilengkapi kemudian di menu Line Service.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{line_no: string, service_name: string}|null
+     */
+    private function pendingLineService(Request $request, array &$data): ?array
+    {
+        $wanted = $request->boolean('create_line_service');
+        unset($data['create_line_service'], $data['line_service_id']);
+        if (! $wanted) {
+            return null;
+        }
+
+        $this->checkWrite($request, 'line-services', 'create');
+
+        $lineNo = strtoupper(trim((string) ($data['line_no'] ?? '')));
+        $serviceName = trim((string) ($data['line_service'] ?? ''));
+        $errors = [];
+        if ($lineNo === '') {
+            $errors['line_no'] = 'Line Number wajib diisi untuk line service baru.';
+        } elseif (mb_strlen($lineNo) > 64) {
+            $errors['line_no'] = 'Line Number line service maksimal 64 karakter.';
+        }
+        if ($serviceName === '') {
+            $errors['line_service'] = 'Service Name wajib diisi untuk line service baru.';
+        } elseif (mb_strlen($serviceName) > 128) {
+            $errors['line_service'] = 'Service Name maksimal 128 karakter.';
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $data['line_no'] = $lineNo;
+        $data['line_service'] = $serviceName;
+
+        return ['line_no' => $lineNo, 'service_name' => $serviceName];
+    }
+
+    /** @param  array{line_no: string, service_name: string}|null  $line */
+    private function ensureLineService(Drawing $drawing, ?array $line): void
+    {
+        if ($line === null || ! $drawing->project_id) {
+            return;
+        }
+
+        $exists = LineService::query()
+            ->where('project_id', $drawing->project_id)
+            ->where('line_no', $line['line_no'])
+            ->lockForUpdate()
+            ->exists();
+
+        if (! $exists) {
+            LineService::create([
+                'project_id' => $drawing->project_id,
+                'line_no' => $line['line_no'],
+                'service_name' => $line['service_name'],
+                'department_id' => $drawing->department_id,
+            ]);
+        }
+    }
+
     private function validateResourceInput(Request $request, string $res, array $data, ?int $id = null): void
     {
         $required = $id === null ? 'required' : 'sometimes';

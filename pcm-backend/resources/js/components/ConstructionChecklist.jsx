@@ -119,6 +119,17 @@ export async function loadFillerMaterials() {
     return fillerMaterialCache;
 }
 
+/** D-9 (b): fit-up disetujui QA/QC bila status sudah FITUP_OK ke atas atau joint sedang repair. */
+const FITUP_APPROVED_STATUSES = ['FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED', 'REINSTATED', 'REPAIR'];
+export const isFitupApprovedJoint = (joint) => FITUP_APPROVED_STATUSES.includes(String(joint?.status || '').toUpperCase());
+
+/** Teks status pengajuan fit-up untuk Fabrication. */
+export const fitupQcLabel = (joint) => {
+    if (isFitupApprovedJoint(joint)) return 'Disetujui QC';
+    if (joint?.fitup_qc_status === 'REJECTED') return `Ditolak QC${joint.fitup_qc_note ? `: ${joint.fitup_qc_note}` : ''}`;
+    return joint?.fit_date ? 'Menunggu persetujuan QC' : 'Belum diajukan (isi Tanggal Fit-Up)';
+};
+
 export const repairStatusOf = (joint) => {
     if (!joint?.repair_no) return '';
     return joint.repair_status || 'OPEN';
@@ -377,26 +388,18 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         </div>
                     ))}
                 </div>
+                {/* D-9 (b): inspector & tanggal diisi QA/QC lewat Persetujuan Fit-up; di sini hanya dibaca. */}
                 <div className="row g-3 mt-0">
                     <div className="col-12 col-md-6">
-                        <MasterSelect
-                            category="qc_inspector"
-                            label="Inspector QC"
-                            value={editData.fitup_inspector}
-                            onChange={set('fitup_inspector')}
-                            masters={masters}
-                        />
+                        <div className="form-label small fw-semibold mb-1">Inspector QC</div>
+                        <div className="form-control bg-light pcm-code" aria-readonly="true">{editData.fitup_inspector || '-'}</div>
                     </div>
                     <div className="col-12 col-md-6">
-                        <label className="form-label small fw-semibold">Tanggal Inspeksi QC</label>
-                        <input
-                            type="date"
-                            className="form-control"
-                            value={editData.fitup_inspection_date}
-                            onChange={set('fitup_inspection_date')}
-                        />
+                        <div className="form-label small fw-semibold mb-1">Tanggal Inspeksi QC</div>
+                        <div className="form-control bg-light pcm-code" aria-readonly="true">{editData.fitup_inspection_date || '-'}</div>
                     </div>
                 </div>
+                <small className="pcm-cell-sub d-block mt-1">Diisi QA/QC saat menyetujui fit-up. Fabrication mengajukan fit-up dengan mengisi Tanggal Fit-Up.</small>
                 {!showWelding && (
                     <div className="mt-3">
                         <label className="form-label small fw-semibold">Remarks Fabrication</label>

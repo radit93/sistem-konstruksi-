@@ -2965,6 +2965,8 @@ class PcmContractTest extends TestCase
         $res->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $res->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $this->assertNotEmpty($res->headers->get('Content-Security-Policy'));
+        // Preview PDF drawing di Engineering memakai iframe blob:.
+        $this->assertStringContainsString("frame-src 'self' blob:", $res->headers->get('Content-Security-Policy'));
         $this->assertNull($res->headers->get('X-Powered-By'));
     }
 

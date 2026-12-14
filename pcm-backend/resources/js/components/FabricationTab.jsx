@@ -13,7 +13,9 @@ import {
     jointStatusOptions,
     MasterSelect,
     pickConstructionFields,
-    useJointMasters
+    useJointMasters,
+    isFitupApprovedJoint,
+    fitupQcLabel,
 } from './ConstructionChecklist';
 import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 
@@ -217,6 +219,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                                 value={editData.welder}
                                 onChange={e => setEditData({ ...editData, welder: e.target.value })}
                                 masters={masters}
+                                disabled={!isFitupApprovedJoint(selectedJoint)}
                             />
                         </div>
                         <div className="col-6">
@@ -238,6 +241,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                                 value={editData.fit_date}
                                 onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
                             />
+                            <small className="pcm-cell-sub d-block mt-1">Fit-up QC: {fitupQcLabel(selectedJoint)}</small>
                         </div>
                         <div className="col-6">
                             <label className="form-label small fw-semibold">Tanggal Pengelasan</label>
@@ -245,6 +249,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                                 type="date"
                                 className="form-control"
                                 value={editData.weld_date}
+                                disabled={!isFitupApprovedJoint(selectedJoint)}
                                 onChange={e => setEditData({ ...editData, weld_date: e.target.value })}
                             />
                         </div>

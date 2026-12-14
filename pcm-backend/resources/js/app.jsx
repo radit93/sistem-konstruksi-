@@ -77,6 +77,23 @@ if (typeof document !== 'undefined') {
     document.addEventListener('change', clearValidity, true);
 }
 
+/**
+ * Nama tab dari hash. Hash boleh membawa parameter, mis. link laporan ISO
+ * "#engineering?drawing=12"; drawing-nya diingat di sessionStorage sampai dibuka.
+ */
+function hashTab() {
+    const [tab, query = ''] = window.location.hash.replace('#', '').split('?');
+    const drawingId = new URLSearchParams(query).get('drawing');
+    if (drawingId && /^\d+$/.test(drawingId)) {
+        try { window.sessionStorage.setItem('pcm_open_drawing', drawingId); } catch (e) { /* penyimpanan diblokir */ }
+    }
+    return tab;
+}
+
+function pendingDrawingLink() {
+    try { return window.sessionStorage.getItem('pcm_open_drawing'); } catch (e) { return null; }
+}
+
 function App() {
     const [user, setUser] = useState(api.getUser());
     const [token, setToken] = useState(api.getToken());
@@ -86,7 +103,7 @@ function App() {
     const [departments, setDepartments] = useState([]);
     const [departmentFilter, setDepartmentFilter] = useState(() => api.getDepartmentFilter());
     const [activeTab, setActiveTabState] = useState(() => {
-        const hash = window.location.hash.replace('#', '');
+        const hash = hashTab();
         // Alias lama: tab "fabrication" sekarang menjadi Fabrication Shop.
         if (hash === 'fabrication') return 'construction';
         if (hash) return hash;
@@ -101,7 +118,7 @@ function App() {
 
     useEffect(() => {
         const handleHash = () => {
-            const h = window.location.hash.replace('#', '');
+            const h = hashTab();
             if (h) setActiveTabState(h);
         };
         window.addEventListener('hashchange', handleHash);
@@ -319,7 +336,10 @@ function App() {
             setToken(t);
             setPermissions(u?.permissions || []);
             if (!t) clearSessionData();
-            if (u && ROLE_DEFAULT_TABS[u.role]) {
+            // Link laporan ISO (#engineering?drawing=ID) dibuka setelah login bila role boleh melihat drawing.
+            if (u && pendingDrawingLink() && (u.permissions || []).includes('drawing.view')) {
+                setActiveTab('engineering');
+            } else if (u && ROLE_DEFAULT_TABS[u.role]) {
                 setActiveTab(ROLE_DEFAULT_TABS[u.role]);
             }
         };

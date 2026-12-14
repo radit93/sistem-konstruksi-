@@ -86,6 +86,8 @@ export const api = {
             // Pemanggil perlu membedakan 403 (resource memang tidak diizinkan)
             // dari gangguan jaringan/server agar loading dashboard tetap jalan.
             error.status = res.status;
+            // Error per field (mis. `joints.0.welder`) untuk form yang menandai baris salah.
+            error.errors = data && typeof data.errors === 'object' ? data.errors : null;
             throw error;
         }
         return data;

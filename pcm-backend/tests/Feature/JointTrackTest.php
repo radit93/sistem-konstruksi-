@@ -141,7 +141,8 @@ class JointTrackTest extends TestCase
     {
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
-            $joint = $this->makeJoint($drawing, ['status' => 'ISSUED', 'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA']);
+            // FITUP_OK: welder baru boleh diubah setelah fit-up disetujui QC (D-9 b).
+            $joint = $this->makeJoint($drawing, ['status' => 'FITUP_OK', 'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA']);
             $this->registerMaster('welder', ['W-11']);
             $this->registerMaster('wps', ['WPS-11']);
             $this->registerMaster('welding_process', ['GTAW']);
@@ -154,7 +155,6 @@ class JointTrackTest extends TestCase
                 'repair_welder' => 'W-ASAL',
                 'wps' => 'WPS-ASAL',
                 'welding_process' => 'GTAW+SMAW',
-                'fitup_inspector' => 'QC-ASAL',
             ] as $field => $value) {
                 $this->putJson("/api/joints/{$joint->id}", [$field => $value])
                     ->assertStatus(422)->assertJsonValidationErrors($field);
@@ -171,12 +171,15 @@ class JointTrackTest extends TestCase
 
             $this->putJson("/api/joints/{$joint->id}", [
                 'welder' => 'W-11', 'repair_welder' => 'W-11', 'wps' => 'WPS-11',
-                'welding_process' => 'GTAW', 'fitup_inspector' => 'QC-11',
+                'welding_process' => 'GTAW',
             ])->assertOk()
                 ->assertJsonPath('welder', 'W-11')
                 ->assertJsonPath('wps', 'WPS-11')
-                ->assertJsonPath('welding_process', 'GTAW')
-                ->assertJsonPath('fitup_inspector', 'QC-11');
+                ->assertJsonPath('welding_process', 'GTAW');
+
+            // D-9 (b): inspector fit-up hanya diisi QA/QC lewat persetujuan fit-up.
+            $this->putJson("/api/joints/{$joint->id}", ['fitup_inspector' => 'QC-11'])
+                ->assertStatus(422)->assertJsonValidationErrors('fitup_inspector');
 
             // Kosong tetap boleh: belum diketahui bukan berarti salah.
             $this->putJson("/api/joints/{$joint->id}", ['welder' => ''])->assertOk();

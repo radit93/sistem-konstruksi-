@@ -79,6 +79,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Priority C: Auto-generate BOM/MTO dari isometrik drawing & piping class.
     Route::get('/drawings/{id}/file', [CrudController::class, 'downloadDrawingFile'])->whereNumber('id');
+    Route::get('/drawings/{id}/detail', [CrudController::class, 'drawingDetail'])->whereNumber('id');
+    Route::get('/drawings/{id}/joint-sheet', [CrudController::class, 'drawingJointSheet'])->whereNumber('id');
+    Route::get('/drawings/{id}/excel', [CrudController::class, 'exportDrawingExcel'])->whereNumber('id');
+    Route::put('/drawings/{id}/joint-sheet', [CrudController::class, 'saveDrawingJointSheet'])->whereNumber('id');
+    // D-9 (b): QA/QC menyetujui atau menolak fit-up joint.
+    Route::post('/joints/{id}/fitup-approval', [CrudController::class, 'approveJointFitup'])->whereNumber('id');
+    Route::get('/projects/{id}/iso-report', [CrudController::class, 'projectIsoReport'])->whereNumber('id');
+    Route::get('/projects/{id}/iso-report/excel', [CrudController::class, 'exportProjectIsoReport'])->whereNumber('id');
     Route::get('/hse-files/{res}/{id}/{field}', [CrudController::class, 'downloadHseFile'])->whereNumber('id');
     Route::post('/drawings/{drawing}/generate-bom', [BomGenerationController::class, 'store']);
     Route::post('/engineering-boqs/sync-from-welding-map', [BoqGenerationController::class, 'sync']);

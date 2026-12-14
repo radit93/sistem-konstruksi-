@@ -117,6 +117,14 @@ function IconFile({ size }) {
     );
 }
 
+function IconDownload({ size }) {
+    return (
+        <svg className={iconClass(size)} {...SVG_PROPS}>
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+        </svg>
+    );
+}
+
 /* -------------------------------------------------------------------------
  * Form defaults. Declared once so create and reset cannot drift apart.
  * ---------------------------------------------------------------------- */
@@ -131,6 +139,8 @@ const emptyDrawingForm = () => ({
     line_no: '',
     line_service: '',
     line_service_id: '',
+    // '1' = Line No diketik manual dan belum ada di master; server menambahkannya saat simpan.
+    create_line_service: '',
     area: '',
     sheet_num: 1,
     sheet_total: 1,
@@ -368,6 +378,7 @@ export function EngineeringTab({
     const [drawingError, setDrawingError] = useState('');
     const [editingDrawing, setEditingDrawing] = useState(null);
     const [targetProjectId, setTargetProjectId] = useState('');
+    const [isoReportBusy, setIsoReportBusy] = useState(false);
 
     const canEdit = can(user, 'drawing.write');
 
@@ -548,6 +559,19 @@ export function EngineeringTab({
     const [autoGenerateRemainingSheets, setAutoGenerateRemainingSheets] = useState(true);
 
     // Buka modal untuk input drawing baru
+    const downloadIsoReport = async () => {
+        if (!selectedProjectId || selectedProjectId === 'unassigned') return;
+        setIsoReportBusy(true);
+        try {
+            const { blob, filename } = await api.fetchFile(`/projects/${selectedProjectId}/iso-report/excel`, `Laporan_ISO_${selectedProjectId}.xlsx`);
+            api.saveBlob(blob, filename);
+        } catch (err) {
+            notify(err.message || 'Gagal membuat laporan Excel ISO.');
+        } finally {
+            setIsoReportBusy(false);
+        }
+    };
+
     const handleOpenCreateDrawing = (projectId = null) => {
         setEditingDrawing(null);
         setDrawingForm(emptyDrawingForm());
@@ -608,6 +632,7 @@ export function EngineeringTab({
             line_no: drawing.line_no || '',
             line_service: drawing.line_service || '',
             line_service_id: matchedService ? String(matchedService.id) : '',
+            create_line_service: '',
             area: drawing.area || '',
             sheet_num: sNum,
             sheet_total: sTot,
@@ -764,6 +789,11 @@ export function EngineeringTab({
                 }
             }
 
+            if (drawingForm.create_line_service) {
+                api.get('/line-services')
+                    .then((res) => setLineServices(Array.isArray(res) ? res : []))
+                    .catch(() => {});
+            }
             setShowDrawingModal(false);
             setEditingDrawing(null);
             setDrawingFile(null);
@@ -1213,6 +1243,20 @@ export function EngineeringTab({
                                 <span>Tambah Drawing</span>
                             </button>
                         )}
+
+                        {selectedProjectId && selectedProjectId !== 'unassigned' && (
+                            <button
+                                type="button"
+                                className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
+                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
+                                disabled={isoReportBusy}
+                                onClick={downloadIsoReport}
+                                title="Cetak laporan ISO project ke Excel langsung, tanpa preview"
+                            >
+                                <IconDownload size="sm" />
+                                <span>{isoReportBusy ? 'Preparing...' : 'Project Report'}</span>
+                            </button>
+                        )}
                     </div>
 
                     <div className="pcm-card">
@@ -1474,10 +1518,26 @@ export function EngineeringTab({
                                                 Line Service (Master Acuan)
                                             </label>
                                             <SearchSelect
-                                                value={drawingForm.line_service_id || ''}
+                                                value={drawingForm.create_line_service ? `new:${drawingForm.line_no}` : (drawingForm.line_service_id || '')}
                                                 onChange={(val) => {
-                                                    const sId = val;
-                                                    const chosen = lineServices.find((s) => String(s.id) === String(sId));
+                                                    if (String(val).startsWith('new:')) return;
+                                                    const typed = String(val || '').trim();
+                                                    let chosen = lineServices.find((s) => String(s.id) === typed);
+                                                    if (!chosen && typed) {
+                                                        // Teks manual: pakai master yang Line No-nya sama, selain itu jadi line baru.
+                                                        chosen = lineServices.find((s) => String(s.line_no || '').toUpperCase() === typed.toUpperCase());
+                                                        if (!chosen) {
+                                                            setDrawingForm({
+                                                                ...drawingForm,
+                                                                line_service_id: '',
+                                                                create_line_service: '1',
+                                                                line_no: typed.toUpperCase(),
+                                                                line_service: drawingForm.create_line_service ? drawingForm.line_service : '',
+                                                            });
+                                                            return;
+                                                        }
+                                                    }
+                                                    const sId = chosen ? String(chosen.id) : '';
                                                     let autoDrawingNo = drawingForm.drawing_no;
                                                     if (!autoDrawingNo && chosen && activeProject) {
                                                         const cleanJob = (activeProject.job_no || 'PROJ').trim();
@@ -1486,16 +1546,24 @@ export function EngineeringTab({
                                                     setDrawingForm({
                                                         ...drawingForm,
                                                         line_service_id: sId,
+                                                        create_line_service: '',
                                                         line_service: chosen ? chosen.service_name : drawingForm.line_service,
                                                         line_no: chosen ? chosen.line_no : drawingForm.line_no,
                                                         drawing_no: autoDrawingNo || drawingForm.drawing_no
                                                     });
                                                 }}
-                                                options={lineServiceOptions}
-                                                placeholder="Cari & pilih Line Service..."
-                                                allowCustom={false}
+                                                options={drawingForm.create_line_service
+                                                    ? [...lineServiceOptions, { value: `new:${drawingForm.line_no}`, label: `${drawingForm.line_no} (baru)` }]
+                                                    : lineServiceOptions}
+                                                placeholder="Cari Atau Ketik Line No Baru"
+                                                allowCustom
                                                 ariaLabel="Line Service Master Reference"
                                             />
+                                            {drawingForm.create_line_service && (
+                                                <div className="form-text">
+                                                    Line baru, akan ditambahkan ke master Line Service saat drawing disimpan.
+                                                </div>
+                                            )}
                                         </div>
 
                                         <div className="col-12 col-md-6">
@@ -1509,9 +1577,30 @@ export function EngineeringTab({
                                                 className="form-control form-control-sm pcm-code"
                                                 placeholder="Pilih dari master Line Service di atas atau isi manual"
                                                 value={drawingForm.line_no}
-                                                onChange={(e) => setDrawingForm({ ...drawingForm, line_no: e.target.value })}
+                                                onChange={(e) => setDrawingForm({
+                                                    ...drawingForm,
+                                                    line_no: drawingForm.create_line_service ? e.target.value.toUpperCase() : e.target.value,
+                                                })}
                                             />
                                         </div>
+
+                                        {drawingForm.create_line_service && (
+                                            <div className="col-12 col-md-6">
+                                                <label className="form-label pcm-form-label" htmlFor="pcm-dwg-service-name">
+                                                    Service Name <span className="text-danger">*</span>
+                                                </label>
+                                                <input
+                                                    id="pcm-dwg-service-name"
+                                                    type="text"
+                                                    required
+                                                    maxLength={128}
+                                                    className="form-control form-control-sm"
+                                                    placeholder="Isi Service Name Line Baru"
+                                                    value={drawingForm.line_service}
+                                                    onChange={(e) => setDrawingForm({ ...drawingForm, line_service: e.target.value })}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 

@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Drawing;
+use App\Models\Inspection;
+use App\Models\Joint;
+use App\Models\WeldingMap;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/**
+ * Laporan satu project per isometrik. Tiap ISO membawa daftar joint-nya (anak) dengan
+ * riwayat lengkap: sambungan apa dengan apa, ukuran, teknik las, fit-up QC, welder,
+ * inspeksi visual/NDT, repair, dan test package. Filter dikerjakan di Excel (AutoFilter).
+ */
+class ProjectIsoReport
+{
+    /**
+     * Urutan status joint (CrudController::JOINT_STATUS_RANK). REPAIR dihitung sudah fit-up
+     * tetapi belum lolos las, karena sambungan harus dilas ulang.
+     */
+    public const STATUS_RANK = [
+        'PLANNED' => 0, 'RECEIVED' => 1, 'ISSUED' => 2, 'FITUP_OK' => 3, 'REPAIR' => 3, 'WELDED' => 4,
+        'VISUAL_OK' => 5, 'NDT_OK' => 6, 'TESTED' => 7, 'REINSTATED' => 8,
+    ];
+
+    private const NDT_KINDS = ['RT', 'UT', 'PT'];
+
+    public function __construct(private readonly NdtSamplingService $ndtSampling) {}
+
+    /**
+     * @param  Builder<Drawing>  $drawings  query drawing yang sudah dibatasi hak baca user dan project
+     * @return array{drawings: list<array<string, mixed>>, totals: array<string, int>}
+     */
+    public function build(Builder $drawings, int $projectId, string $appUrl): array
+    {
+        $drawingRows = $drawings->orderBy('drawing_no')->orderBy('sheet')->get();
+        $jointsByDrawing = $this->jointRows($drawingRows, $projectId)->groupBy('drawing_id');
+
+        $summary = $drawingRows
+            ->map(fn (Drawing $drawing) => $this->drawingSummary($drawing, $jointsByDrawing->get($drawing->id, collect()), $appUrl))
+            ->values();
+        $all = $summary->flatMap(fn (array $drawing) => $drawing['joints']);
+        $count = fn (string $status) => $all->filter(fn (array $row) => $this->rankOf($row['joint_status']) >= self::STATUS_RANK[$status])->count();
+
+        return [
+            'drawings' => $summary->all(),
+            'totals' => [
+                'drawings' => $summary->count(),
+                'joints' => $all->count(),
+                'fitup_ok' => $count('FITUP_OK'),
+                'welded' => $count('WELDED'),
+                'visual_ok' => $count('VISUAL_OK'),
+                'tested' => $count('TESTED'),
+            ],
+        ];
+    }
+
+    /** Link aplikasi yang membuka detail isometrik (login tetap diminta). */
+    public static function drawingLink(string $appUrl, int $drawingId): string
+    {
+        return rtrim($appUrl, '/').'/#engineering?drawing='.$drawingId;
+    }
+
+    /**
+     * Baris joint per isometrik: welding map + data pelaksanaan joint, ditambah joint
+     * lapangan yang tidak punya baris welding map.
+     *
+     * @param  Collection<int, Drawing>  $drawings
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function jointRows(Collection $drawings, int $projectId): Collection
+    {
+        if ($drawings->isEmpty()) {
+            return collect();
+        }
+
+        $byNo = $drawings->groupBy('drawing_no');
+        $maps = WeldingMap::query()->whereIn('drawing_id', $drawings->pluck('id'))->get();
+        $joints = Joint::query()
+            ->with('testPackages:test_packages.id,pkg_no,status')
+            ->whereIn('drawing_no', $byNo->keys())
+            ->where(fn (Builder $query) => $query->where('project_id', $projectId)->orWhereNull('project_id'))
+            ->orderByRaw('project_id IS NULL')
+            ->get();
+        $inspections = Inspection::query()
+            ->whereIn('joint_id', $joints->pluck('id'))
+            ->orderBy('insp_date')->orderBy('id')
+            ->get()
+            ->groupBy('joint_id');
+        $ndtExtents = $this->ndtSampling->extentMap([$projectId]);
+
+        $jointIndex = [];
+        foreach ($joints as $joint) {
+            $jointIndex[$this->jointKey($joint->drawing_no, $joint->spool_no, $joint->seq)] ??= $joint;
+        }
+
+        $detail = fn (?Joint $joint) => $joint
+            ? $this->jointDetail($joint, $inspections->get($joint->id, collect()), $ndtExtents)
+            : $this->jointDetail(null, collect(), $ndtExtents);
+
+        $rows = collect();
+        $used = [];
+        foreach ($maps as $map) {
+            $drawing = $drawings->firstWhere('id', $map->drawing_id);
+            $joint = $jointIndex[$this->jointKey($map->iso_drawing_no ?: $drawing?->drawing_no, $map->spool_no, $this->seq($map->joint_no))] ?? null;
+            if ($joint) {
+                $used[$joint->id] = true;
+            }
+            $rows->push([
+                'drawing_id' => $drawing?->id,
+                'spool_no' => $map->spool_no, 'joint_no' => $map->joint_no,
+                'location' => $map->location, 'joint_type' => $map->joint_type,
+                'dia_inch' => $map->dia_inch ?: $joint?->size_in,
+                'wps' => $map->wps_no ?: $joint?->wps,
+                'mat_a_item' => $map->mat_a_item, 'mat_a_spec' => $map->mat_a_spec, 'mat_a_size' => $map->mat_a_size, 'mat_a_sch' => $map->mat_a_sch,
+                'mat_b_item' => $map->mat_b_item, 'mat_b_spec' => $map->mat_b_spec, 'mat_b_size' => $map->mat_b_size, 'mat_b_sch' => $map->mat_b_sch,
+            ] + $detail($joint));
+        }
+
+        foreach ($joints as $joint) {
+            if (isset($used[$joint->id])) {
+                continue;
+            }
+            $drawing = ($byNo->get($joint->drawing_no) ?? collect())->first();
+            $rows->push([
+                'drawing_id' => $drawing?->id,
+                'spool_no' => $joint->spool_no, 'joint_no' => $joint->seq ? sprintf('J-%02d', $joint->seq) : '',
+                'location' => $joint->shop_field, 'joint_type' => $joint->joint_type,
+                'dia_inch' => $joint->size_in, 'wps' => $joint->wps,
+                'mat_a_item' => $joint->item_a, 'mat_a_spec' => $joint->spec_a, 'mat_a_size' => $joint->size_in, 'mat_a_sch' => null,
+                'mat_b_item' => $joint->item_b, 'mat_b_spec' => $joint->spec_b, 'mat_b_size' => $joint->size_in, 'mat_b_sch' => null,
+            ] + $detail($joint));
+        }
+
+        return $rows
+            ->map(fn (array $row) => $row + [
+                'connection' => trim(($row['mat_a_item'] ?: '?').' ↔ '.($row['mat_b_item'] ?: '?')),
+            ])
+            ->sortBy(fn (array $row) => sprintf('%s|%06d', $row['spool_no'], $this->seq($row['joint_no']) ?? 0), SORT_NATURAL)
+            ->values();
+    }
+
+    /**
+     * Data pelaksanaan dan mutu satu joint.
+     *
+     * @param  Collection<int, Inspection>  $inspections  urut tanggal naik
+     * @param  array<string, int>  $ndtExtents
+     * @return array<string, mixed>
+     */
+    private function jointDetail(?Joint $joint, Collection $inspections, array $ndtExtents): array
+    {
+        $date = fn ($value) => $value ? substr((string) $value, 0, 10) : null;
+        $visual = $inspections->where('kind', 'VISUAL')->last();
+        $ndt = $inspections->whereIn('kind', self::NDT_KINDS)->last();
+        $status = $joint?->status ?? 'PLANNED';
+
+        return [
+            'joint_id' => $joint?->id,
+            'welding_process' => $joint?->welding_process ?: $joint?->method,
+            'fit_date' => $date($joint?->fit_date),
+            'fitup_qc_status' => $joint?->fitup_qc_status ?? ($this->rankOf($status) >= self::STATUS_RANK['FITUP_OK'] ? 'APPROVED' : null),
+            'fitup_inspector' => $joint?->fitup_inspector,
+            'fitup_inspection_date' => $date($joint?->fitup_inspection_date),
+            'welder' => $joint?->welder,
+            'weld_date' => $date($joint?->weld_date),
+            'visual_result' => $visual?->result,
+            'visual_date' => $date($visual?->insp_date),
+            'visual_report' => $visual?->report_no,
+            'ndt_required' => $joint ? $this->ndtSampling->isRequired($joint, $ndtExtents) : null,
+            'ndt_kind' => $ndt?->kind,
+            'ndt_result' => $ndt?->result,
+            'ndt_date' => $date($ndt?->insp_date),
+            'ndt_report' => $ndt?->report_no,
+            'repair_no' => $joint?->repair_no,
+            'repair_defect' => $joint?->repair_defect,
+            'repair_status' => $joint?->repair_no ? ($joint->repair_status ?: 'OPEN') : null,
+            'test_package' => $joint ? $joint->testPackages->pluck('pkg_no')->filter()->implode(', ') : '',
+            'test_package_status' => $joint ? $joint->testPackages->pluck('status')->filter()->implode(', ') : '',
+            'joint_status' => $status,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $joints
+     * @return array<string, mixed>
+     */
+    private function drawingSummary(Drawing $drawing, Collection $joints, string $appUrl): array
+    {
+        $count = fn (string $status) => $joints->filter(fn (array $row) => $this->rankOf($row['joint_status']) >= self::STATUS_RANK[$status])->count();
+
+        return [
+            'id' => $drawing->id,
+            'drawing_no' => $drawing->drawing_no,
+            'title' => $drawing->title,
+            'rev' => $drawing->rev,
+            'sheet' => $drawing->sheet,
+            'line_no' => $drawing->line_no,
+            'line_service' => $drawing->line_service,
+            'area' => $drawing->area,
+            'status' => $drawing->status,
+            'scan_path' => $drawing->scan_path,
+            'has_file' => filled($drawing->scan_path),
+            'joints_total' => $joints->count(),
+            'fitup_ok' => $count('FITUP_OK'),
+            'welded' => $count('WELDED'),
+            'visual_ok' => $count('VISUAL_OK'),
+            'tested' => $count('TESTED'),
+            'link' => self::drawingLink($appUrl, $drawing->id),
+            'joints' => $joints->values()->all(),
+        ];
+    }
+
+    private function rankOf(?string $status): int
+    {
+        return self::STATUS_RANK[strtoupper((string) $status)] ?? 0;
+    }
+
+    private function seq(?string $jointNo): ?int
+    {
+        return preg_match('/(\d+)/', (string) $jointNo, $matches) ? (int) $matches[1] : null;
+    }
+
+    private function jointKey(?string $drawingNo, ?string $spoolNo, ?int $seq): string
+    {
+        return strtoupper(trim((string) $drawingNo)).'|'.strtoupper(trim((string) $spoolNo)).'|'.($seq ?? 0);
+    }
+}

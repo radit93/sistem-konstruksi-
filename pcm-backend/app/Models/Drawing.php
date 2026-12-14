@@ -23,6 +23,7 @@ class Drawing extends Model
         'total_spools',
         'spool_data',
         'scan_path',
+        'scan_original_name',
         'distributed_to',
         'distribution_date',
         'status',

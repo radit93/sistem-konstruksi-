@@ -1,0 +1,606 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SearchSelect, PcmSelect } from '../SearchSelect';
+import { parseInch, naturalCompare } from './materialCascade';
+import { JointStatusChip } from '../construction/jointUi';
+import { QuickMasterDialog } from './QuickMasterDialog';
+
+/**
+ * Bagian 5 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
+ * seperti form kertas lapangan (Drawing No, Joint No, Material A/B, Fit Up
+ * Date, Welding Joint (Shop/Field), Type, Method, Welder Stamp, Welding Date).
+ * Disimpan lewat PUT /drawings/{id}/joint-sheet setelah drawing tersimpan.
+ */
+
+const WELDING_JOINTS = [
+    ['Shop', 'Shop'],
+    ['Field', 'Field'],
+];
+
+const JOINT_TYPES = [
+    ['BW', 'Butt Weld (BW)'],
+    ['SW', 'Socket Weld (SW)'],
+    ['FW', 'Fillet Weld (FW)'],
+    ['THD', 'Threaded (THD)'],
+];
+
+const jointSeq = (jointNo) => {
+    const match = String(jointNo || '').match(/(\d+)/);
+    return match ? Number(match[1]) : 0;
+};
+
+const formatJointNo = (seq) => `J-${String(seq).padStart(2, '0')}`;
+
+let keyCounter = 0;
+export const newSheetKey = () => `js-${Date.now()}-${++keyCounter}`;
+
+/** Joint baru tanpa nilai dropdown bawaan: semua dipilih sendiri oleh pengisi. */
+export const emptyJointRow = () => ({
+    _key: newSheetKey(),
+    id: null,
+    spool_no: '',
+    joint_no: '',
+    location: '',
+    joint_type: '',
+    mat_a_item: '', mat_a_group: '', mat_a_category: '', mat_a_spec: '', mat_a_size: '', mat_a_sch: '',
+    mat_b_item: '', mat_b_group: '', mat_b_category: '', mat_b_spec: '', mat_b_size: '', mat_b_sch: '',
+    fit_date: '',
+    welding_process: '',
+    welder: '',
+    weld_date: '',
+    collapsed: false,
+});
+
+/** Nomor joint bebas berikutnya pada spool tertentu. */
+export const nextJointNo = (rows, spoolNo) => {
+    const used = rows.filter((row) => row.spool_no === spoolNo).map((row) => jointSeq(row.joint_no));
+    return formatJointNo((used.length ? Math.max(...used) : 0) + 1);
+};
+
+/** Payload untuk server: kolom turunan (size, dia-inch) dihitung di sini. */
+export const jointSheetPayload = (rows) => rows.map((row) => {
+    const a = row.mat_a_size;
+    const b = row.mat_b_size;
+    const inchA = parseInch(a);
+    const inchB = parseInch(b);
+    const payload = {
+        spool_no: row.spool_no,
+        joint_no: row.joint_no,
+        location: row.location || null,
+        joint_type: row.joint_type || null,
+        size: a && b && a !== b ? `${a} x ${b}` : (a || b || ''),
+        dia_inch: Math.max(inchA || 0, inchB || 0),
+        fit_date: row.fit_date || null,
+        weld_date: row.weld_date || null,
+        welding_process: row.welding_process || null,
+        welder: row.welder || null,
+    };
+    ['a', 'b'].forEach((side) => {
+        ['item', 'group', 'category', 'spec', 'size', 'sch'].forEach((field) => {
+            payload[`mat_${side}_${field}`] = row[`mat_${side}_${field}`] || null;
+        });
+    });
+    if (row.id) payload.id = row.id;
+    return payload;
+});
+
+/** Cek isian wajib sebelum drawing disimpan; kunci sama dengan error server. */
+export const validateJointRows = (rows) => {
+    const errors = {};
+    const required = [
+        ['spool_no', 'Pilih spool.'],
+        ['joint_no', 'Isi nomor joint.'],
+        ['location', 'Pilih Welding Joint (Shop atau Field).'],
+        ['joint_type', 'Pilih Type sambungan.'],
+    ];
+    rows.forEach((row, index) => {
+        required.forEach(([field, message]) => {
+            if (!String(row[field] || '').trim()) errors[`joints.${index}.${field}`] = [message];
+        });
+        if (row.fit_date && row.weld_date && row.weld_date < row.fit_date) {
+            errors[`joints.${index}.weld_date`] = ['Welding Date tidak boleh sebelum Fit Up Date.'];
+        }
+    });
+    return errors;
+};
+
+/** Pesan error server per baris: kunci `joints.{i}.{field}`. */
+const rowErrors = (errors, index) => {
+    const prefix = `joints.${index}.`;
+    return Object.entries(errors || {})
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([, messages]) => (Array.isArray(messages) ? messages[0] : messages));
+};
+
+function Field({ label, htmlFor, children, action, hint, title, locked = false }) {
+    return (
+        <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-1 gap-sm-3 mb-2" title={title} style={locked ? { opacity: 0.55 } : undefined}>
+            <label className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 112 }} htmlFor={htmlFor}>{label}</label>
+            <div className="flex-grow-1" style={{ minWidth: 0 }}>
+                <div className="d-flex align-items-center gap-1">
+                    <div className="flex-grow-1" style={{ minWidth: 0 }}>{children}</div>
+                    {action}
+                </div>
+                {hint && <div className="pcm-cell-sub mt-1">{hint}</div>}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * Tombol ikon "+" di samping dropdown: tambah data baru ke master.
+ * Sengaja tanpa class .btn: tema Acorn menyembunyikan/mengecilkan isi tombol .btn kecil.
+ */
+function AddMasterButton({ label, open, onClick, disabled }) {
+    return (
+        <button
+            type="button"
+            className="flex-shrink-0 d-inline-flex align-items-center justify-content-center"
+            style={{
+                width: 38, height: 38, padding: 0, fontSize: 22, fontWeight: 700, lineHeight: 1, cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled ? 0.5 : 1,
+                border: '1px solid #1e40af', borderRadius: 6,
+                background: open ? '#1e40af' : '#ffffff', color: open ? '#ffffff' : '#1e40af',
+            }}
+            onClick={onClick}
+            disabled={disabled}
+            aria-label={label}
+            aria-expanded={open}
+            title={label}
+        >
+            +
+        </button>
+    );
+}
+
+/** Penjelasan kolom pengelasan yang masih terkunci (tooltip). */
+const LOCKED_HINT = 'Welder Stamp dan Welding Date terbuka setelah QA/QC menyetujui fit-up joint ini.';
+
+/** Fit-up dianggap disetujui QC bila server berkata demikian (status FITUP_OK ke atas atau REPAIR). */
+const FITUP_DONE = ['FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED', 'REINSTATED', 'REPAIR'];
+export const isFitupApproved = (row) => Boolean(row.fitup_approved) || FITUP_DONE.includes(String(row.joint_status || '').toUpperCase());
+
+/** Label keputusan fit-up QC untuk kartu joint. */
+function FitupQcChip({ row }) {
+    if (isFitupApproved(row)) {
+        return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-success-soft, #dcfce7)', color: 'var(--pcm-success, #166534)' }}>Fit-up QC disetujui</span>;
+    }
+    if (row.fitup_qc_status === 'REJECTED') {
+        return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-danger-soft, #fee2e2)', color: 'var(--pcm-danger, #991b1b)' }} title={row.fitup_qc_note || ''}>Fit-up ditolak QC</span>;
+    }
+    return <span className="pcm-chip border" style={{ color: 'var(--pcm-muted)' }}>Menunggu fit-up QC</span>;
+}
+
+/* ------------------------------------------------------------------ tanggal */
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** yyyy-mm-dd -> dd/mm/yyyy (tampilan). */
+const isoToDisplay = (iso) => {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
+/** Angka yang diketik -> dd/mm/yyyy bertahap; garis miring disisipkan otomatis. */
+const maskDigits = (text) => {
+    const digits = String(text || '').replace(/\D/g, '').slice(0, 8);
+    return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
+};
+
+/** dd/mm/yyyy (atau yyyy-mm-dd hasil tempel) -> yyyy-mm-dd; null bila tanggal tidak ada. */
+const displayToIso = (text) => {
+    const raw = String(text || '').trim();
+    const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const m = isoMatch ? [null, isoMatch[3], isoMatch[2], isoMatch[1]] : raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return null;
+    const [day, month, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    return `${year}-${pad2(month)}-${pad2(day)}`;
+};
+
+/**
+ * Tanggal yang bisa diketik (dd/mm/yyyy, placeholder hanya "/ /") atau dipilih
+ * dari kalender. Nilai ke luar tetap yyyy-mm-dd seperti input date biasa.
+ */
+function DateField({ id, value, onChange, min, label, disabled = false, lockedText = '' }) {
+    const [text, setText] = useState(isoToDisplay(value));
+    const [invalid, setInvalid] = useState(false);
+    const pickerRef = useRef(null);
+
+    useEffect(() => {
+        setText(isoToDisplay(value));
+        setInvalid(false);
+    }, [value]);
+
+    const commit = (next) => {
+        if (next === '') {
+            setInvalid(false);
+            if (value) onChange('');
+            return;
+        }
+        const iso = displayToIso(next);
+        setInvalid(!iso);
+        if (iso && iso !== value) onChange(iso);
+    };
+
+    const openCalendar = () => {
+        const picker = pickerRef.current;
+        if (!picker) return;
+        try {
+            if (typeof picker.showPicker === 'function') picker.showPicker();
+            else picker.click();
+        } catch (e) {
+            picker.focus();
+        }
+    };
+
+    return (
+        <div className="input-group position-relative">
+            <input
+                id={id}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                className={`form-control pcm-code${invalid ? ' is-invalid' : ''}`}
+                placeholder={lockedText || '\u2002\u2002/\u2002\u2002/'}
+                value={text}
+                maxLength={10}
+                disabled={disabled}
+                aria-describedby={invalid ? `${id}-hint` : undefined}
+                onChange={(e) => {
+                    const pasted = displayToIso(e.target.value);
+                    const next = pasted ? isoToDisplay(pasted) : maskDigits(e.target.value);
+                    setText(next);
+                    if (next === '' || next.length === 10) commit(next);
+                }}
+                onBlur={() => commit(text)}
+            />
+            <button type="button" className="btn btn-outline-secondary px-2" onClick={openCalendar} disabled={disabled} aria-label={`Pilih ${label} dari kalender`} title="Pilih dari kalender">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M16 3v4M8 3v4M3 10h18" />
+                </svg>
+            </button>
+            <input
+                ref={pickerRef}
+                type="date"
+                tabIndex={-1}
+                aria-hidden="true"
+                value={value || ''}
+                min={min || undefined}
+                onChange={(e) => onChange(e.target.value)}
+                style={{ position: 'absolute', right: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none', border: 0, padding: 0 }}
+            />
+            {invalid && <div id={`${id}-hint`} className="invalid-feedback">Tanggal tidak valid. Isi dd/mm/yyyy.</div>}
+        </div>
+    );
+}
+
+/** Pilihan dropdown dari master; nilai lama yang tidak ada di master tetap tampil. */
+const withCurrent = (options, value) => (value && !options.some((o) => o.value === value)
+    ? [{ value, label: value }, ...options]
+    : options);
+
+const uniqueSorted = (values) => Array.from(new Set(values.map((v) => String(v || '').trim()).filter(Boolean)))
+    .sort(naturalCompare)
+    .map((value) => ({ value, label: value }));
+
+/**
+ * Material A/B: empat kolom sederhana (Item, Spec, Size, Schedule), masing-masing
+ * dropdown master yang bisa dicari. Spec disaring oleh Item bila Item sudah dipilih;
+ * tidak ada isian yang terkunci oleh isian lain.
+ */
+function MaterialSide({ side, title, row, rowIndex, update, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, disabled }) {
+    const [adding, setAdding] = useState(null); // 'item' | 'spec' | 'size' | null
+    const key = (field) => `mat_${side}_${field}`;
+    const id = (field) => `js-${rowIndex}-${side}-${field}`;
+    const item = row[key('item')] || '';
+    const specOptions = item && masterOptions.specsByItem[item]?.length ? masterOptions.specsByItem[item] : masterOptions.specs;
+
+    const setItem = (value) => update({ [key('item')]: value || '', [key('category')]: value || '' });
+    const setSpec = (value) => {
+        const master = materialIndex.find((r) => r.spec === value);
+        update({ [key('spec')]: value || '', [key('group')]: master?.group || '' });
+    };
+    const addButton = (kind, label, needsItem = false) => (canAddMaster
+        ? <AddMasterButton label={needsItem && !item ? 'Pilih Item dulu untuk menambah Spec' : label} open={adding === kind} onClick={() => setAdding(kind)} disabled={disabled || (needsItem && !item)} />
+        : null);
+
+    /** Item baru ikut mengisi Spec; Spec baru hanya Spec; Size baru hanya Size. */
+    const onSaved = (saved, created) => {
+        if (adding === 'size') {
+            update({ [key('size')]: saved.nps || '' });
+        } else if (adding === 'item') {
+            update({
+                [key('item')]: saved.category || '',
+                [key('category')]: saved.category || '',
+                [key('spec')]: saved.specification || saved.code || '',
+                [key('group')]: saved.material_group || '',
+            });
+        } else {
+            update({ [key('spec')]: saved.specification || saved.code || '', [key('group')]: saved.material_group || '' });
+        }
+        if (created) onMasterAdded?.(adding === 'size' ? 'pipe' : 'material', saved);
+        setAdding(null);
+    };
+
+    return (
+        <>
+            <Field label={title} htmlFor={id('item')} action={addButton('item', `Tambah Item baru beserta Spec (${title})`)}>
+                <SearchSelect inputId={id('item')} value={item} onChange={setItem} options={withCurrent(masterOptions.items, item)} placeholder="Pilih Item" ariaLabel={title} disabled={disabled} emptyText="Belum ada di Master Material" />
+            </Field>
+            <Field label="Spec" htmlFor={id('spec')} action={addButton('spec', `Tambah Spec baru untuk ${item || 'Item ini'} (${title})`, true)}>
+                <SearchSelect inputId={id('spec')} value={row[key('spec')] || ''} onChange={setSpec} options={withCurrent(specOptions, row[key('spec')])} placeholder="Pilih Spec" ariaLabel={`Spec ${title}`} disabled={disabled} emptyText="Belum ada di Master Material" />
+            </Field>
+            <Field label="Size" htmlFor={id('size')} action={addButton('size', `Tambah Size baru (${title})`)}>
+                <SearchSelect inputId={id('size')} value={row[key('size')] || ''} onChange={(value) => update({ [key('size')]: value || '' })} options={withCurrent(masterOptions.sizes, row[key('size')])} placeholder="Pilih Size (NPS)" ariaLabel={`Size ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
+            </Field>
+            <Field label="Schedule" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
+                <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.schedules, row[key('sch')])} placeholder="Pilih Schedule" ariaLabel={`Schedule ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
+            </Field>
+            {adding && (
+                <QuickMasterDialog
+                    kind={adding}
+                    item={item}
+                    materialStandards={materialStandards}
+                    pipeStandards={pipeStandards}
+                    onSaved={onSaved}
+                    onClose={() => setAdding(null)}
+                />
+            )}
+        </>
+    );
+}
+
+function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
+    const update = (patch) => {
+        setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
+        // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
+        const fields = Object.keys(patch).map((field) => (field.startsWith('mat_') ? null : `joints.${index}.${field}`)).filter(Boolean);
+        if (setErrors && fields.some((key) => errors?.[key])) {
+            setErrors((prev) => Object.fromEntries(Object.entries(prev || {}).filter(([key]) => !fields.includes(key))));
+        }
+    };
+    const remove = () => setRows((prev) => prev.filter((r) => r._key !== row._key));
+    const copyBelow = () => setRows((prev) => {
+        const at = prev.findIndex((r) => r._key === row._key);
+        const copy = {
+            ...row,
+            _key: newSheetKey(),
+            id: null,
+            joint_no: row.spool_no ? nextJointNo(prev, row.spool_no) : '',
+            fit_date: '',
+            weld_date: '',
+            welder: '',
+            joint_status: null,
+            fitup_qc_status: null,
+            fitup_qc_note: null,
+            fitup_approved: false,
+            joint_locked: false,
+            collapsed: false,
+        };
+        const collapsed = prev.map((r) => ({ ...r, collapsed: true }));
+        return [...collapsed.slice(0, at + 1), copy, ...collapsed.slice(at + 1)];
+    });
+    const messages = rowErrors(errors, index);
+    // D-9 (b): Welder & Welding Date baru dibuka setelah QA/QC menyetujui fit-up.
+    const weldingLocked = !isFitupApproved(row);
+    const id = (field) => `js-${index}-${field}`;
+    const summary = [
+        [row.mat_a_item, row.mat_b_item].filter(Boolean).join(' – '),
+        row.mat_a_size || row.mat_b_size,
+        row.joint_type,
+        row.welder,
+    ].filter(Boolean).join(' · ');
+
+    return (
+        <div className="border rounded bg-white" style={messages.length ? { borderColor: 'var(--pcm-danger)' } : undefined}>
+            <div className={`d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2${row.collapsed ? '' : ' border-bottom'}`}>
+                <button
+                    type="button"
+                    className="btn btn-link p-0 text-start text-decoration-none d-flex flex-column flex-sm-row align-items-sm-center gap-sm-2 flex-grow-1"
+                    style={{ minWidth: 150, maxWidth: '100%' }}
+                    aria-expanded={!row.collapsed}
+                    onClick={() => update({ collapsed: !row.collapsed })}
+                >
+                    <span className="fw-bold text-dark text-nowrap">
+                        Joint {index + 1} <span className="pcm-cell-sub fw-normal">dari {total}</span>
+                        {(row.spool_no || row.joint_no) && <span className="pcm-code ms-2">{[row.spool_no, row.joint_no].filter(Boolean).join(' / ')}</span>}
+                    </span>
+                    {row.collapsed && <span className="pcm-cell-sub text-truncate">{summary || 'belum diisi'}</span>}
+                </button>
+                <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 flex-shrink-0">
+                    <FitupQcChip row={row} />
+                    {row.joint_status && <JointStatusChip status={row.joint_status} />}
+                    <button type="button" className="btn btn-outline-primary btn-sm py-0 px-2" onClick={copyBelow} title="Buat joint baru dengan material, type, dan method yang sama">
+                        Salin
+                    </button>
+                    <button type="button" className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none" onClick={remove} disabled={row.joint_locked} title={row.joint_locked ? 'Joint sudah diinspeksi atau diuji' : 'Hapus joint ini'}>
+                        Hapus
+                    </button>
+                </div>
+            </div>
+
+            {!row.collapsed && (
+                <div className="p-3">
+                    {messages.length > 0 && (
+                        <div className="alert alert-danger py-2 small mb-3">{messages.map((m) => <div key={m}>{m}</div>)}</div>
+                    )}
+                    {row.fitup_qc_status === 'REJECTED' && !isFitupApproved(row) && (
+                        <div className="alert alert-warning py-2 small mb-2">Fit-up ditolak QC{row.fitup_qc_note ? `: ${row.fitup_qc_note}` : '.'} Perbaiki lalu ajukan ulang lewat Fabrication.</div>
+                    )}
+                    {row.joint_locked && (
+                        <div className="pcm-cell-sub mb-2">Joint ini sudah diinspeksi atau diuji: nomor, material, dan welder tidak bisa diubah.</div>
+                    )}
+
+                    {/* Kolom sederhana seperti form kertas: kiri lalu kanan, urutan Tab tetap. */}
+                    <div className="row gx-md-4 gy-0">
+                        <div className="col-12 col-md">
+                            <Field label="Spool" htmlFor={id('spool')}>
+                                <PcmSelect
+                                    id={id('spool')}
+                                    ariaLabel="Spool"
+                                    placeholder="Pilih Spool"
+                                    value={row.spool_no}
+                                    disabled={row.joint_locked}
+                                    onChange={(e) => {
+                                        const spool = e.target.value;
+                                        const others = rows.filter((r) => r._key !== row._key);
+                                        update({ spool_no: spool, joint_no: spool ? nextJointNo(others, spool) : '' });
+                                    }}
+                                >
+                                    <option value="">Pilih Spool</option>
+                                    {spoolOptions.map((spool) => <option key={spool} value={spool}>{spool}</option>)}
+                                </PcmSelect>
+                            </Field>
+                        </div>
+                        <div className="col-12 col-md">
+                            <Field label="Joint No" htmlFor={id('joint_no')}>
+                                <input
+                                    id={id('joint_no')}
+                                    type="text"
+                                    className="form-control pcm-code"
+                                    value={row.joint_no}
+                                    disabled={row.joint_locked}
+                                    onChange={(e) => update({ joint_no: e.target.value.toUpperCase() })}
+                                    placeholder="Isi Nomor Joint"
+                                />
+                            </Field>
+                        </div>
+                    </div>
+                    <hr className="my-2" />
+                    <div className="row gx-md-4 gy-0">
+                        <div className="col-12 col-md-6">
+                            <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                        </div>
+                        <div className="col-12 col-md-6">
+                            <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                        </div>
+                    </div>
+                    <hr className="my-2" />
+                    <div className="row gx-md-4 gy-0">
+                        <div className="col-12 col-md-6">
+                            <Field label="Fit Up Date" htmlFor={id('fit_date')}>
+                                <DateField id={id('fit_date')} label="Fit Up Date" value={row.fit_date || ''} onChange={(value) => update({ fit_date: value })} />
+                            </Field>
+                            <Field label="Welding Joint" htmlFor={id('location')}>
+                                <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
+                                    <option value="">Pilih Shop / Field</option>
+                                    {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                </PcmSelect>
+                            </Field>
+                            <Field label="Type" htmlFor={id('joint_type')}>
+                                <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
+                                    <option value="">Pilih Tipe Sambungan</option>
+                                    {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                    {row.joint_type && !JOINT_TYPES.some(([value]) => value === row.joint_type) && <option value={row.joint_type}>{row.joint_type}</option>}
+                                </PcmSelect>
+                            </Field>
+                        </div>
+                        <div className="col-12 col-md-6">
+                            <Field label="Method" htmlFor={id('welding_process')}>
+                                <SearchSelect inputId={id('welding_process')} value={row.welding_process || ''} onChange={(value) => update({ welding_process: value })} options={processOptions} placeholder="Pilih Metode Las" ariaLabel="Method (proses las)" emptyText="Belum ada di Master Parameter > Proses Las" />
+                            </Field>
+                            <Field label="Welder Stamp" htmlFor={id('welder')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
+                                <SearchSelect inputId={id('welder')} value={row.welder || ''} onChange={(value) => update({ welder: value })} options={welderOptions} placeholder={weldingLocked ? 'Menunggu Fit-up QC' : 'Pilih Stamp Welder'} ariaLabel="Welder stamp" disabled={row.joint_locked || weldingLocked} emptyText="Belum ada di Master Parameter > Welder" />
+                            </Field>
+                            <Field label="Welding Date" htmlFor={id('weld_date')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
+                                <DateField id={id('weld_date')} label="Welding Date" min={row.fit_date || undefined} value={row.weld_date || ''} onChange={(value) => update({ weld_date: value })} disabled={weldingLocked} lockedText={weldingLocked ? 'Menunggu Fit-up QC' : ''} />
+                            </Field>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export function DrawingJointSheet({ drawingNo, rows, setRows, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+    const paramOptions = (category) => (systemParameters || [])
+        .filter((p) => p.category === category && p.is_active !== false && p.is_active !== 0)
+        .map((p) => ({ value: p.name, label: p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name }));
+    const welderOptions = useMemo(() => paramOptions('welder'), [systemParameters]); // eslint-disable-line react-hooks/exhaustive-deps
+    const processOptions = useMemo(() => paramOptions('welding_process'), [systemParameters]); // eslint-disable-line react-hooks/exhaustive-deps
+    const masterOptions = useMemo(() => {
+        const specsByItem = {};
+        (materialStandards || []).forEach((std) => {
+            const spec = std.specification || std.code;
+            if (!std.category || !spec) return;
+            (specsByItem[std.category] = specsByItem[std.category] || []).push(spec);
+        });
+        Object.keys(specsByItem).forEach((cat) => { specsByItem[cat] = uniqueSorted(specsByItem[cat]); });
+        const sizes = Array.from(new Set((pipeStandards || []).map((p) => String(p.nps || '').trim()).filter(Boolean)))
+            .sort((a, b) => (parseInch(a) - parseInch(b)) || naturalCompare(a, b))
+            .map((value) => ({ value, label: value }));
+        return {
+            // Kategori umum "Fitting" tidak dipakai di joint; pilih jenis fitting-nya (Elbow, Tee, ...).
+            items: uniqueSorted((materialStandards || []).map((std) => std.category))
+                .filter((option) => option.value.toLowerCase() !== 'fitting'),
+            specs: uniqueSorted((materialStandards || []).map((std) => std.specification || std.code)),
+            specsByItem,
+            sizes,
+            schedules: uniqueSorted((pipeStandards || []).map((p) => p.schedule)).filter((o) => o.value !== 'N/A'),
+        };
+    }, [materialStandards, pipeStandards]);
+    const spools = spoolOptions.length ? spoolOptions : ['SP-01'];
+    const allCollapsed = rows.length > 0 && rows.every((row) => row.collapsed);
+
+    const addJoint = () => setRows((prev) => [...prev.map((row) => ({ ...row, collapsed: true })), emptyJointRow()]);
+
+    return (
+        <div className="pcm-form-section mt-4">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div>
+                    <div className="pcm-form-section__title mb-0">4. Joint &amp; Welding</div>
+                    <div className="pcm-cell-sub">
+                        Drawing No: <span className="pcm-code fw-bold text-dark">{drawingNo || '-'}</span> · {rows.length} joint
+                    </div>
+                </div>
+                {rows.length > 1 && (
+                    <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={() => setRows((prev) => prev.map((row) => ({ ...row, collapsed: !allCollapsed })))}>
+                        {allCollapsed ? 'Buka Semua' : 'Lipat Semua'}
+                    </button>
+                )}
+            </div>
+
+            {loading ? (
+                <div className="pcm-spec pcm-cell-sub text-center py-3">Memuat joint drawing...</div>
+            ) : (
+                <div className="d-grid gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+                    {rows.map((row, index) => (
+                        <JointCard
+                            key={row._key}
+                            row={row}
+                            index={index}
+                            total={rows.length}
+                            rows={rows}
+                            setRows={setRows}
+                            spoolOptions={!row.spool_no || spools.includes(row.spool_no) ? spools : [row.spool_no, ...spools]}
+                            masterOptions={masterOptions}
+                            materialIndex={materialIndex}
+                            materialStandards={materialStandards}
+                            pipeStandards={pipeStandards}
+                            onMasterAdded={onMasterAdded}
+                            canAddMaster={canAddMaster}
+                            welderOptions={welderOptions}
+                            processOptions={processOptions}
+                            errors={errors}
+                            setErrors={setErrors}
+                        />
+                    ))}
+                    <button
+                        type="button"
+                        className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-bold py-2"
+                        style={{ borderStyle: 'dashed' }}
+                        onClick={addJoint}
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        {rows.length === 0 ? 'Tambah joint pertama' : 'Tambah Joint'}
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}

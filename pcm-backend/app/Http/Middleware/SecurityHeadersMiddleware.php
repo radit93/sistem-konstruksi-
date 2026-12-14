@@ -29,6 +29,7 @@ class SecurityHeadersMiddleware
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
                 "font-src 'self' data: https://fonts.gstatic.com",
                 "img-src 'self' data: blob:",
+                "frame-src 'self' blob:",
                 "connect-src 'self'",
                 "frame-ancestors 'self'",
                 "base-uri 'self'",

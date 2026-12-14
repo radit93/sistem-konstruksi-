@@ -7,6 +7,7 @@ import {
     SectionToolbar, StatusBadge, StatusFilter, Th, fmtDateTime, fmtNumber, fromInputDateTime, inDateRange, labelOf,
     localDateOf, matchesSearch, submitHseForm, toInputDateTime, useHseFilters,
 } from './HseShared';
+import { ActionGroup, DeleteAction } from '../ActionIcons';
 
 const emptyForm = () => ({
     permit_type: '',
@@ -298,7 +299,7 @@ export function HsePermitSection({
                                                 <StatusBadge value={expired && row.status === 'APPROVED' ? 'EXPIRED' : row.status} list={PERMIT_STATUS} />
                                             </span>
                                         </td>
-                                        <td className="text-center text-nowrap">
+                                        <td className="text-center text-nowrap pcm-action-cell">
                                             <RowActions>
                                                 {canDecide(row) && row.status === 'PENDING' && (
                                                     <button key="approve" type="button" className="pcm-btn pcm-btn--sm pcm-btn--primary" disabled={busy} onClick={() => approve(row)}>
@@ -335,9 +336,7 @@ export function HsePermitSection({
                                                     </button>
                                                 )}
                                                 {canModify(row) && ['PENDING', 'REJECTED'].includes(row.status) && (
-                                                    <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
-                                                        Hapus
-                                                    </button>
+                                                    <DeleteAction key="del" onClick={() => remove(row)} title="Hapus" />
                                                 )}
                                             </RowActions>
                                         </td>

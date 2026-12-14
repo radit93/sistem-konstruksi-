@@ -20,6 +20,7 @@ import {
     isFitupApprovedJoint,
     fitupQcLabel,
 } from './ConstructionChecklist';
+import { ActionGroup, EditAction } from './ActionIcons';
 
 const isField = j => (j.shop_field || '').toLowerCase() === 'field';
 const isBolted = j => String(j.joint_type || '').toUpperCase() === 'BOLTED';
@@ -319,7 +320,7 @@ export function FieldErectionTab({
                                 <th>Welder</th>
                                 <th>Status</th>
                                 <th>Repair</th>
-                                <th className="text-end pe-3">Aksi</th>
+                                <th className="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -344,19 +345,14 @@ export function FieldErectionTab({
                                     </td>
                                     <td><JointStatusChip status={j.status} /></td>
                                     <td><RepairChip joint={j} /></td>
-                                    <td className="text-end pe-3">
-                                        {canEdit ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => openEdit(j)}
-                                                className="btn btn-sm btn-outline-primary"
-                                                title="Ubah status, welder, dan checklist joint"
-                                            >
-                                                Ubah
-                                            </button>
-                                        ) : (
-                                            <span className="pcm-cell-sub">-</span>
-                                        )}
+                                    <td className="text-center text-nowrap pcm-action-cell">
+                                        <ActionGroup>
+                                            {canEdit ? (
+                                                <EditAction onClick={() => openEdit(j)} title="Ubah status, welder, dan checklist joint" />
+                                            ) : (
+                                                <span className="pcm-cell-sub">-</span>
+                                            )}
+                                        </ActionGroup>
                                     </td>
                                 </tr>
                             ))}

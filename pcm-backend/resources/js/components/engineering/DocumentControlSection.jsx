@@ -5,6 +5,7 @@ import { formatDateId, localDate, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { defaultProjectId, isProjectLocked, nextDocumentNo, projectJobNo, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function DocumentControlSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
     const [docs, setDocs] = useState([]);
@@ -276,7 +277,7 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                 <th>Distributed To</th>
                                 <th>Receiver</th>
                                 <th>Transmittal No</th>
-                                {canEdit && <th className="text-end pe-3">Aksi</th>}
+                                {canEdit && <th className="text-center">Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -309,22 +310,11 @@ export function DocumentControlSection({ user, projects = [], drawings = [], act
                                         <td className="small pcm-cell-sub">{d.receiver_name || '-'}</td>
                                         <td className="pcm-code small">{d.transmittal_no || '-'}</td>
                                         {canEdit && (
-                                            <td className="text-end pe-3">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-primary btn-sm me-1 px-2.5 py-1 fw-bold"
-                                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
-                                                    onClick={() => handleOpenModal(d)}
-                                                >
-                                                    Ubah
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-danger btn-sm px-2.5 py-1 fw-bold"
-                                                    onClick={() => handleDelete(d.id)}
-                                                >
-                                                    Hapus
-                                                </button>
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    <EditAction onClick={() => handleOpenModal(d)} title="Ubah" />
+                                                    <DeleteAction onClick={() => handleDelete(d.id)} title="Hapus" />
+                                                </ActionGroup>
                                             </td>
                                         )}
                                     </tr>

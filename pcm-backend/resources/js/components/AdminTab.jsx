@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { confirmDelete } from '../confirm';
 import { PcmSelect } from './SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
 
 const SECTIONS = ['project', 'users', 'roles', 'access', 'departments', 'parameters'];
 
@@ -382,17 +383,15 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                             <td>{row.client || '-'}</td>
                                             <td className="text-end">{row.drawings_count ?? '-'}</td>
                                             {hasActions.project && (
-                                            <td className="text-end">
-                                                {can('project.update') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('project', row)}>
-                                                        Ubah
-                                                    </button>
-                                                )}
-                                                {can('project.delete') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/projects/${row.id}`, 'Yakin ingin menghapus project ini? Project yang masih memiliki data operasional (drawing, joint, material, HSE, dan lainnya) akan ditolak server.')}>
-                                                        Hapus
-                                                    </button>
-                                                )}
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    {can('project.update') && (
+                                                        <EditAction onClick={() => openDialog('project', row)} title="Ubah" />
+                                                    )}
+                                                    {can('project.delete') && (
+                                                        <DeleteAction onClick={() => remove(`/projects/${row.id}`, 'Yakin ingin menghapus project ini? Project yang masih memiliki data operasional (drawing, joint, material, HSE, dan lainnya) akan ditolak server.')} title="Hapus" />
+                                                    )}
+                                                </ActionGroup>
                                             </td>
                                             )}
                                         </tr>
@@ -456,22 +455,20 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                     : '-'}
                                             </td>
                                             {hasActions.users && (
-                                            <td className="text-end">
-                                                {can('user.update') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('user', row)}>
-                                                        Ubah
-                                                    </button>
-                                                )}
-                                                {can('user.reset-password') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('password', row)}>
-                                                        Password
-                                                    </button>
-                                                )}
-                                                {can('user.delete') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/admin/users/${row.id}`, `Yakin ingin menghapus user ${row.email}?`)}>
-                                                        Hapus
-                                                    </button>
-                                                )}
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    {can('user.update') && (
+                                                        <EditAction onClick={() => openDialog('user', row)} title="Ubah" />
+                                                    )}
+                                                    {can('user.reset-password') && (
+                                                        <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('password', row)}>
+                                                            Password
+                                                        </button>
+                                                    )}
+                                                    {can('user.delete') && (
+                                                        <DeleteAction onClick={() => remove(`/admin/users/${row.id}`, `Yakin ingin menghapus user ${row.email}?`)} title="Hapus" />
+                                                    )}
+                                                </ActionGroup>
                                             </td>
                                             )}
                                         </tr>
@@ -528,17 +525,15 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                 </span>
                                             </td>
                                             {hasActions.roles && (
-                                            <td className="text-end">
-                                                {can('role.update') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('role', row)}>
-                                                        Ubah
-                                                    </button>
-                                                )}
-                                                {can('role.delete') && !row.is_system && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/admin/roles/${row.id}`, `Yakin ingin menghapus role ${row.name}?`)}>
-                                                        Hapus
-                                                    </button>
-                                                )}
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    {can('role.update') && (
+                                                        <EditAction onClick={() => openDialog('role', row)} title="Ubah" />
+                                                    )}
+                                                    {can('role.delete') && !row.is_system && (
+                                                        <DeleteAction onClick={() => remove(`/admin/roles/${row.id}`, `Yakin ingin menghapus role ${row.name}?`)} title="Hapus" />
+                                                    )}
+                                                </ActionGroup>
                                             </td>
                                             )}
                                         </tr>
@@ -610,17 +605,15 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                 </span>
                                             </td>
                                             {hasActions.departments && (
-                                            <td className="text-end">
-                                                {can('department.update') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('department', row)}>
-                                                        Ubah
-                                                    </button>
-                                                )}
-                                                {can('department.delete') && (
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/admin/departments/${row.id}`, `Yakin ingin menghapus department ${row.name}?`)}>
-                                                        Hapus
-                                                    </button>
-                                                )}
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    {can('department.update') && (
+                                                        <EditAction onClick={() => openDialog('department', row)} title="Ubah" />
+                                                    )}
+                                                    {can('department.delete') && (
+                                                        <DeleteAction onClick={() => remove(`/admin/departments/${row.id}`, `Yakin ingin menghapus department ${row.name}?`)} title="Hapus" />
+                                                    )}
+                                                </ActionGroup>
                                             </td>
                                             )}
                                         </tr>
@@ -659,7 +652,7 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                         <th>Kode Singkat</th>
                                         <th>Deskripsi</th>
                                         <th className="text-center">Status</th>
-                                        {user?.is_superadmin && <th className="text-end" aria-label="Aksi">Aksi</th>}
+                                        {user?.is_superadmin && <th className="text-center" aria-label="Aksi">Aksi</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -679,13 +672,11 @@ export function AdminTab({ section, user, onReload, onToast }) {
                                                 </span>
                                             </td>
                                             {user?.is_superadmin && (
-                                                <td className="text-end text-nowrap">
-                                                    <button type="button" className="pcm-btn pcm-btn--sm me-1" onClick={() => openDialog('parameter', row)}>
-                                                        Ubah
-                                                    </button>
-                                                    <button type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(`/system-parameters/${row.id}`, `Yakin ingin menghapus parameter ${row.name}?`)}>
-                                                        Hapus
-                                                    </button>
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        <EditAction onClick={() => openDialog('parameter', row)} title="Ubah" />
+                                                        <DeleteAction onClick={() => remove(`/system-parameters/${row.id}`, `Yakin ingin menghapus parameter ${row.name}?`)} title="Hapus" />
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

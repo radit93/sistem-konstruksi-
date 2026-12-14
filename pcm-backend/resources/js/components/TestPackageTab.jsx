@@ -5,6 +5,7 @@ import { PcmSelect } from './SearchSelect';
 import { ProjectGuard } from './ProjectGuard';
 import { QcPrimaryButton, QcProjectHeader, QcSearch } from './qaqc/QcLayout';
 import { HseModal, Field, EmptyState, fmtDate, today } from './hse/HseShared';
+import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
 
 /* --------------------------------------------------------------------------
  * Test Package
@@ -415,7 +416,7 @@ export function TestPackageTab({
                                 <th scope="col"><span className="pcm-th-title">Uji</span></th>
                                 <th scope="col"><span className="pcm-th-title">Jadwal</span></th>
                                 <th scope="col"><span className="pcm-th-title">Status</span></th>
-                                <th scope="col" className="text-end" style={{ minWidth: '170px' }}><span className="pcm-th-title">Aksi</span></th>
+                                <th scope="col" className="text-center" style={{ minWidth: '170px' }}><span className="pcm-th-title">Aksi</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -467,8 +468,8 @@ export function TestPackageTab({
                                             <span className={`pcm-chip ${meta.chip}`}>{meta.label}</span>
                                             {pkg.reinstated && <div className="text-muted small mt-1">reinstated</div>}
                                         </td>
-                                        <td className="text-end text-nowrap">
-                                            <div className="d-inline-flex gap-1">
+                                        <td className="text-center text-nowrap pcm-action-cell">
+                                            <ActionGroup>
                                                 <button
                                                     type="button"
                                                     className="btn btn-outline-secondary btn-sm px-2"
@@ -478,25 +479,12 @@ export function TestPackageTab({
                                                     Detail
                                                 </button>
                                                 {canEdit && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-outline-primary btn-sm px-2"
-                                                        onClick={() => openEdit(pkg)}
-                                                    >
-                                                        Ubah
-                                                    </button>
+                                                    <EditAction onClick={() => openEdit(pkg)} title="Ubah" />
                                                 )}
                                                 {canEdit && ['DRAFT', 'READY_FOR_TEST'].includes(normaliseStatus(pkg.status)) && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-outline-danger btn-sm px-2"
-                                                        onClick={() => handleDelete(pkg)}
-                                                        disabled={busy}
-                                                    >
-                                                        Hapus
-                                                    </button>
+                                                    <DeleteAction onClick={() => handleDelete(pkg)} disabled={busy} title="Hapus" />
                                                 )}
-                                            </div>
+                                            </ActionGroup>
                                         </td>
                                     </tr>
                                 );

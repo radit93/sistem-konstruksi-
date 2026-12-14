@@ -9,6 +9,7 @@ import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
 import { asList, integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function MaterialReceivingSection({
     user,
@@ -442,7 +443,7 @@ export function MaterialReceivingSection({
                                     <th className="py-3 text-end">Qty Diterima</th>
                                     <th className="py-3">Lokasi Simpan</th>
                                     <th className="py-3 text-center">Status</th>
-                                    {canEdit && <th className="px-3 py-3 text-end">Aksi</th>}
+                                    {canEdit && <th className="px-3 py-3 text-center">Aksi</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -526,39 +527,29 @@ export function MaterialReceivingSection({
                                                 </span>
                                             </td>
                                             {canEdit && (
-                                                <td className="px-3 text-end text-nowrap">
-                                                    {['RECEIVED', 'HOLD', 'REJECTED'].includes(item.status) && (
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        {['RECEIVED', 'HOLD', 'REJECTED'].includes(item.status) && (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
+                                                                onClick={() => handleRequestInspection(item.id)}
+                                                            >
+                                                                Minta Inspeksi
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
-                                                            onClick={() => handleRequestInspection(item.id)}
+                                                            onClick={() => setDocumentSubject(item)}
                                                         >
-                                                            Minta Inspeksi
+                                                            Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
                                                         </button>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
-                                                        onClick={() => setDocumentSubject(item)}
-                                                    >
-                                                        Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-secondary me-1 py-1 px-2"
-                                                        onClick={() => handleOpenModal(item)}
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    {!item.storing && !(item.inspections || []).length && (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-danger py-1 px-2"
-                                                            onClick={() => handleDelete(item.id)}
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    )}
+                                                        <EditAction onClick={() => handleOpenModal(item)} title="Ubah" />
+                                                        {!item.storing && !(item.inspections || []).length && (
+                                                            <DeleteAction onClick={() => handleDelete(item.id)} title="Hapus" />
+                                                        )}
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

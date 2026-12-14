@@ -5,6 +5,7 @@ import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function BoqSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
     const [boqList, setBoqList] = useState([]);
@@ -316,7 +317,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '16%' }}>Technical Volume</th>
                                 <th className="py-3" style={{ width: '14%' }}>Material Weight</th>
                                 <th className="py-3" style={{ width: '21%' }}>Contract Value</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '12%' }}>Aksi</th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '12%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -395,25 +396,11 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                             </div>
                                         </td>
                                         {canEdit && (
-                                            <td className="text-end pe-3 text-nowrap">
-                                                <div className="d-inline-flex gap-1 justify-content-end">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-primary btn-sm px-2.5 py-1 fw-bold"
-                                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.75rem' }}
-                                                        onClick={() => handleOpenModal(b)}
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-danger btn-sm px-2.5 py-1 fw-bold"
-                                                        style={{ fontSize: '0.75rem' }}
-                                                        onClick={() => handleDelete(b.id)}
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />
+                                                    <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />
+                                                </ActionGroup>
                                             </td>
                                         )}
                                     </tr>

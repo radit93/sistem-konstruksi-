@@ -6,6 +6,7 @@ import { confirmDelete } from '../../confirm';
 import { PcmSelect } from '../SearchSelect';
 import { scopeRows } from '../engineering/projectScope';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function MaterialInspectionSection({
     user,
@@ -451,7 +452,7 @@ export function MaterialInspectionSection({
                                     <th className="py-3 text-center">MTC Match</th>
                                     <th className="py-3 text-center">Hasil Akhir</th>
                                     <th className="py-3">Catatan Verifikasi / NCR</th>
-                                    {canEdit && <th className="px-3 py-3 text-end">Aksi</th>}
+                                    {canEdit && <th className="px-3 py-3 text-center">Aksi</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -517,23 +518,13 @@ export function MaterialInspectionSection({
                                                 </div>
                                             </td>
                                             {canEdit && (
-                                                <td className="px-3 text-end text-nowrap">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-secondary me-1 py-1 px-2"
-                                                        onClick={() => handleOpenModal(item)}
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    {item.result !== 'ACCEPTED' && (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-danger py-1 px-2"
-                                                            onClick={() => handleDelete(item.id)}
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    )}
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        <EditAction onClick={() => handleOpenModal(item)} title="Ubah" />
+                                                        {item.result !== 'ACCEPTED' && (
+                                                            <DeleteAction onClick={() => handleDelete(item.id)} title="Hapus" />
+                                                        )}
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

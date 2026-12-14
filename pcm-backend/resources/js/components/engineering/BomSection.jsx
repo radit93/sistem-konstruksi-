@@ -6,6 +6,7 @@ import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 /* Palet warna solid master komponen perpipaan standar industri (R-01, R-29) */
 export const getComponentBadgeStyle = (compType) => {
@@ -651,7 +652,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                 <th className="py-3" style={{ width: '15%' }}>Material Spec</th>
                                 <th className="py-3" style={{ width: '14%' }}>Quantity &amp; Weight</th>
                                 <th className="py-3" style={{ width: '18%' }}>Estimated Cost</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '10%' }}>Aksi</th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -765,25 +766,11 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                             )}
                                         </td>
                                         {canEdit && (
-                                            <td className="text-end pe-3 text-nowrap">
-                                                <div className="d-inline-flex gap-1 justify-content-end">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-primary btn-sm px-2 py-0.5 fw-bold"
-                                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
-                                                        onClick={() => handleOpenModal(b)}
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-danger btn-sm px-2 py-0.5 fw-bold"
-                                                        style={{ fontSize: '0.72rem' }}
-                                                        onClick={() => handleDelete(b.id)}
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
+                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                <ActionGroup>
+                                                    <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />
+                                                    <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />
+                                                </ActionGroup>
                                             </td>
                                         )}
                                     </tr>
@@ -934,7 +921,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <th>Unit</th>
                                                 <th>Basis</th>
                                                 <th>Ratio</th>
-                                                <th className="text-end">Aksi</th>
+                                                <th className="text-center">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -959,14 +946,10 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                         <td>{template.unit}</td>
                                                         <td className="small">{template.basis}</td>
                                                         <td>{parseFloat(template.ratio_formula).toFixed(2)}</td>
-                                                        <td className="text-end">
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-outline-danger btn-sm px-2 py-1"
-                                                                onClick={() => handleDeleteTemplate(template.id)}
-                                                            >
-                                                                Hapus
-                                                            </button>
+                                                        <td className="text-center text-nowrap pcm-action-cell">
+                                                            <ActionGroup>
+                                                                <DeleteAction onClick={() => handleDeleteTemplate(template.id)} title="Hapus" />
+                                                            </ActionGroup>
                                                         </td>
                                                     </tr>
                                                 ))

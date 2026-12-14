@@ -4,6 +4,7 @@ import { localDate } from '../../dates';
 import { can } from '../../auth';
 import { PcmSelect } from '../SearchSelect';
 import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
+import { ActionGroup, EditAction } from '../ActionIcons';
 
 const ROLE_OPTIONS = [
     'Welder',
@@ -994,7 +995,7 @@ export function MilestoneSection({
                                         <th className="py-3 text-center" style={{ width: '120px' }}>Project</th>
                                         <th className="py-3 text-center" style={{ width: '140px' }}>Milestone</th>
                                         <th className="py-3" style={{ width: '170px' }}>Progres Slot</th>
-                                        <th className="text-end pe-3 py-3" style={{ width: '150px' }}>Aksi</th>
+                                        <th className="py-3 text-center" style={{ width: '150px' }}>Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1151,7 +1152,7 @@ export function MilestoneSection({
                                         <th className="py-3" style={{ width: '170px' }}>Peran di Proyek</th>
                                         <th className="py-3 text-center" style={{ width: '140px' }}>Milestone</th>
                                         <th className="py-3" style={{ width: '175px' }}>Progres Slot</th>
-                                        <th className="text-end pe-3 py-3" style={{ width: '165px' }}>Aksi</th>
+                                        <th className="py-3 text-center" style={{ width: '165px' }}>Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1445,7 +1446,7 @@ export function MilestoneSection({
                                         <th className="py-3" style={{ width: '185px' }}>Estimasi &amp; Jadwal</th>
                                         <th className="py-3" style={{ width: '165px' }}>Progres Harian/Jam</th>
                                         <th className="py-3 text-center" style={{ width: '105px' }}>Status</th>
-                                        <th className="text-end pe-3 py-3" style={{ width: '215px' }}>Aksi</th>
+                                        <th className="py-3 text-center" style={{ width: '215px' }}>Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1530,8 +1531,8 @@ export function MilestoneSection({
                                                             {m.status}
                                                         </span>
                                                     </td>
-                                                    <td className="text-end pe-3">
-                                                        <div className="d-inline-flex gap-1">
+                                                    <td className="text-center text-nowrap pcm-action-cell">
+                                                        <ActionGroup>
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-primary btn-sm px-2 py-1 fw-bold"
@@ -1545,14 +1546,7 @@ export function MilestoneSection({
                                                                 Jadwal ({acts.length})
                                                             </button>
                                                             {canModifyThis && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-outline-primary btn-sm px-2 py-1 fw-bold"
-                                                                    style={{ borderRadius: 'var(--pcm-radius-chip)' }}
-                                                                    onClick={() => handleOpenModal(m)}
-                                                                >
-                                                                    Edit
-                                                                </button>
+                                                                <EditAction onClick={() => handleOpenModal(m)} title="Ubah" />
                                                             )}
                                                             {canModifyThis && !isDone && isManager && (
                                                                 <button
@@ -1565,7 +1559,7 @@ export function MilestoneSection({
                                                                     Sahkan
                                                                 </button>
                                                             )}
-                                                        </div>
+                                                        </ActionGroup>
                                                     </td>
                                                 </tr>
                                             );

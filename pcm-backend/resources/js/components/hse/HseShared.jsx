@@ -795,7 +795,7 @@ export function ErrorAlert({ message }) {
 export function RowActions({ children }) {
     const items = React.Children.toArray(children).filter(Boolean);
     if (items.length === 0) return <span className="pcm-cell-sub">-</span>;
-    return <div className="d-inline-flex flex-nowrap justify-content-center gap-1">{items}</div>;
+    return <div className="pcm-icon-actions pcm-icon-actions--center">{items}</div>;
 }
 
 /* Judul kolom tabel register, gaya Engineering. */

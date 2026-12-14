@@ -3,7 +3,7 @@
  * direction: DESIGN.md · dials: ENERGY 1 · RHYTHM 1 · MOTION 1
  * disciplines: honest-copy · locked-tokens · mobile-responsive · keyboard-a11y
  */
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { api, notify } from '../api';
 import { localDate, toDateInput } from '../dates';
 import { can } from '../auth';
@@ -15,6 +15,16 @@ import { BomSection } from './engineering/BomSection';
 import { MaterialStandardSection } from './engineering/MaterialStandardSection';
 import { PipeScheduleSection } from './engineering/PipeScheduleSection';
 import { DocumentControlSection } from './engineering/DocumentControlSection';
+import { FilePreviewModal } from './engineering/FilePreviewModal';
+import {
+    useDrawingDetail,
+    DrawingDetailTabbar,
+    DrawingSummaryExtra,
+    DrawingJointsTab,
+    DrawingMaterialTab,
+    DrawingDocumentsTab,
+} from './engineering/DrawingDetailTabs';
+import { DrawingJointSheet, jointSheetPayload, newSheetKey, validateJointRows } from './engineering/DrawingJointSheet';
 import {
     buildAttributeLabels,
     buildMaterialIndex,
@@ -24,9 +34,11 @@ import {
     sizeWithinRange
 } from './engineering/materialCascade';
 import { getComponentBadgeStyle } from './engineering/BomSection';
+import { fitupSpecKey } from './engineering/FitupSpecPicker';
 import { SearchSelect, PcmSelect } from './SearchSelect';
 import { buildPlantAreaOptions } from './masterParameters';
 import { ProjectGuard } from './ProjectGuard';
+import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
 
 const strcasecmp_clean = (str) => String(str || '').trim().toLowerCase();
 
@@ -117,14 +129,6 @@ function IconFile({ size }) {
     );
 }
 
-function IconDownload({ size }) {
-    return (
-        <svg className={iconClass(size)} {...SVG_PROPS}>
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
-        </svg>
-    );
-}
-
 /* -------------------------------------------------------------------------
  * Form defaults. Declared once so create and reset cannot drift apart.
  * ---------------------------------------------------------------------- */
@@ -132,6 +136,18 @@ const defaultSpoolRow = (index = 1) => ({
     spool_no: `SP-${String(index).padStart(2, '0')}`,
     joints_count: 1
 });
+
+/* Nilai yang diketik manual di dropdown master Parameter (Plant Area,
+   Distribution Target): disamakan dengan nama master bila hanya beda huruf
+   besar/kecil; selain itu dianggap baru dan ditambahkan server saat simpan. */
+const findParamOption = (options, value) => {
+    const key = String(value || '').trim().toLowerCase();
+    return key ? options.find((o) => String(o.value).toLowerCase() === key) : undefined;
+};
+const isNewParamValue = (options, value) => Boolean(String(value || '').trim()) && !findParamOption(options, value);
+const withNewParamOption = (options, value) => (
+    isNewParamValue(options, value) ? [...options, { value: String(value).trim(), label: `${String(value).trim()} (baru)` }] : options
+);
 
 const emptyDrawingForm = () => ({
     drawing_no: '',
@@ -241,11 +257,9 @@ export function EngineeringTab({
         });
     }, []);
 
-    // Quick fit-up spec states for adding/editing drawing
-    const [quickCompType, setQuickCompType] = useState('Pipe');
-    const [quickMatSpec, setQuickMatSpec] = useState('');
-    const [quickNps, setQuickNps] = useState('');
-    const [quickSchedule, setQuickSchedule] = useState('');
+    // Opsi di bawah dipakai modal Kelola Fit-Up Specs (daftar material drawing di tabel).
+    const quickCompType = '';
+    const quickMatSpec = '';
 
     const materialIndex = useMemo(() => buildMaterialIndex(materialStandards), [materialStandards]);
 
@@ -332,26 +346,21 @@ export function EngineeringTab({
         return combined.sort(naturalCompare).map((s) => ({ value: s, label: s }));
     }, [materialStandards, pipeStandards]);
 
-    const handleAddQuickSpec = () => {
-        if (!quickNps && !quickMatSpec) return;
-        const currentSpecs = Array.isArray(drawingForm.fitup_specs) ? [...drawingForm.fitup_specs] : [];
-        currentSpecs.push({
-            component_type: quickCompType || 'Pipe',
-            size: quickNps || '',
-            schedule: quickSchedule || '',
-            material_spec: quickMatSpec || ''
-        });
-        setDrawingForm({ ...drawingForm, fitup_specs: currentSpecs });
-        setQuickMatSpec('');
-        setQuickNps('');
-        setQuickSchedule('');
-        setQuickCompType('Pipe');
-    };
-
-    const handleRemoveQuickSpec = (index) => {
-        const currentSpecs = Array.isArray(drawingForm.fitup_specs) ? [...drawingForm.fitup_specs] : [];
-        currentSpecs.splice(index, 1);
-        setDrawingForm({ ...drawingForm, fitup_specs: currentSpecs });
+    /** Daftar material drawing (fitup_specs) diturunkan dari Material A/B semua joint, tanpa kembar. */
+    const fitupSpecsFromJoints = (rows) => {
+        const seen = new Map();
+        rows.forEach((row) => ['a', 'b'].forEach((side) => {
+            const spec = {
+                component_type: row[`mat_${side}_item`] || '',
+                material_spec: row[`mat_${side}_spec`] || '',
+                size: row[`mat_${side}_size`] || '',
+                schedule: row[`mat_${side}_sch`] || '',
+            };
+            if (!spec.component_type && !spec.material_spec && !spec.size) return;
+            const key = fitupSpecKey(spec);
+            if (!seen.has(key)) seen.set(key, spec);
+        }));
+        return Array.from(seen.values());
     };
 
     // Filter dan pencarian
@@ -363,6 +372,10 @@ export function EngineeringTab({
     // Modal Drawing
     const [showDrawingModal, setShowDrawingModal] = useState(false);
     const [selectedDrawing, setSelectedDrawing] = useState(null);
+    // Modal detail isometrik: tab aktif + data terkait dari /drawings/{id}/detail.
+    const [detailTab, setDetailTab] = useState('summary');
+    const drawingDetail = useDrawingDetail(selectedDrawing?.id);
+    useEffect(() => { setDetailTab('summary'); }, [selectedDrawing?.id]);
 
     // Modal Fit-Up Specs Terpisah (setelah drawing dibuat)
     const [fitupModalDrawing, setFitupModalDrawing] = useState(null);
@@ -374,27 +387,127 @@ export function EngineeringTab({
     // Form drawing baru / edit
     const [drawingForm, setDrawingForm] = useState(emptyDrawingForm);
     const [drawingFile, setDrawingFile] = useState(null);
+    // Bagian 4 form drawing: baris Joint & Welding (disimpan ke /drawings/{id}/joint-sheet).
+    const [jointRows, setJointRows] = useState([]);
+    const [jointErrors, setJointErrors] = useState({});
+    const [jointRowsLoading, setJointRowsLoading] = useState(false);
+    const jointSheetRequest = useRef(0);
+
+    const loadJointSheet = useCallback(async (drawingId) => {
+        const requestId = ++jointSheetRequest.current;
+        setJointRows([]);
+        setJointErrors({});
+        if (!drawingId) return;
+        setJointRowsLoading(true);
+        try {
+            const rows = await api.get(`/drawings/${drawingId}/joint-sheet`);
+            if (requestId !== jointSheetRequest.current) return;
+            setJointRows((Array.isArray(rows) ? rows : []).map((row) => {
+                const clean = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? '']));
+                return { ...clean, _key: newSheetKey(), id: row.id, joint_locked: Boolean(row.joint_locked), collapsed: true };
+            }));
+        } catch (err) {
+            if (requestId === jointSheetRequest.current) setDrawingError(err.message || 'Gagal memuat joint drawing.');
+        } finally {
+            if (requestId === jointSheetRequest.current) setJointRowsLoading(false);
+        }
+    }, []);
     const [drawingLoading, setDrawingLoading] = useState(false);
     const [drawingError, setDrawingError] = useState('');
     const [editingDrawing, setEditingDrawing] = useState(null);
     const [targetProjectId, setTargetProjectId] = useState('');
-    const [isoReportBusy, setIsoReportBusy] = useState(false);
 
     const canEdit = can(user, 'drawing.write');
 
-    // Escape menutup modal yang sedang terbuka (R-32)
-    const anyModalOpen = showDrawingModal || Boolean(selectedDrawing) || Boolean(fitupModalDrawing);
+    // Preview CAD/PDF di dalam halaman. PDF dan gambar ditampilkan; tipe lain
+    // (DWG, DXF, XLS, ZIP, ...) tetap diunduh karena browser tidak bisa menampilkannya.
+    const [filePreview, setFilePreview] = useState(null);
+    const [isoReportBusy, setIsoReportBusy] = useState(false);
+
+    // Link "Lihat Drawing" dari laporan ISO (#engineering?drawing=ID): buka detail drawing-nya.
+    useEffect(() => {
+        let pending = null;
+        try { pending = window.sessionStorage.getItem('pcm_open_drawing'); } catch (e) { pending = null; }
+        if (!pending || !Array.isArray(drawings) || drawings.length === 0) return;
+        const target = drawings.find((d) => String(d.id) === String(pending));
+        try { window.sessionStorage.removeItem('pcm_open_drawing'); } catch (e) { /* abaikan */ }
+        if (!target) {
+            notify('Drawing dari link tidak ditemukan atau Anda tidak punya akses.');
+            return;
+        }
+        if (target.project_id) setSelectedProjectId(String(target.project_id));
+        setSelectedDrawing(target);
+    }, [drawings]); // eslint-disable-line react-hooks/exhaustive-deps
+    const filePreviewRequest = useRef(0);
+    const filePreviewBlob = useRef(null);
+
+    const closeFilePreview = useCallback(() => {
+        filePreviewRequest.current += 1;
+        filePreviewBlob.current = null;
+        setFilePreview((current) => {
+            if (current?.url) URL.revokeObjectURL(current.url);
+            return null;
+        });
+    }, []);
+
+    /** Laporan project per ISO: langsung diunduh sebagai Excel, tanpa halaman preview. */
+    const downloadIsoReport = useCallback(async () => {
+        if (!selectedProjectId || selectedProjectId === 'unassigned') return;
+        setIsoReportBusy(true);
+        try {
+            const { blob, filename } = await api.fetchFile(`/projects/${selectedProjectId}/iso-report/excel`, `Laporan_ISO_${selectedProjectId}.xlsx`);
+            api.saveBlob(blob, filename);
+        } catch (err) {
+            notify(err.message || 'Gagal membuat laporan Excel project.');
+        } finally {
+            setIsoReportBusy(false);
+        }
+    }, [selectedProjectId]);
+
+
+    const openDrawingFile = useCallback(async (drawing) => {
+        const title = drawing.drawing_no || `drawing-${drawing.id}`;
+        const requestId = ++filePreviewRequest.current;
+        setFilePreview({ title, loading: true });
+        try {
+            const { blob, filename } = await api.fetchFile(`/drawings/${drawing.id}/file`, title);
+            if (requestId !== filePreviewRequest.current) return;
+            const type = (blob.type || '').split(';')[0];
+            if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+                setFilePreview(null);
+                api.saveBlob(blob, filename);
+                notify('Berkas ini tidak bisa dipreview di browser, jadi diunduh.');
+                return;
+            }
+            filePreviewBlob.current = { blob, filename };
+            setFilePreview({ title, filename, type, url: URL.createObjectURL(blob) });
+        } catch (err) {
+            if (requestId !== filePreviewRequest.current) return;
+            setFilePreview({ title, error: err.message || 'Gagal membuka berkas drawing.' });
+        }
+    }, []);
+
+    const downloadPreviewFile = () => {
+        if (filePreviewBlob.current) api.saveBlob(filePreviewBlob.current.blob, filePreviewBlob.current.filename);
+    };
+
+    // Escape menutup modal yang sedang terbuka (R-32), yang paling atas dulu
+    const anyModalOpen = showDrawingModal || Boolean(selectedDrawing) || Boolean(fitupModalDrawing) || Boolean(filePreview);
     useEffect(() => {
         if (!anyModalOpen) return undefined;
         const onKeyDown = (event) => {
-            if (event.key !== 'Escape') return;
-            if (fitupModalDrawing) setFitupModalDrawing(null);
+            // Esc yang sudah dipakai komponen lain (mis. menutup daftar SearchSelect) tidak menutup modal.
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            // Tandai sudah ditangani supaya Esc global (modalEscape.js) tidak ikut menutup modal di bawahnya.
+            event.preventDefault();
+            if (filePreview) closeFilePreview();
+            else if (fitupModalDrawing) setFitupModalDrawing(null);
             else if (selectedDrawing) setSelectedDrawing(null);
             else if (showDrawingModal) setShowDrawingModal(false);
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [anyModalOpen, selectedDrawing, showDrawingModal, fitupModalDrawing]);
+    }, [anyModalOpen, selectedDrawing, showDrawingModal, fitupModalDrawing, filePreview, closeFilePreview]);
 
     // Fit-Up Modal Handlers
     const handleOpenFitupModal = (drawing) => {
@@ -559,24 +672,12 @@ export function EngineeringTab({
     const [autoGenerateRemainingSheets, setAutoGenerateRemainingSheets] = useState(true);
 
     // Buka modal untuk input drawing baru
-    const downloadIsoReport = async () => {
-        if (!selectedProjectId || selectedProjectId === 'unassigned') return;
-        setIsoReportBusy(true);
-        try {
-            const { blob, filename } = await api.fetchFile(`/projects/${selectedProjectId}/iso-report/excel`, `Laporan_ISO_${selectedProjectId}.xlsx`);
-            api.saveBlob(blob, filename);
-        } catch (err) {
-            notify(err.message || 'Gagal membuat laporan Excel ISO.');
-        } finally {
-            setIsoReportBusy(false);
-        }
-    };
-
     const handleOpenCreateDrawing = (projectId = null) => {
         setEditingDrawing(null);
         setDrawingForm(emptyDrawingForm());
         setDrawingFile(null);
         setDrawingError('');
+        loadJointSheet(null);
         setAutoGenerateRemainingSheets(true);
         const chosenId = projectId || (selectedProjectId && selectedProjectId !== 'unassigned' ? selectedProjectId : '') || (projects[0]?.id ? String(projects[0].id) : '');
         setTargetProjectId(chosenId ? String(chosenId) : '');
@@ -651,6 +752,7 @@ export function EngineeringTab({
         });
         setDrawingFile(null);
         setDrawingError('');
+        loadJointSheet(drawing.id);
         setTargetProjectId(drawing.project_id ? String(drawing.project_id) : '');
         setShowDrawingModal(true);
     };
@@ -677,6 +779,24 @@ export function EngineeringTab({
             setDrawingError('Pilih project terlebih dahulu.');
             return;
         }
+        if (!String(drawingForm.line_no || '').trim()) {
+            setDrawingError('Pilih Line Service dari master atau ketik Line No baru; Line Number terisi otomatis.');
+            return;
+        }
+        if (drawingForm.create_line_service && !String(drawingForm.line_service || '').trim()) {
+            setDrawingError('Isi Service Name untuk line baru.');
+            return;
+        }
+        // Isian wajib joint dicek sebelum drawing disimpan agar tidak tersimpan setengah.
+        const jointCheck = validateJointRows(jointRows);
+        if (Object.keys(jointCheck).length > 0) {
+            setJointErrors(jointCheck);
+            setJointRows((prev) => prev.map((row, idx) => (
+                Object.keys(jointCheck).some((key) => key.startsWith(`joints.${idx}.`)) ? { ...row, collapsed: false } : row
+            )));
+            setDrawingError('Lengkapi isian joint yang ditandai merah di bagian 4.');
+            return;
+        }
         setDrawingLoading(true);
         try {
             const data = new FormData();
@@ -685,7 +805,10 @@ export function EngineeringTab({
             Object.keys(drawingForm).forEach((key) => {
                 if (key === 'material_spec' || key === 'size_range') return; // diturunkan dari fitup_specs
                 if (key === 'fitup_specs') {
-                    const validSpecs = (drawingForm.fitup_specs || []).filter(s => s.size || s.schedule || s.material_spec);
+                    // Joint yang sudah dimuat jadi sumber; drawing lama tanpa joint tetap memakai daftar tersimpan.
+                    const fromJoints = fitupSpecsFromJoints(jointRows);
+                    const validSpecs = (fromJoints.length ? fromJoints : (drawingForm.fitup_specs || []))
+                        .filter(s => s.size || s.schedule || s.material_spec);
                     data.append('fitup_specs', JSON.stringify(validSpecs));
                     if (validSpecs.length > 0 || editingDrawing) {
                         data.append('material_spec', validSpecs.map(s => s.material_spec).filter(Boolean).join(', '));
@@ -702,6 +825,13 @@ export function EngineeringTab({
                 }
             });
             data.append('project_id', targetProjectId);
+            // Nilai lama (data sebelum dropdown master) tidak ikut didaftarkan saat sekadar diedit.
+            const newParam = (options, field) => isNewParamValue(options, drawingForm[field])
+                && (!editingDrawing || String(drawingForm[field]).trim() !== String(editingDrawing[field] || '').trim());
+            const addPlantArea = newParam(plantAreaOptions, 'area');
+            const addDistribution = newParam(distributionTargetOptions, 'distributed_to');
+            if (addPlantArea) data.append('create_plant_area', '1');
+            if (addDistribution) data.append('create_distribution_target', '1');
             if (drawingFile) data.append('file', drawingFile);
 
             const token = api.getToken();
@@ -723,6 +853,7 @@ export function EngineeringTab({
                 const errData = await res.json().catch(() => ({}));
                 throw new Error(errData.message || 'Gagal menyimpan berkas drawing');
             }
+            const savedDrawing = await res.json().catch(() => null);
 
             const failedSheets = [];
             // Automasi Opsi B: Buat lembar berikutnya (Sheet 2..N) sebagai draft bersih jika checkbox aktif
@@ -789,9 +920,33 @@ export function EngineeringTab({
                 }
             }
 
+            // Bagian 4: joint & welding disimpan setelah drawing punya id (satu transaksi di server).
+            setJointErrors({});
+            const savedId = savedDrawing?.id || editingDrawing?.id;
+            if (savedId && (jointRows.length > 0 || editingDrawing)) {
+                try {
+                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows) });
+                } catch (err) {
+                    // Drawing sudah tersimpan: form beralih ke mode ubah agar joint bisa diperbaiki lalu disimpan ulang.
+                    if (!editingDrawing && savedDrawing) setEditingDrawing(savedDrawing);
+                    setJointErrors(err.errors || {});
+                    setJointRows((prev) => prev.map((row, idx) => (
+                        Object.keys(err.errors || {}).some((key) => key.startsWith(`joints.${idx}.`)) ? { ...row, collapsed: false } : row
+                    )));
+                    setDrawingError(`Data drawing tersimpan, tetapi joint belum tersimpan: ${err.message}`);
+                    if (failedSheets.length > 0) alert(`Sheet 1 tersimpan, tetapi sheet berikut gagal dibuat:\n${failedSheets.join('\n')}`);
+                    return;
+                }
+            }
+
             if (drawingForm.create_line_service) {
                 api.get('/line-services')
                     .then((res) => setLineServices(Array.isArray(res) ? res : []))
+                    .catch(() => {});
+            }
+            if (addPlantArea || addDistribution) {
+                api.get('/system-parameters')
+                    .then((res) => setSystemParameters(Array.isArray(res) ? res : []))
                     .catch(() => {});
             }
             setShowDrawingModal(false);
@@ -1232,6 +1387,18 @@ export function EngineeringTab({
                             </PcmSelect>
                         )}
 
+                        {selectedProjectId && selectedProjectId !== 'unassigned' && (
+                            <button
+                                type="button"
+                                className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap"
+                                onClick={downloadIsoReport}
+                                disabled={isoReportBusy}
+                                title="Unduh laporan ISO project ke Excel"
+                            >
+                                {isoReportBusy ? 'Membuat Excel...' : 'Laporan Project'}
+                            </button>
+                        )}
+
                         {canEdit && (
                             <button
                                 type="button"
@@ -1243,20 +1410,6 @@ export function EngineeringTab({
                                 <span>Tambah Drawing</span>
                             </button>
                         )}
-
-                        {selectedProjectId && selectedProjectId !== 'unassigned' && (
-                            <button
-                                type="button"
-                                className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
-                                disabled={isoReportBusy}
-                                onClick={downloadIsoReport}
-                                title="Cetak laporan ISO project ke Excel langsung, tanpa preview"
-                            >
-                                <IconDownload size="sm" />
-                                <span>{isoReportBusy ? 'Preparing...' : 'Project Report'}</span>
-                            </button>
-                        )}
                     </div>
 
                     <div className="pcm-card">
@@ -1264,29 +1417,14 @@ export function EngineeringTab({
                             <table className="table table-hover align-middle pcm-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th scope="col" className="text-center" style={{ width: '85px' }}>
-                                            <span className="pcm-th-title">Revision</span>
-                                        </th>
-                                        <th scope="col" className="text-center" style={{ minWidth: '180px' }}>
+                                        <th scope="col" className="text-center" style={{ width: canEdit ? '50%' : '60%' }}>
                                             <span className="pcm-th-title">Drawing Number</span>
                                         </th>
-                                        <th scope="col" className="text-center" style={{ minWidth: '170px' }}>
-                                            <span className="pcm-th-title">Line No &amp; Service</span>
-                                        </th>
-                                        <th scope="col" className="text-center" style={{ minWidth: '150px' }}>
-                                            <span className="pcm-th-title">Fit-Up Specs</span>
-                                        </th>
-                                        <th scope="col" className="text-center" style={{ width: '90px' }}>
-                                            <span className="pcm-th-title">Joints</span>
-                                        </th>
-                                        <th scope="col" className="text-center" style={{ width: '110px' }}>
-                                            <span className="pcm-th-title">CAD / PDF</span>
-                                        </th>
-                                        <th scope="col" className="text-center" style={{ width: '100px' }}>
-                                            <span className="pcm-th-title">Status</span>
+                                        <th scope="col" className="text-center" style={{ width: canEdit ? '25%' : '40%' }}>
+                                            <span className="pcm-th-title">File PDF</span>
                                         </th>
                                         {canEdit && (
-                                            <th scope="col" className="text-center" style={{ minWidth: '170px' }}>
+                                            <th scope="col" className="text-center" style={{ width: '25%' }}>
                                                 <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
@@ -1295,132 +1433,64 @@ export function EngineeringTab({
                                 <tbody>
                                     {activeFolderDrawings.length === 0 ? (
                                         <tr>
-                                            <td colSpan={canEdit ? 8 : 7} className="py-5 text-center">
+                                            <td colSpan={canEdit ? 3 : 2} className="py-5 text-center">
                                                 <div className="pcm-state border-0 bg-transparent py-4">
                                                     <span className="pcm-state__icon"><IconFile size="lg" /></span>
                                                     <p className="pcm-state__title">Belum ada drawing di project ini</p>
                                                     <p className="pcm-state__text">
-                                                        Use the button above to add the first isometric drawing to this folder.
+                                                        Gunakan tombol Tambah Drawing untuk menambahkan drawing isometrik pertama.
                                                     </p>
                                                 </div>
                                             </td>
                                         </tr>
                                     ) : (
-                                        activeFolderDrawings.map((d, idx) => {
-                                            let specs = [];
-                                            if (Array.isArray(d.fitup_specs)) specs = d.fitup_specs;
-                                            else if (typeof d.fitup_specs === 'string') {
-                                                try { specs = JSON.parse(d.fitup_specs); } catch (e) { specs = []; }
-                                            }
-                                            const specCount = specs.length;
-
-                                            return (
-                                                <tr
-                                                    key={d.id || idx}
-                                                    onClick={() => setSelectedDrawing(d)}
-                                                    style={{ cursor: 'pointer' }}
-                                                    title="Klik baris untuk melihat spesifikasi lengkap"
-                                                >
-                                                    <td className="text-center font-monospace">
-                                                        <span className="pcm-chip pcm-chip--neutral pcm-code" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }}>
-                                                            {d.rev != null ? `Rev ${d.rev}` : '-'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="text-center">
-                                                        <div className="pcm-table-cell-2line fw-bold pcm-code text-center mx-auto" style={{ fontSize: '0.8125rem', color: '#0f172a' }}>
-                                                            {d.drawing_no}
+                                        activeFolderDrawings.map((d, idx) => (
+                                            /* Tabel ringkas: detail lengkap (revisi, line, fit-up, joint, status, Excel)
+                                               ada di modal yang terbuka saat baris diklik. */
+                                            <tr
+                                                key={d.id || idx}
+                                                className="pcm-row-link"
+                                                onClick={() => setSelectedDrawing(d)}
+                                                title="Klik untuk melihat detail isometrik"
+                                            >
+                                                <td className="text-center">
+                                                    <div className="fw-bold pcm-code" style={{ fontSize: '0.875rem', color: '#0f172a' }}>
+                                                        {d.drawing_no}
+                                                    </div>
+                                                    {!selectedProjectId && (
+                                                        <div className="mt-1">
+                                                            <span className="pcm-chip pcm-chip--neutral pcm-code" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.4rem', border: '1px solid #cbd5e1', backgroundColor: '#ffffff' }}>
+                                                                {projectMap[d.project_id]?.name || (d.project_id ? `Project #${d.project_id}` : 'Unassigned')}
+                                                            </span>
                                                         </div>
-                                                        <div className="pcm-cell-sub small text-muted">
-                                                            {d.sheet || 'Sheet 1 of 1'}
-                                                        </div>
-                                                        {!selectedProjectId && (
-                                                            <div className="mt-1">
-                                                                <span className="pcm-chip pcm-chip--neutral pcm-code" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.4rem', border: '1px solid #cbd5e1', backgroundColor: '#ffffff' }}>
-                                                                    {projectMap[d.project_id]?.name || (d.project_id ? `Project #${d.project_id}` : 'Unassigned')}
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="text-center">
-                                                        <div className="pcm-code fw-bold text-dark" style={{ fontSize: '0.8125rem' }}>
-                                                            {d.line_no || '-'}
-                                                        </div>
-                                                        {d.line_service && (
-                                                            <div className="pcm-cell-sub small text-truncate mx-auto" style={{ maxWidth: '180px' }} title={d.line_service}>
-                                                                {d.line_service}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                                                    )}
+                                                </td>
+                                                <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                                                    {d.scan_path ? (
                                                         <button
                                                             type="button"
-                                                            className="btn btn-outline-secondary btn-sm px-2.5 py-1"
-                                                            style={{ fontSize: '0.75rem', borderRadius: '4px' }}
-                                                            onClick={() => handleOpenFitupModal(d)}
-                                                            title="Manage Fit-Up Specifications for this drawing"
+                                                            className="btn btn-outline-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
+                                                            style={{ height: '2rem' }}
+                                                            onClick={() => openDrawingFile(d)}
+                                                            title="Lihat berkas drawing"
                                                         >
-                                                            {specCount > 0 ? `${specCount} Specs` : '+ Input Fit-Up'}
+                                                            <IconFile size="sm" />
+                                                            <span>Lihat File</span>
                                                         </button>
-                                                    </td>
-                                                    <td className="text-center font-monospace" style={{ fontSize: '0.8125rem' }}>
-                                                        <span className="fw-bold text-dark">
-                                                            {d.total_joints ? `${d.total_joints} J` : '-'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="text-center">
-                                                        {d.scan_path ? (
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-outline-primary btn-sm px-2 py-1"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    api.download(`/drawings/${d.id}/file`, d.drawing_no || `drawing-${d.id}`).catch((err) => notify(err.message || 'Gagal membuka berkas drawing.'));
-                                                                }}
-                                                            >
-                                                                <IconFile size="sm" />
-                                                                <span>CAD/PDF</span>
-                                                            </button>
-                                                        ) : (
-                                                            <span className="pcm-cell-sub">Tanpa file</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="text-center">
-                                                        <span className={`pcm-chip ${d.status === 'active' ? 'pcm-chip--success' : 'pcm-chip--warning'}`}>
-                                                            {d.status || 'active'}
-                                                        </span>
-                                                    </td>
-                                                    {canEdit && (
-                                                        <td className="text-center text-nowrap" onClick={(e) => e.stopPropagation()}>
-                                                            <div className="d-inline-flex align-items-center justify-content-center gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-primary btn-sm px-3 py-1.5 fw-bold"
-                                                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        handleOpenEditDrawing(d);
-                                                                    }}
-                                                                    title="Ubah Drawing"
-                                                                >
-                                                                    Ubah
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-danger btn-sm px-3 py-1.5 fw-bold"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        handleDeleteDrawing(d.id);
-                                                                    }}
-                                                                    title="Hapus Drawing"
-                                                                >
-                                                                    Hapus
-                                                                </button>
-                                                            </div>
-                                                        </td>
+                                                    ) : (
+                                                        <span className="pcm-cell-sub">Tanpa file</span>
                                                     )}
-                                                </tr>
-                                            );
-                                        })
+                                                </td>
+                                                {canEdit && (
+                                                    <td className="text-center text-nowrap pcm-action-cell" onClick={(e) => e.stopPropagation()}>
+                                                        <ActionGroup>
+                                                            <EditAction onClick={() => handleOpenEditDrawing(d)} title="Edit Drawing" />
+                                                            <DeleteAction onClick={() => handleDeleteDrawing(d.id)} title="Hapus Drawing" />
+                                                        </ActionGroup>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        ))
                                     )}
                                 </tbody>
                             </table>
@@ -1493,7 +1563,7 @@ export function EngineeringTab({
                             <div className="modal-header py-3 px-4">
                                 <div>
                                     <h2 className="h4 fw-bold text-dark mb-0" id="pcm-drawing-modal-title">
-                                        {editingDrawing ? 'Ubah Drawing Isometrik' : 'Tambah Drawing Isometrik'}
+                                        {editingDrawing ? 'Edit Drawing Isometrik' : 'Tambah Drawing Isometrik'}
                                     </h2>
                                 </div>
                                 <button
@@ -1515,7 +1585,7 @@ export function EngineeringTab({
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
                                             <label className="form-label pcm-form-label" htmlFor="pcm-dwg-service">
-                                                Line Service (Master Acuan)
+                                                Line Service (Master Acuan) <span className="text-danger">*</span>
                                             </label>
                                             <SearchSelect
                                                 value={drawingForm.create_line_service ? `new:${drawingForm.line_no}` : (drawingForm.line_service_id || '')}
@@ -1547,40 +1617,36 @@ export function EngineeringTab({
                                                         ...drawingForm,
                                                         line_service_id: sId,
                                                         create_line_service: '',
-                                                        line_service: chosen ? chosen.service_name : drawingForm.line_service,
-                                                        line_no: chosen ? chosen.line_no : drawingForm.line_no,
+                                                        // Line Number selalu mengikuti master Line Service (tidak diketik manual).
+                                                        line_service: chosen ? chosen.service_name : '',
+                                                        line_no: chosen ? chosen.line_no : '',
                                                         drawing_no: autoDrawingNo || drawingForm.drawing_no
                                                     });
                                                 }}
                                                 options={drawingForm.create_line_service
                                                     ? [...lineServiceOptions, { value: `new:${drawingForm.line_no}`, label: `${drawingForm.line_no} (baru)` }]
                                                     : lineServiceOptions}
-                                                placeholder="Cari Atau Ketik Line No Baru"
+                                                placeholder="Pilih Line Service Atau Ketik Line No Baru"
                                                 allowCustom
                                                 ariaLabel="Line Service Master Reference"
+                                                inputId="pcm-dwg-service"
                                             />
-                                            {drawingForm.create_line_service && (
-                                                <div className="form-text">
-                                                    Line baru, akan ditambahkan ke master Line Service saat drawing disimpan.
-                                                </div>
-                                            )}
                                         </div>
 
                                         <div className="col-12 col-md-6">
                                             <label className="form-label pcm-form-label" htmlFor="pcm-dwg-line">
-                                                Line Number <span className="text-danger">*</span>
+                                                Line Number
                                             </label>
                                             <input
                                                 id="pcm-dwg-line"
                                                 type="text"
-                                                required
-                                                className="form-control form-control-sm pcm-code"
-                                                placeholder="Pilih dari master Line Service di atas atau isi manual"
+                                                readOnly
+                                                tabIndex={-1}
+                                                aria-readonly="true"
+                                                className="form-control form-control-sm pcm-code fw-bold"
+                                                style={{ background: 'var(--pcm-canvas)', cursor: 'default' }}
+                                                placeholder="Otomatis"
                                                 value={drawingForm.line_no}
-                                                onChange={(e) => setDrawingForm({
-                                                    ...drawingForm,
-                                                    line_no: drawingForm.create_line_service ? e.target.value.toUpperCase() : e.target.value,
-                                                })}
                                             />
                                         </div>
 
@@ -1617,7 +1683,7 @@ export function EngineeringTab({
                                                 type="text"
                                                 required
                                                 className="form-control form-control-sm pcm-code"
-                                                placeholder="e.g. JOB-M-15-AREA-AB-SHT1"
+                                                placeholder="Isi Nomor Drawing Isometrik"
                                                 value={drawingForm.drawing_no}
                                                 onChange={(e) => setDrawingForm({ ...drawingForm, drawing_no: e.target.value })}
                                             />
@@ -1683,6 +1749,7 @@ export function EngineeringTab({
                                             </label>
                                             <PcmSelect
                                                 id="pcm-dwg-rev"
+                                                placeholder="Pilih Nomor Revisi"
                                                 value={drawingForm.rev}
                                                 onChange={(e) => setDrawingForm({ ...drawingForm, rev: e.target.value })}
                                             >
@@ -1703,7 +1770,7 @@ export function EngineeringTab({
                                                 type="text"
                                                 required
                                                 className="form-control form-control-sm"
-                                                placeholder="e.g. Process Piping Main Header"
+                                                placeholder="Isi Judul Drawing"
                                                 value={drawingForm.title}
                                                 onChange={(e) => setDrawingForm({ ...drawingForm, title: e.target.value })}
                                             />
@@ -1715,12 +1782,13 @@ export function EngineeringTab({
                                             </label>
                                             <SearchSelect
                                                 value={drawingForm.area || ''}
-                                                onChange={(val) => setDrawingForm({ ...drawingForm, area: val })}
-                                                options={plantAreaOptions}
-                                                placeholder="Pilih plant area..."
+                                                onChange={(val) => setDrawingForm({ ...drawingForm, area: findParamOption(plantAreaOptions, val)?.value ?? String(val || '').trim() })}
+                                                options={withNewParamOption(plantAreaOptions, drawingForm.area)}
+                                                placeholder="Pilih Atau Ketik Plant Area Baru"
                                                 allowCustom
                                                 ariaLabel="Plant Area"
                                             />
+
                                         </div>
 
                                         <div className="col-12 col-md-4">
@@ -1729,12 +1797,13 @@ export function EngineeringTab({
                                             </label>
                                             <SearchSelect
                                                 value={drawingForm.distributed_to || ''}
-                                                onChange={(val) => setDrawingForm({ ...drawingForm, distributed_to: val })}
-                                                options={distributionTargetOptions}
-                                                placeholder="Pilih tujuan distribusi..."
+                                                onChange={(val) => setDrawingForm({ ...drawingForm, distributed_to: findParamOption(distributionTargetOptions, val)?.value ?? String(val || '').trim() })}
+                                                options={withNewParamOption(distributionTargetOptions, drawingForm.distributed_to)}
+                                                placeholder="Pilih Atau Ketik Tujuan Distribusi Baru"
                                                 allowCustom
                                                 ariaLabel="Distribution Target"
                                             />
+
                                         </div>
                                     </div>
                                 </div>
@@ -1813,7 +1882,7 @@ export function EngineeringTab({
                                                                         updated[sIdx] = { ...updated[sIdx], spool_no: val };
                                                                         setDrawingForm({ ...drawingForm, spool_data: updated });
                                                                     }}
-                                                                    placeholder="SP-01"
+                                                                    placeholder="Isi Nomor Spool"
                                                                 />
                                                             </div>
                                                             <div className="col-6">
@@ -1863,143 +1932,25 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
-                                {/* Bagian 4: Spesifikasi Pipa & Fit-Up Specs (Terhubung Langsung ke Master Material & Master Diameter) */}
-                                <div className="pcm-form-section">
-                                    <div className="d-flex align-items-center justify-content-between mb-2">
-                                        <div className="pcm-form-section__title mb-0">4. Material Specification &amp; Pipe Diameter</div>
-                                        <span className="badge" style={{ backgroundColor: '#1e40af', color: '#ffffff' }}>
-                                            {(drawingForm.fitup_specs || []).length} Specs Selected
-                                        </span>
-                                    </div>
-
-                                    {/* Picker Master Data */}
-                                    <div className="p-3 border rounded bg-light mb-3">
-                                        <div className="row g-2 align-items-end flex-nowrap" style={{ minWidth: '780px' }}>
-                                            <div style={{ flex: '1 1 24%', minWidth: '170px' }}>
-                                                <label className="form-label small fw-bold mb-1 text-nowrap">Component Type (Master)</label>
-                                                <SearchSelect
-                                                    value={quickCompType}
-                                                    onChange={(val) => {
-                                                        setQuickCompType(val || 'Pipe');
-                                                        setQuickMatSpec('');
-                                                        setQuickNps('');
-                                                        setQuickSchedule('');
-                                                    }}
-                                                    options={componentTypeOptions}
-                                                    placeholder="Pilih jenis..."
-                                                    allowCustom={false}
-                                                    ariaLabel="Component Type"
-                                                />
-                                            </div>
-                                            <div style={{ flex: '1 1 26%', minWidth: '180px' }}>
-                                                <label className="form-label small fw-bold mb-1 text-nowrap">Material Specification</label>
-                                                <SearchSelect
-                                                    value={quickMatSpec}
-                                                    onChange={(val) => {
-                                                        setQuickMatSpec(val);
-                                                        setQuickNps('');
-                                                        setQuickSchedule('');
-                                                    }}
-                                                    options={materialSpecOptions}
-                                                    placeholder="Pilih spesifikasi..."
-                                                    allowCustom={false}
-                                                    ariaLabel="Material Specification"
-                                                />
-                                            </div>
-                                            <div style={{ flex: '1 1 18%', minWidth: '130px' }}>
-                                                <label className="form-label small fw-bold mb-1 text-nowrap">Size (NPS)</label>
-                                                <SearchSelect
-                                                    value={quickNps}
-                                                    onChange={(val) => {
-                                                        setQuickNps(val);
-                                                        setQuickSchedule('');
-                                                    }}
-                                                    options={npsSelectOptions}
-                                                    placeholder="Pilih ukuran..."
-                                                    allowCustom={false}
-                                                    ariaLabel="Nominal Size NPS"
-                                                />
-                                            </div>
-                                            <div style={{ flex: '1 1 20%', minWidth: '140px' }}>
-                                                <label className="form-label small fw-bold mb-1 text-nowrap">Schedule / Rating</label>
-                                                <SearchSelect
-                                                    value={quickSchedule}
-                                                    onChange={(val) => setQuickSchedule(val)}
-                                                    options={availableSchedulesFor(quickNps, quickCompType, quickMatSpec)}
-                                                    placeholder="Pilih schedule..."
-                                                    allowCustom={false}
-                                                    ariaLabel="Pipe Schedule"
-                                                />
-                                            </div>
-                                            <div style={{ flex: '0 0 auto', width: '105px' }}>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-primary btn-sm fw-bold w-100 text-nowrap"
-                                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                                    onClick={handleAddQuickSpec}
-                                                    disabled={!quickNps && !quickMatSpec}
-                                                >
-                                                    + Tambah
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Tabel Ringkas Spec Drawing Terpilih */}
-                                    {(drawingForm.fitup_specs || []).length > 0 && (
-                                        <div className="table-responsive border rounded bg-white">
-                                            <table className="table table-sm align-middle pcm-table mb-0">
-                                                <thead>
-                                                    <tr>
-                                                        <th className="ps-3 text-start" style={{ width: '140px' }}>Type</th>
-                                                        <th className="text-start">Material Specification</th>
-                                                        <th className="text-center" style={{ width: '110px' }}>Size (NPS)</th>
-                                                        <th className="text-center" style={{ width: '120px' }}>Schedule</th>
-                                                        <th className="text-center" style={{ width: '70px' }}>Aksi</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {(drawingForm.fitup_specs || []).map((spec, idx) => (
-                                                        <tr key={idx}>
-                                                            <td className="ps-3">
-                                                                <span
-                                                                    className="pcm-chip fw-bold border"
-                                                                    style={{ ...getComponentBadgeStyle(spec.component_type || 'Pipe'), fontSize: '0.6875rem', padding: '0.15rem 0.5rem' }}
-                                                                >
-                                                                    {spec.component_type || 'Pipe'}
-                                                                </span>
-                                                            </td>
-                                                            <td className="fw-semibold pcm-code text-dark">{spec.material_spec || '-'}</td>
-                                                            <td className="text-center pcm-code fw-bold text-dark">{spec.size || '-'}</td>
-                                                            <td className="text-center pcm-code text-dark">{spec.schedule || '-'}</td>
-                                                            <td className="text-center">
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-link text-danger p-0 fw-bold fs-6"
-                                                                    onClick={() => handleRemoveQuickSpec(idx)}
-                                                                    title="Hapus spesifikasi ini"
-                                                                >
-                                                                    &times;
-                                                                </button>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
+                                <DrawingJointSheet
+                                    rows={jointRows}
+                                    setRows={setJointRows}
+                                    spoolOptions={(drawingForm.spool_data || []).map((sp) => sp.spool_no).filter(Boolean)}
+                                    materialStandards={materialStandards}
+                                    materialIndex={materialIndex}
+                                    canAddMaster={canEdit}
+                                    onMasterAdded={(kind, saved) => (kind === 'material'
+                                        ? setMaterialStandards((prev) => [...prev, saved])
+                                        : setPipeStandards((prev) => [...prev, saved]))}
+                                    pipeStandards={pipeStandards}
+                                    systemParameters={systemParameters}
+                                    errors={jointErrors}
+                                    setErrors={setJointErrors}
+                                    loading={jointRowsLoading}
+                                />
                             </div>
 
                             <div className="modal-footer d-flex justify-content-end gap-2">
-                                <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm px-3 py-1.5 fw-bold"
-                                    style={{ backgroundColor: '#475569', borderColor: '#334155', color: '#ffffff' }}
-                                    onClick={() => setShowDrawingModal(false)}
-                                >
-                                    Batal
-                                </button>
                                 <button
                                     type="submit"
                                     className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
@@ -2132,7 +2083,7 @@ export function EngineeringTab({
                                                         });
                                                     }}
                                                     options={componentTypeOptions}
-                                                    placeholder="Pilih jenis..."
+                                                    placeholder="Pilih Jenis Komponen"
                                                     allowCustom={false}
                                                     ariaLabel="Component Type"
                                                 />
@@ -2153,7 +2104,7 @@ export function EngineeringTab({
                                                         .filter((std) => !fitupForm.component_type || strcasecmp_clean(std.category) === strcasecmp_clean(fitupForm.component_type))
                                                         .map((std) => ({ value: std.specification || std.code, label: std.specification || std.code }))
                                                     }
-                                                    placeholder="Pilih spesifikasi..."
+                                                    placeholder="Pilih Spesifikasi Material"
                                                     allowCustom={false}
                                                     ariaLabel="Material Specification"
                                                 />
@@ -2164,7 +2115,7 @@ export function EngineeringTab({
                                                     value={fitupForm.size}
                                                     onChange={(val) => setFitupForm({ ...fitupForm, size: val, schedule: '' })}
                                                     options={npsSelectOptions}
-                                                    placeholder="Pilih ukuran..."
+                                                    placeholder="Pilih Ukuran (NPS)"
                                                     allowCustom={false}
                                                     ariaLabel="Size NPS"
                                                 />
@@ -2175,7 +2126,7 @@ export function EngineeringTab({
                                                     value={fitupForm.schedule}
                                                     onChange={(val) => setFitupForm({ ...fitupForm, schedule: val })}
                                                     options={availableSchedulesFor(fitupForm.size, fitupForm.component_type, fitupForm.material_spec)}
-                                                    placeholder="Pilih schedule..."
+                                                    placeholder="Pilih Schedule"
                                                     allowCustom={false}
                                                     ariaLabel="Pipe Schedule"
                                                 />
@@ -2247,6 +2198,11 @@ export function EngineeringTab({
                             </div>
 
                             <div className="modal-body">
+                                <DrawingDetailTabbar active={detailTab} onChange={setDetailTab} detail={drawingDetail.detail} />
+                                {detailTab === 'joints' && <DrawingJointsTab {...drawingDetail} />}
+                                {detailTab === 'material' && <DrawingMaterialTab {...drawingDetail} />}
+                                {detailTab === 'documents' && <DrawingDocumentsTab {...drawingDetail} />}
+                                {detailTab === 'summary' && (<>
                                 <div className="row g-3">
                                     {/* Baris 1: Identitas Pokok & Lokasi (3 Kolom) */}
                                     <div className="col-12 col-md-4">
@@ -2310,6 +2266,8 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
+                                <DrawingSummaryExtra drawing={selectedDrawing} {...drawingDetail} />
+
                                 {/* Fit-Up Specifications Table */}
                                 {(() => {
                                     let vSpecs = [];
@@ -2371,7 +2329,7 @@ export function EngineeringTab({
                                         <span className="pcm-form-label d-block">Drawing Software File</span>
                                         <small className="pcm-cell-sub">
                                             {selectedDrawing.scan_path
-                                                ? selectedDrawing.scan_path.split('/').pop()
+                                                ? (selectedDrawing.scan_original_name || selectedDrawing.scan_path.split('/').pop())
                                                 : 'Belum ada file CAD/PDF'}
                                         </small>
                                     </div>
@@ -2380,17 +2338,18 @@ export function EngineeringTab({
                                             type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
                                             style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                            onClick={() => api.download(`/drawings/${selectedDrawing.id}/file`, selectedDrawing.drawing_no || `drawing-${selectedDrawing.id}`).catch((err) => notify(err.message || 'Gagal membuka berkas drawing.'))}
+                                            onClick={() => openDrawingFile(selectedDrawing)}
                                         >
                                             Open CAD/PDF File
                                         </button>
                                     )}
                                 </div>
+                                </>)}
                             </div>
 
-                            <div className="modal-footer d-flex justify-content-between">
-                                <div>
-                                    {canEdit && (
+                            <div className="modal-footer d-flex justify-content-end gap-2">
+                                {canEdit && (
+                                    <>
                                         <button
                                             type="button"
                                             className="btn btn-danger btn-sm px-3 py-1.5 fw-bold"
@@ -2398,18 +2357,6 @@ export function EngineeringTab({
                                         >
                                             Hapus Drawing
                                         </button>
-                                    )}
-                                </div>
-                                <div className="d-flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        className="btn btn-secondary btn-sm px-3 py-1.5 fw-bold"
-                                        style={{ backgroundColor: '#475569', borderColor: '#334155', color: '#ffffff' }}
-                                        onClick={() => setSelectedDrawing(null)}
-                                    >
-                                        Tutup
-                                    </button>
-                                    {canEdit && (
                                         <button
                                             type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
@@ -2420,15 +2367,17 @@ export function EngineeringTab({
                                                 handleOpenEditDrawing(dwg);
                                             }}
                                         >
-                                            Ubah Drawing
+                                            Edit Drawing
                                         </button>
-                                    )}
-                                </div>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </div>
                 </div>
             )}
+
+            <FilePreviewModal preview={filePreview} onClose={closeFilePreview} onDownload={downloadPreviewFile} />
         </div>
     );
 }

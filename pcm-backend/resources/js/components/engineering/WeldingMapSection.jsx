@@ -17,6 +17,7 @@ import {
     resolveAttributeLabel,
     sizeWithinRange
 } from './materialCascade';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 /* --------------------------------------------------------------------------
  * Helper: parsing & format
@@ -919,7 +920,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             <span className="pcm-th-title">Location</span>
                                         </th>
                                         {canEdit && (
-                                            <th className="text-center" style={{ width: '140px' }}>
+                                            <th className="text-center" style={{ width: '104px' }}>
                                                 <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
@@ -1104,39 +1105,11 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                                 </span>
                                                                             </td>
                                                                             {canEdit && (
-                                                                                <td className="text-center" style={{ width: '140px' }} onClick={(e) => e.stopPropagation()}>
-                                                                                    <div className="d-inline-flex gap-1.5 justify-content-center">
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            className="pcm-chip fw-bold border-0"
-                                                                                            style={{
-                                                                                                backgroundColor: '#1e40af',
-                                                                                                color: '#ffffff',
-                                                                                                cursor: 'pointer',
-                                                                                                lineHeight: 1.4,
-                                                                                                padding: '.25rem .7rem',
-                                                                                                fontSize: '.8125rem'
-                                                                                            }}
-                                                                                            onClick={() => handleOpenModal(m)}
-                                                                                        >
-                                                                                            Ubah
-                                                                                        </button>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            className="pcm-chip fw-bold border-0"
-                                                                                            style={{
-                                                                                                backgroundColor: '#dc2626',
-                                                                                                color: '#ffffff',
-                                                                                                cursor: 'pointer',
-                                                                                                lineHeight: 1.4,
-                                                                                                padding: '.25rem .7rem',
-                                                                                                fontSize: '.8125rem'
-                                                                                            }}
-                                                                                            onClick={() => handleDelete(m.id)}
-                                                                                        >
-                                                                                            Hapus
-                                                                                        </button>
-                                                                                    </div>
+                                                                                <td className="text-center text-nowrap pcm-action-cell" style={{ width: '104px' }} onClick={(e) => e.stopPropagation()}>
+                                                                                    <ActionGroup>
+                                                                                        <EditAction onClick={() => handleOpenModal(m)} title="Ubah" />
+                                                                                        <DeleteAction onClick={() => handleDelete(m.id)} title="Hapus" />
+                                                                                    </ActionGroup>
                                                                                 </td>
                                                                             )}
                                                                             <td className="text-center" style={{ width: '70px' }}>&nbsp;</td>

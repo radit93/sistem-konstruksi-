@@ -4009,6 +4009,104 @@ a:active,
     font-size: .75rem;
 }
 
+/* Kolom Aksi tabel: tombol ikon (ActionIcons.jsx), satu ukuran untuk semua modul. */
+.pcm-icon-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: .375rem;
+    vertical-align: middle;
+}
+
+.pcm-icon-actions--center {
+    justify-content: center;
+}
+
+.pcm-icon-actions--end {
+    justify-content: flex-end;
+}
+
+/* Tombol teks yang berbagi sel Aksi (Detail, Dokumen, Jadwal, ...) mengikuti tinggi ikon. */
+.pcm-icon-actions > button:not(.pcm-icon-action),
+.pcm-icon-actions > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    margin: 0 !important;
+}
+
+.pcm-action-cell {
+    vertical-align: middle;
+}
+
+.pcm-icon-action {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid;
+    border-radius: var(--pcm-radius-control);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.pcm-icon-action svg {
+    display: block;
+    flex: 0 0 auto;
+}
+
+/* Palet website: ubah = biru PCM, hapus = garis merah; keduanya penuh saat disorot. */
+.pcm-icon-action--edit {
+    border-color: var(--pcm-primary);
+    background: var(--pcm-surface);
+    color: var(--pcm-primary);
+}
+
+.pcm-icon-action--delete {
+    border-color: var(--pcm-danger);
+    background: var(--pcm-surface);
+    color: var(--pcm-danger);
+}
+
+.pcm-icon-action--edit:hover:not(:disabled) {
+    border-color: var(--pcm-primary);
+    background: var(--pcm-primary);
+    color: #ffffff;
+}
+
+.pcm-icon-action--delete:hover:not(:disabled) {
+    border-color: var(--pcm-danger);
+    background: var(--pcm-danger);
+    color: #ffffff;
+}
+
+/* Baris tabel yang membuka detail saat diklik. */
+.pcm-row-link {
+    cursor: pointer;
+}
+
+.pcm-row-link > td {
+    height: 3.5rem;
+    vertical-align: middle;
+}
+
+.pcm-row-link:hover > td {
+    background: #eff6ff;
+}
+
+.pcm-icon-action:focus-visible {
+    outline: 2px solid var(--pcm-primary);
+    outline-offset: 2px;
+}
+
+.pcm-icon-action:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
 .pcm-table-wrap {
     overflow-x: auto;
 }

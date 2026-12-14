@@ -18,6 +18,7 @@ import {
     fitupQcLabel,
 } from './ConstructionChecklist';
 import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
+import { ActionGroup, EditAction } from './ActionIcons';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
@@ -130,7 +131,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                                 <th>Fit-up / Weld</th>
                                 <th>Status</th>
                                 <th>Repair</th>
-                                <th className="text-end pe-3">Aksi</th>
+                                <th className="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -153,19 +154,14 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                                     </td>
                                     <td><JointStatusChip status={j.status} /></td>
                                     <td><RepairChip joint={j} /></td>
-                                    <td className="text-end pe-3">
-                                        {canEdit ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => openEdit(j)}
-                                                className="btn btn-sm btn-outline-primary"
-                                                title="Ubah status, welder, dan checklist joint"
-                                            >
-                                                Ubah
-                                            </button>
-                                        ) : (
-                                            <span className="pcm-cell-sub">-</span>
-                                        )}
+                                    <td className="text-center text-nowrap pcm-action-cell">
+                                        <ActionGroup>
+                                            {canEdit ? (
+                                                <EditAction onClick={() => openEdit(j)} title="Ubah status, welder, dan checklist joint" />
+                                            ) : (
+                                                <span className="pcm-cell-sub">-</span>
+                                            )}
+                                        </ActionGroup>
                                     </td>
                                 </tr>
                             ))}

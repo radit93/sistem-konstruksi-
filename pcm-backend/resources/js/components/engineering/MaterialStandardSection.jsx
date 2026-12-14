@@ -4,6 +4,7 @@ import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 const naturalCompare = (a, b) => String(a).localeCompare(String(b), undefined, {
     numeric: true,
@@ -866,7 +867,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                              <span className="pcm-th-title" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>Size Range</span>
                                          </th>
                                          {canEdit && (
-                                             <th className="text-center pe-3 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                                             <th className="text-center text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                                                  <span className="pcm-th-title" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>Aksi</span>
                                              </th>
                                          )}
@@ -941,26 +942,12 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                         )}
                                                     </td>
                                                     {canEdit && (
-                                                        <td className="text-center pe-2 text-nowrap">
-                                                            <div className="d-inline-flex align-items-center justify-content-center gap-1">
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-primary btn-sm px-2 py-0.5 fw-bold"
-                                                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.75rem' }}
-                                                                    onClick={() => handleOpenModal(s)}
-                                                                >
-                                                                    Ubah
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-danger btn-sm px-2 py-0.5 fw-bold"
-                                                                    style={{ fontSize: '0.75rem' }}
-                                                                    onClick={() => handleDelete(s.id)}
-                                                                >
-                                                                    Hapus
-                                                                </button>
-                                                                </div>
-                                                                </td>
+                                                        <td className="text-center text-nowrap pcm-action-cell">
+                                                            <ActionGroup>
+                                                                <EditAction onClick={() => handleOpenModal(s)} title="Ubah" />
+                                                                <DeleteAction onClick={() => handleDelete(s.id)} title="Hapus" />
+                                                            </ActionGroup>
+                                                        </td>
                                                                 )}
                                                                 </tr>
                                                                 );
@@ -1073,7 +1060,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                 <span className="pcm-th-title pcm-table-cell-collider text-center" style={{ fontSize: '0.78rem' }}>Weight (kg)</span>
                                             </th>
                                             {canEdit && (
-                                                <th className="text-center pe-3 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                                                <th className="text-center text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                                                     <span className="pcm-th-title pcm-table-cell-collider text-center" style={{ fontSize: '0.78rem' }}>Aksi</span>
                                                 </th>
                                             )}
@@ -1136,25 +1123,11 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                             </span>
                                                         </td>
                                                         {canEdit && (
-                                                            <td className="text-center pe-2 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                                                                <div className="d-inline-flex align-items-center justify-content-center gap-1.5 pcm-table-cell-collider">
-                                                                    <button
-                                                                        type="button"
-                                                                        className="btn btn-primary btn-sm px-2 py-0.5 fw-bold"
-                                                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
-                                                                        onClick={() => handleOpenModal(row)}
-                                                                    >
-                                                                        Ubah
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="btn btn-danger btn-sm px-2 py-0.5 fw-bold"
-                                                                        style={{ fontSize: '0.72rem' }}
-                                                                        onClick={() => handleDeleteFitting(row.id)}
-                                                                    >
-                                                                        Hapus
-                                                                    </button>
-                                                                </div>
+                                                            <td className="text-center text-nowrap pcm-action-cell">
+                                                                <ActionGroup>
+                                                                    <EditAction onClick={() => handleOpenModal(row)} title="Ubah" />
+                                                                    <DeleteAction onClick={() => handleDeleteFitting(row.id)} title="Hapus" />
+                                                                </ActionGroup>
                                                             </td>
                                                         )}
                                                     </tr>
@@ -1264,7 +1237,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                              <span className="pcm-th-unit">Est. Rp/Joint</span>
                                          </th>
                                          {canEdit && (
-                                             <th className="text-center pe-3">
+                                             <th className="text-center">
                                                 <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
@@ -1302,25 +1275,11 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                     {weldingCostOf(p) != null ? formatRupiah(weldingCostOf(p)) : '-'}
                                                 </td>
                                                 {canEdit && (
-                                                    <td className="text-center pe-2 text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                                                        <div className="d-inline-flex align-items-center justify-content-center gap-1.5">
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-primary btn-sm px-2 py-0.5 fw-bold"
-                                                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff', fontSize: '0.72rem' }}
-                                                                onClick={() => handleOpenPipeModal(p)}
-                                                            >
-                                                                Ubah
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-danger btn-sm px-2 py-0.5 fw-bold"
-                                                                style={{ fontSize: '0.72rem' }}
-                                                                onClick={() => handleDeletePipe(p.id)}
-                                                            >
-                                                                Hapus
-                                                            </button>
-                                                        </div>
+                                                    <td className="text-center text-nowrap pcm-action-cell">
+                                                        <ActionGroup>
+                                                            <EditAction onClick={() => handleOpenPipeModal(p)} title="Ubah" />
+                                                            <DeleteAction onClick={() => handleDeletePipe(p.id)} title="Hapus" />
+                                                        </ActionGroup>
                                                     </td>
                                                 )}
                                             </tr>

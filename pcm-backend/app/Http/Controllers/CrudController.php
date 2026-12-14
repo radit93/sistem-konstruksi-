@@ -874,10 +874,10 @@ class CrudController extends Controller
         $data = $request->all();
         $this->validateResourceInput($request, $res, $data);
 
-        $newLineService = null;
+        $newMasters = [];
         if ($res === 'drawings') {
             $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']));
-            $newLineService = $this->pendingLineService($request, $data);
+            $newMasters = $this->pendingDrawingMasters($request, $data);
         }
 
         if ($res === 'test-packages' && ! empty($data['pkg_no'])) {
@@ -1473,7 +1473,7 @@ class CrudController extends Controller
         $numberColumn = ['hse' => 'log_no', 'hse-permits' => 'permit_no', 'hse-hazards' => 'hazard_no'][$res] ?? null;
         for ($attempt = 1; ; $attempt++) {
             try {
-                $obj = $this->createRecord($model, $data, $res, $newLineService);
+                $obj = $this->createRecord($model, $data, $res, $newMasters);
                 break;
             } catch (QueryException $exception) {
                 if ($numberColumn && $attempt < 3
@@ -1501,16 +1501,16 @@ class CrudController extends Controller
      * @param  class-string<Model>  $model
      * @param  array<string, mixed>  $data
      */
-    private function createRecord(string $model, array $data, string $res, ?array $newLineService = null): Model
+    private function createRecord(string $model, array $data, string $res, array $newMasters = []): Model
     {
-        return DB::transaction(function () use ($model, $data, $res, $newLineService) {
+        return DB::transaction(function () use ($model, $data, $res, $newMasters) {
             $created = $model::create($data);
 
             if ($res === 'welding-maps') {
                 $this->syncWeldingMapToJoint($created);
             } elseif ($res === 'drawings') {
                 $this->syncFitupSpecsToBom($created);
-                $this->ensureLineService($created, $newLineService);
+                $this->ensureDrawingMasters($created, $newMasters);
             }
 
             return $created;
@@ -1546,7 +1546,7 @@ class CrudController extends Controller
 
         $this->validateResourceInput($request, $res, $data, $id);
 
-        $newLineService = $res === 'drawings' ? $this->pendingLineService($request, $data) : null;
+        $newMasters = $res === 'drawings' ? $this->pendingDrawingMasters($request, $data) : [];
 
         if ($res === 'drawings') {
             $projectId = (int) ($data['project_id'] ?? $obj->project_id);
@@ -1933,7 +1933,7 @@ class CrudController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($obj, $data, $res, $newLineService) {
+            DB::transaction(function () use ($obj, $data, $res, $newMasters) {
                 $before = clone $obj;
                 $obj->update($data);
 
@@ -1941,7 +1941,7 @@ class CrudController extends Controller
                     $this->syncWeldingMapToJoint($obj->fresh(), $before);
                 } elseif ($res === 'drawings') {
                     $this->renameDrawingReferences($before, $obj);
-                    $this->ensureLineService($obj, $newLineService);
+                    $this->ensureDrawingMasters($obj, $newMasters);
 
                     if (isset($data['fitup_specs'])) {
                         $this->syncFitupSpecsToBom($obj->fresh());
@@ -4232,6 +4232,99 @@ class CrudController extends Controller
      *
      * @param  array<string, mixed>  $data
      */
+    /**
+     * Master baru yang diketik manual di form isometrik (Line Service, Plant
+     * Area). Divalidasi sebelum transaksi, dibuat di transaksi simpan drawing.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{line_service?: array{line_no: string, service_name: string}, parameters?: array<string, string>}
+     */
+    private function pendingDrawingMasters(Request $request, array &$data): array
+    {
+        $masters = [];
+        $line = $this->pendingLineService($request, $data);
+        if ($line !== null) {
+            $masters['line_service'] = $line;
+        }
+        foreach (self::DRAWING_PARAMETER_FIELDS as $category => [$flag, $field, $label]) {
+            $name = $this->pendingParameter($request, $data, $flag, $field, $label);
+            if ($name !== null) {
+                $masters['parameters'][$category] = $name;
+            }
+        }
+
+        return $masters;
+    }
+
+    /**
+     * Master Parameter yang boleh bertambah dari form isometrik:
+     * kategori => [flag request, kolom drawing, label pesan].
+     */
+    private const DRAWING_PARAMETER_FIELDS = [
+        'plant_area' => ['create_plant_area', 'area', 'Plant Area'],
+        'distribution_target' => ['create_distribution_target', 'distributed_to', 'Distribution Target'],
+    ];
+
+    /**
+     * Nilai yang diketik manual (flag=1) ikut masuk master Parameter saat
+     * drawing disimpan. Lewat jalur ini Engineer (drawing.write) hanya bisa
+     * menambah nama; kode, urutan, dan status tetap dikelola di Administrasi.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function pendingParameter(Request $request, array &$data, string $flag, string $field, string $label): ?string
+    {
+        $wanted = $request->boolean($flag);
+        unset($data[$flag]);
+        if (! $wanted) {
+            return null;
+        }
+
+        $name = trim((string) ($data[$field] ?? ''));
+        if ($name === '') {
+            throw ValidationException::withMessages([$field => "{$label} wajib diisi untuk data baru."]);
+        }
+        if (mb_strlen($name) > 128) {
+            throw ValidationException::withMessages([$field => "{$label} maksimal 128 karakter."]);
+        }
+        $data[$field] = $name;
+
+        return $name;
+    }
+
+    /** @param  array{line_service?: array{line_no: string, service_name: string}, parameters?: array<string, string>}  $masters */
+    private function ensureDrawingMasters(Drawing $drawing, array $masters): void
+    {
+        $this->ensureLineService($drawing, $masters['line_service'] ?? null);
+
+        foreach ($masters['parameters'] ?? [] as $category => $name) {
+            $this->ensureParameter($category, $name);
+        }
+    }
+
+    private function ensureParameter(string $category, string $name): void
+    {
+        $rows = SystemParameter::query()->where('category', $category)->lockForUpdate()->get(['name', 'code', 'sort_order']);
+        if ($rows->contains(fn ($row) => mb_strtolower(trim((string) $row->name)) === mb_strtolower($name))) {
+            return;
+        }
+
+        $base = substr(trim((string) preg_replace('/[^A-Z0-9]+/', '_', strtoupper($name)), '_') ?: 'PARAM', 0, 60);
+        $used = $rows->pluck('code')->filter()->map(fn ($code) => strtoupper((string) $code))->all();
+        $code = $base;
+        for ($i = 2; in_array($code, $used, true); $i++) {
+            $code = $base.'_'.$i;
+        }
+
+        SystemParameter::create([
+            'category' => $category,
+            'code' => $code,
+            'name' => $name,
+            'sort_order' => ((int) $rows->max('sort_order')) + 1,
+            'is_active' => true,
+        ]);
+    }
+
     /**
      * Form isometrik boleh mengetik Line No yang belum ada di master Line
      * Service (create_line_service=1). Line itu ikut ditambahkan ke master

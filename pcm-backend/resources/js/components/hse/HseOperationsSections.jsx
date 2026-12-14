@@ -8,6 +8,7 @@ import {
     LocationSelect, PhotoLink, PrintButton, RowActions, SHIFTS, SectionToolbar, Th, fmtDate, fmtNumber, inDateRange,
     labelOf, matchesSearch, submitHseForm, today, useHseFilters,
 } from './HseShared';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 /* -------------------------------------------------------------------------
  * Toolbox Meeting
@@ -224,17 +225,13 @@ export function HseTbmSection({ rows = [], project, canEdit, onReload, onPrint }
                                         <div className="pcm-cell-sub">Pemimpin: {row.leader_name || '-'}</div>
                                     </td>
                                     <td><PhotoLink resource="hse-tbm" row={row} field="photo_path" /></td>
-                                    <td className="text-center text-nowrap">
+                                    <td className="text-center text-nowrap pcm-action-cell">
                                         <RowActions>
                                             {canEdit && (
-                                                <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
-                                                    Ubah
-                                                </button>
+                                                <EditAction key="edit" onClick={() => openEdit(row)} title="Ubah" />
                                             )}
                                             {canEdit && (
-                                                <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
-                                                    Hapus
-                                                </button>
+                                                <DeleteAction key="del" onClick={() => remove(row)} title="Hapus" />
                                             )}
                                         </RowActions>
                                     </td>
@@ -541,17 +538,13 @@ export function HseManhourSection({ rows = [], project, canEdit, onReload, onPri
                                     </td>
                                     <td className="text-nowrap text-end pcm-cell-strong">{fmtNumber(row.manhours, 2)}</td>
                                     <td className="pcm-cell-sub">{row.notes || '-'}</td>
-                                    <td className="text-center text-nowrap">
+                                    <td className="text-center text-nowrap pcm-action-cell">
                                         <RowActions>
                                             {canEdit && (
-                                                <button key="edit" type="button" className="pcm-btn pcm-btn--sm" onClick={() => openEdit(row)}>
-                                                    Ubah
-                                                </button>
+                                                <EditAction key="edit" onClick={() => openEdit(row)} title="Ubah" />
                                             )}
                                             {canEdit && (
-                                                <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
-                                                    Hapus
-                                                </button>
+                                                <DeleteAction key="del" onClick={() => remove(row)} title="Hapus" />
                                             )}
                                         </RowActions>
                                     </td>

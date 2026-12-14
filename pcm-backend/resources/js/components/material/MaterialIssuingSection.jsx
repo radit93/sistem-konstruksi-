@@ -8,6 +8,7 @@ import { MaterialReportModal } from './MaterialReportModal';
 import { PcmSelect } from '../SearchSelect';
 import { defaultProjectId, projectJobNo, scopeRows } from '../engineering/projectScope';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function MaterialIssuingSection({
     user,
@@ -479,7 +480,7 @@ export function MaterialIssuingSection({
                                     <th className="py-3 text-center">Heat Number</th>
                                     <th className="py-3 text-end fw-bold">Qty Keluar</th>
                                     <th className="py-3">Petugas Gudang</th>
-                                    {canEdit && <th className="px-3 py-3 text-end">Aksi</th>}
+                                    {canEdit && <th className="px-3 py-3 text-center">Aksi</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -549,28 +550,18 @@ export function MaterialIssuingSection({
                                                 {item.issued_by}
                                             </td>
                                             {canEdit && (
-                                                <td className="px-3 text-end text-nowrap">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
-                                                        onClick={() => setDocumentSubject(item)}
-                                                    >
-                                                        Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-outline-secondary me-1 py-1 px-2"
-                                                        onClick={() => handleOpenModal(item)}
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-sm btn-danger py-1 px-2"
-                                                        onClick={() => handleDelete(item.id)}
-                                                    >
-                                                        Batalkan
-                                                    </button>
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-sm btn-outline-primary me-1 py-1 px-2"
+                                                            onClick={() => setDocumentSubject(item)}
+                                                        >
+                                                            Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
+                                                        </button>
+                                                        <EditAction onClick={() => handleOpenModal(item)} title="Ubah" />
+                                                        <DeleteAction onClick={() => handleDelete(item.id)} title="Batalkan" />
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

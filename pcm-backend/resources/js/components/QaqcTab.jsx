@@ -11,6 +11,7 @@ import { QcFitupApproval, fitupQueueOf } from './qaqc/QcFitupApproval';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
 } from './hse/HseShared';
+import { ActionGroup, EditAction } from './ActionIcons';
 
 /* --------------------------------------------------------------------------
  * Helpers & Formatters
@@ -751,7 +752,7 @@ export function QaqcTab({
                                     <th scope="col" className="text-center" style={{ width: '130px' }}>
                                         <span className="pcm-th-title">Status QC</span>
                                     </th>
-                                    <th scope="col" className="text-end" style={{ minWidth: '170px' }}>
+                                    <th scope="col" className="text-center" style={{ minWidth: '170px' }}>
                                         <span className="pcm-th-title">Aksi</span>
                                     </th>
                                 </tr>
@@ -909,7 +910,7 @@ export function QaqcTab({
                                     <th scope="col" className="text-center" style={{ width: '110px' }}>
                                         <span className="pcm-th-title">Tanggal</span>
                                     </th>
-                                    <th scope="col" className="text-end" style={{ minWidth: '250px' }}>
+                                    <th scope="col" className="text-center" style={{ minWidth: '250px' }}>
                                         <span className="pcm-th-title">Aksi</span>
                                     </th>
                                 </tr>
@@ -971,8 +972,8 @@ export function QaqcTab({
                                                 <td className="text-center font-monospace small text-muted">
                                                     {r.insp_date || '-'}
                                                 </td>
-                                                <td className="text-end text-nowrap">
-                                                    <div className="d-inline-flex gap-1.5">
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
                                                         {canReportHazard && (
                                                             <button
                                                                 type="button"
@@ -994,17 +995,9 @@ export function QaqcTab({
                                                             <span>Detail</span>
                                                         </button>
                                                         {canEdit && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenEditReport(r)}
-                                                                className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                                                title="Perbaiki catatan atau typo laporan"
-                                                            >
-                                                                <IconEdit className="me-1" />
-                                                                <span>Edit</span>
-                                                            </button>
+                                                            <EditAction onClick={() => handleOpenEditReport(r)} title="Perbaiki catatan atau typo laporan" />
                                                         )}
-                                                    </div>
+                                                    </ActionGroup>
                                                 </td>
                                             </tr>
                                         );

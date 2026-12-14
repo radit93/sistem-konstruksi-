@@ -4,6 +4,7 @@ import { can } from '../../auth';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
 import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
+import { ActionGroup, EditAction } from '../ActionIcons';
 
 export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], project, user, onReload }) {
     const [search, setSearch] = useState('');
@@ -263,7 +264,7 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                 <th className="py-3 text-end" style={{ width: '160px' }}>Volume Kontrak</th>
                                 <th className="py-3 text-end" style={{ width: '160px' }}>Realisasi Aktual</th>
                                 <th className="py-3 text-end pe-3" style={{ width: '180px' }}>Penyelesaian</th>
-                                {canEdit && <th className="text-end pe-3 py-3" style={{ width: '90px' }}>Aksi</th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '90px' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -301,15 +302,10 @@ export function BoqContractSection({ scopes = [], engBoqs = [], joints = [], pro
                                                 </div>
                                             </td>
                                             {canEdit && (
-                                                <td className="text-end pe-3">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                                        style={{ borderRadius: 'var(--pcm-radius-chip)' }}
-                                                        onClick={() => handleOpenModal(s)}
-                                                    >
-                                                        Edit
-                                                    </button>
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        <EditAction onClick={() => handleOpenModal(s)} title="Ubah" />
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

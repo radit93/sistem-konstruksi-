@@ -8,6 +8,7 @@ import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { defaultProjectId, scopeRows } from '../engineering/projectScope';
 import { integerInputProps, keepAreaForSite, storageAreasFor, storageSiteName, useMaterialMasters, withCurrent } from './useMaterialMasters';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function MaterialStoringSection({
     user,
@@ -511,7 +512,7 @@ export function MaterialStoringSection({
                                     <th className="py-3 text-end text-warning">Keluar (OUT)</th>
                                     <th className="py-3 text-end fw-bold">Saldo Akhir</th>
                                     <th className="py-3 text-center">Status Stok</th>
-                                    {canEdit && <th className="px-3 py-3 text-end">Aksi</th>}
+                                    {canEdit && <th className="px-3 py-3 text-center">Aksi</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -593,44 +594,34 @@ export function MaterialStoringSection({
                                                     )}
                                                 </td>
                                                 {canEdit && (
-                                                    <td className="px-3 text-end text-nowrap">
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
-                                                            onClick={() => handleOpenTransfer(item)}
-                                                        >
-                                                            Transfer
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
-                                                            onClick={() => handleOpenLedger(item)}
-                                                        >
-                                                            Riwayat
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
-                                                            onClick={() => setDocumentSubject(item)}
-                                                        >
-                                                            Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-sm btn-outline-secondary me-1 my-1 py-1 px-2"
-                                                            onClick={() => handleOpenModal(item)}
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        {!item.receiving_id && (parseFloat(item.stock_out) || 0) <= 0 && (
+                                                    <td className="text-center text-nowrap pcm-action-cell">
+                                                        <ActionGroup>
                                                             <button
                                                                 type="button"
-                                                                className="btn btn-sm btn-outline-danger my-1 py-1 px-2"
-                                                                onClick={() => handleDelete(item.id)}
+                                                                className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
+                                                                onClick={() => handleOpenTransfer(item)}
                                                             >
-                                                                Hapus
+                                                                Transfer
                                                             </button>
-                                                        )}
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
+                                                                onClick={() => handleOpenLedger(item)}
+                                                            >
+                                                                Riwayat
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-primary me-1 my-1 py-1 px-2"
+                                                                onClick={() => setDocumentSubject(item)}
+                                                            >
+                                                                Dokumen {item.documents?.length ? `(${item.documents.length})` : ''}
+                                                            </button>
+                                                            <EditAction onClick={() => handleOpenModal(item)} title="Ubah" />
+                                                            {!item.receiving_id && (parseFloat(item.stock_out) || 0) <= 0 && (
+                                                                <DeleteAction onClick={() => handleDelete(item.id)} title="Hapus" />
+                                                            )}
+                                                        </ActionGroup>
                                                     </td>
                                                 )}
                                             </tr>

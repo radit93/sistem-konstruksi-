@@ -8,6 +8,7 @@ import {
     StatusBadge, StatusFilter, Th, fmtDate, fmtNumber, inDateRange, isOverdue, labelOf, matchesSearch, submitHseForm,
     today, useHseFilters,
 } from './HseShared';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 const emptyForm = () => ({
     found_date: today(),
@@ -387,7 +388,7 @@ export function HseHazardSection({
                                         <td className="text-center text-nowrap">
                                             <DueCell date={row.due_date} overdue={overdue} />
                                         </td>
-                                        <td className="text-center text-nowrap">
+                                        <td className="text-center text-nowrap pcm-action-cell">
                                             <RowActions>
                                                 {/* HSE memakai Edit (sudah memuat tindakan & status); Tanggapi
                                                     untuk PIC dari departemen lain. */}
@@ -397,9 +398,7 @@ export function HseHazardSection({
                                                     </button>
                                                 )}
                                                 {canManage && (
-                                                    <button key="edit" type="button" className="pcm-btn pcm-btn--sm pcm-btn--edit" onClick={() => openEdit(row)}>
-                                                        Edit
-                                                    </button>
+                                                    <EditAction key="edit" onClick={() => openEdit(row)} title="Ubah" />
                                                 )}
                                                 {canApprove && (row.status === 'RESOLVED' || row.status === 'CLOSED') && (
                                                     <button
@@ -418,9 +417,7 @@ export function HseHazardSection({
                                                 {/* Temuan tertutup adalah catatan audit: buka kembali
                                                     lewat Verifikasi bila perlu dikoreksi. */}
                                                 {canManage && row.status !== 'CLOSED' && (
-                                                    <button key="del" type="button" className="pcm-btn pcm-btn--sm pcm-btn--danger" onClick={() => remove(row)}>
-                                                        Hapus
-                                                    </button>
+                                                    <DeleteAction key="del" onClick={() => remove(row)} title="Hapus" />
                                                 )}
                                             </RowActions>
                                         </td>

@@ -167,7 +167,7 @@ function FitupQcChip({ row }) {
     if (row.fitup_qc_status === 'REJECTED') {
         return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-danger-soft, #fee2e2)', color: 'var(--pcm-danger, #991b1b)' }} title={row.fitup_qc_note || ''}>Fit-up ditolak QC</span>;
     }
-    return <span className="pcm-chip border" style={{ color: 'var(--pcm-muted)' }}>Menunggu fit-up QC</span>;
+    return null;
 }
 
 /* ------------------------------------------------------------------ tanggal */
@@ -352,7 +352,7 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     );
 }
 
-function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
+function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -362,26 +362,6 @@ function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptio
         }
     };
     const remove = () => setRows((prev) => prev.filter((r) => r._key !== row._key));
-    const copyBelow = () => setRows((prev) => {
-        const at = prev.findIndex((r) => r._key === row._key);
-        const copy = {
-            ...row,
-            _key: newSheetKey(),
-            id: null,
-            joint_no: row.spool_no ? nextJointNo(prev, row.spool_no) : '',
-            fit_date: '',
-            weld_date: '',
-            welder: '',
-            joint_status: null,
-            fitup_qc_status: null,
-            fitup_qc_note: null,
-            fitup_approved: false,
-            joint_locked: false,
-            collapsed: false,
-        };
-        const collapsed = prev.map((r) => ({ ...r, collapsed: true }));
-        return [...collapsed.slice(0, at + 1), copy, ...collapsed.slice(at + 1)];
-    });
     const messages = rowErrors(errors, index);
     // D-9 (b): Welder & Welding Date baru dibuka setelah QA/QC menyetujui fit-up.
     const weldingLocked = !isFitupApproved(row);
@@ -404,17 +384,14 @@ function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptio
                     onClick={() => update({ collapsed: !row.collapsed })}
                 >
                     <span className="fw-bold text-dark text-nowrap">
-                        Joint {index + 1} <span className="pcm-cell-sub fw-normal">dari {total}</span>
+                        Joint {index + 1}
                         {(row.spool_no || row.joint_no) && <span className="pcm-code ms-2">{[row.spool_no, row.joint_no].filter(Boolean).join(' / ')}</span>}
                     </span>
-                    {row.collapsed && <span className="pcm-cell-sub text-truncate">{summary || 'belum diisi'}</span>}
+                    {row.collapsed && summary && <span className="pcm-cell-sub text-truncate">{summary}</span>}
                 </button>
                 <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 flex-shrink-0">
                     <FitupQcChip row={row} />
                     {row.joint_status && <JointStatusChip status={row.joint_status} />}
-                    <button type="button" className="btn btn-outline-primary btn-sm py-0 px-2" onClick={copyBelow} title="Buat joint baru dengan material, type, dan method yang sama">
-                        Salin
-                    </button>
                     <button type="button" className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none" onClick={remove} disabled={row.joint_locked} title={row.joint_locked ? 'Joint sudah diinspeksi atau diuji' : 'Hapus joint ini'}>
                         Hapus
                     </button>
@@ -427,10 +404,7 @@ function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptio
                         <div className="alert alert-danger py-2 small mb-3">{messages.map((m) => <div key={m}>{m}</div>)}</div>
                     )}
                     {row.fitup_qc_status === 'REJECTED' && !isFitupApproved(row) && (
-                        <div className="alert alert-warning py-2 small mb-2">Fit-up ditolak QC{row.fitup_qc_note ? `: ${row.fitup_qc_note}` : '.'} Perbaiki lalu ajukan ulang lewat Fabrication.</div>
-                    )}
-                    {row.joint_locked && (
-                        <div className="pcm-cell-sub mb-2">Joint ini sudah diinspeksi atau diuji: nomor, material, dan welder tidak bisa diubah.</div>
+                        <div className="alert alert-warning py-2 small mb-2">Fit-up ditolak QC{row.fitup_qc_note ? `: ${row.fitup_qc_note}` : ''}</div>
                     )}
 
                     {/* Kolom sederhana seperti form kertas: kiri lalu kanan, urutan Tab tetap. */}
@@ -502,10 +476,10 @@ function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptio
                                 <SearchSelect inputId={id('welding_process')} value={row.welding_process || ''} onChange={(value) => update({ welding_process: value })} options={processOptions} placeholder="Pilih Metode Las" ariaLabel="Method (proses las)" emptyText="Belum ada di Master Parameter > Proses Las" />
                             </Field>
                             <Field label="Welder Stamp" htmlFor={id('welder')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
-                                <SearchSelect inputId={id('welder')} value={row.welder || ''} onChange={(value) => update({ welder: value })} options={welderOptions} placeholder={weldingLocked ? 'Menunggu Fit-up QC' : 'Pilih Stamp Welder'} ariaLabel="Welder stamp" disabled={row.joint_locked || weldingLocked} emptyText="Belum ada di Master Parameter > Welder" />
+                                <SearchSelect inputId={id('welder')} value={row.welder || ''} onChange={(value) => update({ welder: value })} options={welderOptions} placeholder={weldingLocked ? '-' : 'Pilih Stamp Welder'} ariaLabel="Welder stamp" disabled={row.joint_locked || weldingLocked} emptyText="Belum ada di Master Parameter > Welder" />
                             </Field>
                             <Field label="Welding Date" htmlFor={id('weld_date')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
-                                <DateField id={id('weld_date')} label="Welding Date" min={row.fit_date || undefined} value={row.weld_date || ''} onChange={(value) => update({ weld_date: value })} disabled={weldingLocked} lockedText={weldingLocked ? 'Menunggu Fit-up QC' : ''} />
+                                <DateField id={id('weld_date')} label="Welding Date" min={row.fit_date || undefined} value={row.weld_date || ''} onChange={(value) => update({ weld_date: value })} disabled={weldingLocked} lockedText={weldingLocked ? '-' : ''} />
                             </Field>
                         </div>
                     </div>
@@ -515,7 +489,7 @@ function JointCard({ row, index, total, rows, setRows, spoolOptions, masterOptio
     );
 }
 
-export function DrawingJointSheet({ drawingNo, rows, setRows, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+export function DrawingJointSheet({ rows, setRows, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
     const paramOptions = (category) => (systemParameters || [])
         .filter((p) => p.category === category && p.is_active !== false && p.is_active !== 0)
         .map((p) => ({ value: p.name, label: p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name }));
@@ -550,12 +524,7 @@ export function DrawingJointSheet({ drawingNo, rows, setRows, spoolOptions, mate
     return (
         <div className="pcm-form-section mt-4">
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <div>
-                    <div className="pcm-form-section__title mb-0">4. Joint &amp; Welding</div>
-                    <div className="pcm-cell-sub">
-                        Drawing No: <span className="pcm-code fw-bold text-dark">{drawingNo || '-'}</span> · {rows.length} joint
-                    </div>
-                </div>
+                <div className="pcm-form-section__title mb-0">4. Joint &amp; Welding</div>
                 {rows.length > 1 && (
                     <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={() => setRows((prev) => prev.map((row) => ({ ...row, collapsed: !allCollapsed })))}>
                         {allCollapsed ? 'Buka Semua' : 'Lipat Semua'}
@@ -572,7 +541,6 @@ export function DrawingJointSheet({ drawingNo, rows, setRows, spoolOptions, mate
                             key={row._key}
                             row={row}
                             index={index}
-                            total={rows.length}
                             rows={rows}
                             setRows={setRows}
                             spoolOptions={!row.spool_no || spools.includes(row.spool_no) ? spools : [row.spool_no, ...spools]}

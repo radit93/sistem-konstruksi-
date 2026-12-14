@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Drawing;
 use App\Models\LineService;
 use App\Models\Project;
+use App\Models\SystemParameter;
 use Tests\TestCase;
 
 class DrawingLineServiceTest extends TestCase
@@ -17,6 +18,7 @@ class DrawingLineServiceTest extends TestCase
     {
         Drawing::where('drawing_no', 'like', 'TEST-LS-%')->delete();
         LineService::where('line_no', 'like', 'TEST-LS-%')->delete();
+        SystemParameter::where('name', 'like', 'Test LS %')->delete();
         parent::tearDown();
     }
 
@@ -104,5 +106,36 @@ class DrawingLineServiceTest extends TestCase
             ])->assertOk();
 
         $this->assertSame('Instrument Air', LineService::where('line_no', self::LINE_NO)->value('service_name'));
+    }
+
+    public function test_manual_plant_area_and_distribution_target_are_added_to_master(): void
+    {
+        $this->saveDrawing([
+            'area' => '  Test LS Area Baru ',
+            'create_plant_area' => '1',
+            'distributed_to' => 'Test LS Tujuan',
+            'create_distribution_target' => '1',
+        ])->assertCreated()->assertJsonPath('area', 'Test LS Area Baru');
+
+        $area = SystemParameter::where('category', 'plant_area')->where('name', 'Test LS Area Baru')->first();
+        $this->assertNotNull($area);
+        $this->assertSame('TEST_LS_AREA_BARU', $area->code);
+        $this->assertTrue($area->is_active);
+        $this->assertTrue(SystemParameter::where('category', 'distribution_target')->where('name', 'Test LS Tujuan')->exists());
+
+        // Nama sama (beda huruf besar/kecil) tidak menambah baris baru.
+        $this->saveDrawing([
+            'area' => 'test ls area baru',
+            'create_plant_area' => '1',
+        ], 'TEST-LS-ISO-SHT2')->assertCreated();
+        $this->assertSame(1, SystemParameter::where('category', 'plant_area')->where('name', 'like', 'Test LS Area%')->count());
+    }
+
+    public function test_plant_area_flag_without_value_is_rejected(): void
+    {
+        $this->saveDrawing(['area' => ' ', 'create_plant_area' => '1'])
+            ->assertStatus(422)->assertJsonValidationErrors('area');
+
+        $this->assertFalse(Drawing::where('drawing_no', self::DRAWING_NO)->exists());
     }
 }

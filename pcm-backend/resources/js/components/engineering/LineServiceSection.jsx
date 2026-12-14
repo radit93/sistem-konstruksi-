@@ -4,6 +4,7 @@ import { can } from '../../auth';
 import { confirmDelete } from '../../confirm';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
+import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 const PRESSURE_UNITS = ['bar', 'psi', 'kPa', 'MPa', 'kg/cm²'];
 const TEMPERATURE_UNITS = ['°C', '°F', 'K'];
@@ -334,23 +335,11 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                                                 <span className="pcm-cell-sub">{l.insulation || 'None'}</span>
                                             </td>
                                             {canEdit && (
-                                                <td className="text-center text-nowrap">
-                                                    <div className="d-inline-flex align-items-center justify-content-center gap-2">
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-primary btn-sm px-3 py-1.5 fw-bold"
-                                                            onClick={() => handleOpenModal(l)}
-                                                        >
-                                                            Ubah
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-danger btn-sm px-3 py-1.5 fw-bold"
-                                                            onClick={() => handleDelete(l.id)}
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    </div>
+                                                <td className="text-center text-nowrap pcm-action-cell">
+                                                    <ActionGroup>
+                                                        <EditAction onClick={() => handleOpenModal(l)} title="Ubah" />
+                                                        <DeleteAction onClick={() => handleDelete(l.id)} title="Hapus" />
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

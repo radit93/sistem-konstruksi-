@@ -4,6 +4,7 @@ import { can } from '../../auth';
 import { formatRupiah } from '../../currency';
 import { PcmSelect } from '../SearchSelect';
 import { useModalDismiss, backdropProps } from '../material/useModalDismiss';
+import { ActionGroup, EditAction } from '../ActionIcons';
 
 export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [], user, onToast }) {
     const [budgetList, setBudgetList] = useState([]);
@@ -294,7 +295,7 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                 <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Total Budget</th>
                                 <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Actual Cost</th>
                                 <th className="py-2.5 text-end text-dark" style={{ width: '135px', borderColor: 'var(--pcm-line)' }}>Sisa Anggaran</th>
-                                {canEdit && <th className="text-center pe-3 py-2.5 text-dark" style={{ width: '85px', borderColor: 'var(--pcm-line)' }}>Aksi</th>}
+                                {canEdit && <th className="text-center py-2.5 text-dark" style={{ width: '85px', borderColor: 'var(--pcm-line)' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody style={{ borderColor: 'var(--pcm-line)' }}>
@@ -351,15 +352,10 @@ export function BudgetCostSection({ project, engBoqs = [], boms = [], joints = [
                                                 </span>
                                             </td>
                                             {canEdit && (
-                                                <td className="text-center pe-3" style={{ borderColor: 'var(--pcm-line)' }}>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                                        style={{ borderRadius: 'var(--pcm-radius-chip)' }}
-                                                        onClick={() => handleOpenModal(b)}
-                                                    >
-                                                        Edit
-                                                    </button>
+                                                <td className="text-center text-nowrap pcm-action-cell" style={{ borderColor: 'var(--pcm-line)' }}>
+                                                    <ActionGroup>
+                                                        <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />
+                                                    </ActionGroup>
                                                 </td>
                                             )}
                                         </tr>

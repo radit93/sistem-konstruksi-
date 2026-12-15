@@ -23,6 +23,7 @@ import {
     DrawingJointsTab,
     DrawingMaterialTab,
     DrawingDocumentsTab,
+    actualOrEstimate,
 } from './engineering/DrawingDetailTabs';
 import { DrawingJointSheet, jointSheetPayload, newSheetKey, validateJointRows } from './engineering/DrawingJointSheet';
 import {
@@ -389,6 +390,8 @@ export function EngineeringTab({
     const [drawingFile, setDrawingFile] = useState(null);
     // Bagian 4 form drawing: baris Joint & Welding (disimpan ke /drawings/{id}/joint-sheet).
     const [jointRows, setJointRows] = useState([]);
+    // Joint lapangan tanpa welding map yang dihapus dari form; server menghapusnya saat simpan.
+    const [removedJointIds, setRemovedJointIds] = useState([]);
     const [jointErrors, setJointErrors] = useState({});
     const [jointRowsLoading, setJointRowsLoading] = useState(false);
     const jointSheetRequest = useRef(0);
@@ -396,6 +399,7 @@ export function EngineeringTab({
     const loadJointSheet = useCallback(async (drawingId) => {
         const requestId = ++jointSheetRequest.current;
         setJointRows([]);
+        setRemovedJointIds([]);
         setJointErrors({});
         if (!drawingId) return;
         setJointRowsLoading(true);
@@ -925,7 +929,7 @@ export function EngineeringTab({
             const savedId = savedDrawing?.id || editingDrawing?.id;
             if (savedId && (jointRows.length > 0 || editingDrawing)) {
                 try {
-                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows) });
+                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows), removed_joint_ids: removedJointIds });
                 } catch (err) {
                     // Drawing sudah tersimpan: form beralih ke mode ubah agar joint bisa diperbaiki lalu disimpan ulang.
                     if (!editingDrawing && savedDrawing) setEditingDrawing(savedDrawing);
@@ -1935,6 +1939,7 @@ export function EngineeringTab({
                                 <DrawingJointSheet
                                     rows={jointRows}
                                     setRows={setJointRows}
+                                    onRemoveUnmapped={(jointId) => setRemovedJointIds((prev) => [...prev, jointId])}
                                     spoolOptions={(drawingForm.spool_data || []).map((sp) => sp.spool_no).filter(Boolean)}
                                     materialStandards={materialStandards}
                                     materialIndex={materialIndex}
@@ -2261,7 +2266,7 @@ export function EngineeringTab({
                                     <div className="col-12 col-md-6">
                                         <div className="pcm-spec">
                                             <span className="pcm-spec__label">Total Joint Count</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.total_joints || 0} joints</span>
+                                            <span className="pcm-spec__value">{actualOrEstimate(drawingDetail.detail?.actual?.joints, selectedDrawing.total_joints) || 0} joints</span>
                                         </div>
                                     </div>
                                 </div>

@@ -158,6 +158,74 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
+    public function test_joints_without_welding_map_appear_in_form_and_are_adopted_on_save(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+            $cons = Department::query()->where('code', 'CONS')->value('id');
+            $field = fn (int $seq, array $extra = []) => Joint::create($extra + [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'spool_no' => 'SP-02', 'seq' => $seq,
+                'joint_type' => 'BW', 'shop_field' => 'Field', 'item_a' => 'Pipe', 'item_b' => 'Tee', 'size_in' => 2,
+                'wps' => 'WPS-F1', 'status' => 'PLANNED', 'department_id' => $cons,
+            ]);
+            $welded = $field(3, ['status' => 'WELDED', 'fit_date' => '2026-12-01', 'weld_date' => '2026-12-03']);
+            $planned = $field(4);
+            $this->putJson($url, ['joints' => [$this->row('SP-01', 'J-01')]])->assertOk();
+
+            // Form, detail, dan laporan memakai joint yang sama: welding map + joint tanpa welding map.
+            $rows = $this->getJson($url)->assertOk()->assertJsonCount(3)->json();
+            $this->assertSame([['SP-01', 'J-01'], ['SP-02', 'J-03'], ['SP-02', 'J-04']], array_map(fn (array $r) => [$r['spool_no'], $r['joint_no']], $rows));
+            $this->assertNull($rows[1]['id']);
+            $this->assertSame([$welded->id, 'Field', 'Pipe', '2"'], [$rows[1]['joint_id'], $rows[1]['location'], $rows[1]['mat_a_item'], $rows[1]['mat_a_size']]);
+            $this->getJson("/api/drawings/{$drawing->id}/detail")->assertOk()
+                ->assertJsonPath('actual.spools', 2)
+                ->assertJsonPath('actual.joints', 3);
+            $this->assertEquals(8, $this->getJson("/api/drawings/{$drawing->id}/detail")->json('actual.dia_inch'));
+
+            // J-04 (belum dikerjakan) dibuang dari form -> joint-nya terhapus; J-03 diadopsi tanpa joint ganda.
+            $this->putJson($url, ['removed_joint_ids' => [$planned->id], 'joints' => [
+                $rows[0],
+                array_merge($this->row('SP-02', 'J-03', ['location' => 'Field', 'mat_a_size' => '2"', 'mat_b_size' => '2"', 'dia_inch' => 2]), ['joint_id' => $welded->id]),
+            ]])->assertOk()->assertJsonCount(2)->assertJsonPath('1.joint_id', $welded->id);
+            $this->assertNull(Joint::query()->find($planned->id));
+            $this->assertSame(2, Joint::query()->where('drawing_no', $drawing->drawing_no)->count());
+            $map = WeldingMap::query()->where('drawing_id', $drawing->id)->where('spool_no', 'SP-02')->sole();
+            $this->assertSame('WPS-F1', $map->wps_no);
+            $this->assertSame(['WELDED', 'WPS-F1'], [$welded->fresh()->status, $welded->fresh()->wps]);
+
+            // Joint yang sudah dikerjakan tidak bisa dihapus dari form; joint yang tidak disebut
+            // (mis. dibuat Fabrication setelah form dibuka) tidak tersentuh.
+            WeldingMap::query()->whereKey($map->id)->delete();
+            $this->putJson($url, ['joints' => [$rows[0]]])->assertOk();
+            $this->assertNotNull($welded->fresh());
+            $this->putJson($url, ['removed_joint_ids' => [$welded->id], 'joints' => [$rows[0]]])
+                ->assertStatus(422)->assertJsonValidationErrors('joints');
+            $this->assertNotNull($welded->fresh());
+        });
+    }
+
+    public function test_legacy_joint_without_project_is_ignored_when_drawing_number_is_shared(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $legacy = Joint::create([
+                'project_id' => null, 'drawing_no' => $drawing->drawing_no, 'spool_no' => 'SP-01', 'seq' => 9,
+                'joint_type' => 'BW', 'shop_field' => 'Shop', 'status' => 'PLANNED',
+                'department_id' => Department::query()->where('code', 'CONS')->value('id'),
+            ]);
+
+            $this->getJson("/api/drawings/{$drawing->id}/joint-sheet")->assertOk()->assertJsonCount(1)->assertJsonPath('0.joint_id', $legacy->id);
+
+            $other = Project::create(['name' => 'Other Project', 'job_no' => 'OT'.random_int(1000, 9999)]);
+            Drawing::create(['project_id' => $other->id, 'drawing_no' => $drawing->drawing_no, 'department_id' => $drawing->department_id]);
+            $this->getJson("/api/drawings/{$drawing->id}/joint-sheet")->assertOk()->assertJsonCount(0);
+            $this->getJson("/api/drawings/{$drawing->id}/detail")->assertOk()->assertJsonPath('actual.joints', 0);
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>

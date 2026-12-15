@@ -2567,6 +2567,9 @@ class CrudController extends Controller
         $payload = $request->validate([
             'joints' => ['present', 'array', 'max:500'],
             'joints.*.id' => ['nullable', 'integer'],
+            'joints.*.joint_id' => ['nullable', 'integer'],
+            'removed_joint_ids' => ['sometimes', 'array', 'max:500'],
+            'removed_joint_ids.*' => ['integer'],
             'joints.*.spool_no' => ['required', 'string', 'max:64'],
             'joints.*.joint_no' => ['required', 'string', 'max:64'],
             // Welding Joint di form kertas = lokasi pengelasan (Shop/Field).
@@ -2594,7 +2597,7 @@ class CrudController extends Controller
         $rows = array_values($payload['joints']);
         $this->assertJointSheetUnique($rows);
 
-        DB::transaction(function () use ($drawing, $rows) {
+        DB::transaction(function () use ($drawing, $rows, $payload) {
             $existing = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
             $keptIds = collect($rows)->pluck('id')->filter()->map(fn ($value) => (int) $value);
 
@@ -2611,6 +2614,7 @@ class CrudController extends Controller
                 $this->deleteJointOfWeldingMap($map);
                 $map->delete();
             }
+            $this->adoptUnmappedJoints($drawing, $rows, $payload['removed_joint_ids'] ?? []);
 
             foreach ($rows as $index => $row) {
                 try {
@@ -2624,6 +2628,59 @@ class CrudController extends Controller
         });
 
         return response()->json($this->jointSheetRows($drawing->fresh()));
+    }
+
+    /**
+     * Joint tanpa welding map yang tampil di form. Yang dihapus pengguna (removed_joint_ids)
+     * ikut dihapus bila belum dikerjakan; yang disimpan menyesuaikan spool/nomor dan project-nya
+     * supaya welding map baru menempel ke joint yang sama, bukan membuat joint ganda. Joint yang
+     * tidak disebut sama sekali (mis. dibuat Fabrication setelah form dibuka) dibiarkan.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<int, int>  $removedIds
+     */
+    private function adoptUnmappedJoints(Drawing $drawing, array $rows, array $removedIds): void
+    {
+        $kept = collect($rows)
+            ->filter(fn (array $row) => empty($row['id']) && ! empty($row['joint_id']))
+            ->keyBy(fn (array $row) => (int) $row['joint_id']);
+
+        foreach ($this->unmappedJointsOfDrawing($drawing) as $joint) {
+            $locked = $joint->inspections()->exists() || $this->isJointIdentityLocked($joint);
+            $label = $joint->seq ? sprintf('J-%02d', $joint->seq) : "#{$joint->id}";
+            $row = $kept->get($joint->id);
+
+            if (! $row && ! in_array($joint->id, array_map('intval', $removedIds), true)) {
+                continue;
+            }
+            if (! $row) {
+                if ($locked || ! $this->isJointUntouched($joint) || $joint->testPackages()->exists()) {
+                    throw ValidationException::withMessages([
+                        'joints' => "Joint {$joint->spool_no} {$label} sudah dikerjakan di lapangan ({$joint->status}); tidak bisa dihapus dari drawing.",
+                    ]);
+                }
+                $joint->delete();
+
+                continue;
+            }
+
+            $updates = [];
+            if ($joint->project_id === null && $drawing->project_id) {
+                $updates['project_id'] = $drawing->project_id;
+            }
+            $seq = $this->weldingMapSeq($row['joint_no'] ?? null);
+            if (trim((string) $row['spool_no']) !== trim((string) $joint->spool_no) || $seq !== $joint->seq) {
+                if ($locked) {
+                    throw ValidationException::withMessages([
+                        'joints' => "Joint {$joint->spool_no} {$label} sudah diinspeksi atau diuji; spool dan nomornya tidak bisa diubah.",
+                    ]);
+                }
+                $updates += ['spool_no' => trim((string) $row['spool_no']), 'seq' => $seq];
+            }
+            if ($updates !== []) {
+                $joint->update($updates);
+            }
+        }
     }
 
     /**
@@ -2678,7 +2735,8 @@ class CrudController extends Controller
             $map = WeldingMap::create($mapData + [
                 'status' => 'PLANNED',
                 // Default kolom 'WPS-01' adalah tebakan; WPS diisi di menu Welding Map.
-                'wps_no' => '',
+                // Welding map baru untuk joint yang sudah ada memakai WPS joint itu.
+                'wps_no' => (string) ($this->jointOfWeldingMap(new WeldingMap($mapData))?->wps ?? ''),
                 'department_id' => $drawing->department_id,
             ]);
             $this->syncWeldingMapToJoint($map);
@@ -2718,32 +2776,54 @@ class CrudController extends Controller
      */
     private function jointSheetRows(Drawing $drawing): array
     {
-        return WeldingMap::query()
+        $date = fn ($value) => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : ($value ? substr((string) $value, 0, 10) : null);
+        $fieldData = fn (?Joint $joint): array => [
+            'joint_id' => $joint?->id,
+            'joint_status' => $joint?->status,
+            'joint_locked' => $joint ? ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) : false,
+            'fit_date' => $date($joint?->fit_date),
+            'weld_date' => $date($joint?->weld_date),
+            'welding_process' => $joint?->welding_process,
+            'welder' => $joint?->welder,
+            'fitup_qc_status' => $joint?->fitup_qc_status,
+            'fitup_qc_note' => $joint?->fitup_qc_note,
+            'fitup_approved' => $joint ? $this->isFitupApproved($joint) : false,
+        ];
+
+        $mapped = WeldingMap::query()
             ->where('drawing_id', $drawing->id)
             ->get()
-            ->sortBy(fn (WeldingMap $map) => sprintf('%s|%06d', $map->spool_no, $this->weldingMapSeq($map->joint_no) ?? 0), SORT_NATURAL)
-            ->values()
-            ->map(function (WeldingMap $map): array {
-                $joint = $this->jointOfWeldingMap($map);
-                $date = fn ($value) => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : ($value ? substr((string) $value, 0, 10) : null);
+            ->map(fn (WeldingMap $map): array => array_merge(
+                ['id' => $map->id],
+                $map->only(self::JOINT_SHEET_MAP_FIELDS),
+                $fieldData($this->jointOfWeldingMap($map)),
+            ));
 
-                return array_merge(
-                    ['id' => $map->id],
-                    $map->only(self::JOINT_SHEET_MAP_FIELDS),
-                    [
-                        'joint_id' => $joint?->id,
-                        'joint_status' => $joint?->status,
-                        'joint_locked' => $joint ? ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) : false,
-                        'fit_date' => $date($joint?->fit_date),
-                        'weld_date' => $date($joint?->weld_date),
-                        'welding_process' => $joint?->welding_process,
-                        'welder' => $joint?->welder,
-                        'fitup_qc_status' => $joint?->fitup_qc_status,
-                        'fitup_qc_note' => $joint?->fitup_qc_note,
-                        'fitup_approved' => $joint ? $this->isFitupApproved($joint) : false,
-                    ],
-                );
-            })
+        // Joint tanpa welding map ikut tampil agar form sama dengan detail dan laporan;
+        // welding map-nya dibuat saat drawing disimpan.
+        $unmapped = $this->unmappedJointsOfDrawing($drawing)->map(function (Joint $joint) use ($fieldData): array {
+            $size = $joint->size_in !== null ? rtrim(rtrim(number_format((float) $joint->size_in, 3, '.', ''), '0'), '.').'"' : null;
+            $location = ucfirst(strtolower((string) $joint->shop_field));
+
+            return array_merge(
+                ['id' => null],
+                array_fill_keys(self::JOINT_SHEET_MAP_FIELDS, null),
+                [
+                    'spool_no' => $joint->spool_no,
+                    'joint_no' => $joint->seq ? sprintf('J-%02d', $joint->seq) : null,
+                    'location' => in_array($location, ['Shop', 'Field'], true) ? $location : null,
+                    'joint_type' => $joint->joint_type,
+                    'dia_inch' => $joint->size_in,
+                    'mat_a_item' => $joint->item_a, 'mat_a_spec' => $joint->spec_a, 'mat_a_size' => $size,
+                    'mat_b_item' => $joint->item_b, 'mat_b_spec' => $joint->spec_b, 'mat_b_size' => $size,
+                ],
+                $fieldData($joint),
+            );
+        });
+
+        return $mapped->concat($unmapped)
+            ->sortBy(fn (array $row) => sprintf('%s|%06d', $row['spool_no'], $this->weldingMapSeq($row['joint_no']) ?? 0), SORT_NATURAL)
+            ->values()
             ->all();
     }
 
@@ -2768,9 +2848,7 @@ class CrudController extends Controller
         $projectId = $drawing->project_id;
 
         // Joint lama tanpa project_id mengikuti isometric-nya (sama dengan index /joints).
-        $jointsOfDrawing = fn (Builder $query): Builder => $query
-            ->where('joints.drawing_no', $drawing->drawing_no)
-            ->where(fn (Builder $q) => $q->where('joints.project_id', $projectId)->orWhereNull('joints.project_id'));
+        $jointsOfDrawing = fn (Builder $query): Builder => $this->whereJointOfDrawing($query, $drawing);
 
         $lineService = null;
         if ($drawing->line_no && $this->canRead($request, 'line-services')) {
@@ -2835,6 +2913,7 @@ class CrudController extends Controller
             'welding_map' => $weldingMap,
             'joints' => $joints,
             'progress' => $progress,
+            'actual' => $this->drawingActualTotals($drawing),
             'bom' => $bom,
             'documents' => $documents,
             'test_packages' => $testPackages,
@@ -3311,16 +3390,63 @@ class CrudController extends Controller
      */
     private function jointsOfDrawing(Drawing $drawing, string $drawingNo): Builder
     {
+        return $this->whereJointOfDrawing(Joint::query(), $drawing, $drawingNo);
+    }
+
+    /**
+     * Batasi query joint ke satu drawing (aturan sama dengan jointsOfDrawing), untuk query
+     * yang sudah di-scope hak baca atau dipakai di whereHas.
+     */
+    private function whereJointOfDrawing(Builder $query, Drawing $drawing, ?string $drawingNo = null): Builder
+    {
+        $drawingNo ??= (string) $drawing->drawing_no;
         $usedElsewhere = Drawing::query()
             ->where('drawing_no', $drawingNo)
             ->whereKeyNot($drawing->id)
             ->exists();
 
-        return Joint::query()
-            ->where('drawing_no', $drawingNo)
-            ->where(fn (Builder $query) => $query
-                ->where('project_id', $drawing->project_id)
-                ->when(! $usedElsewhere, fn (Builder $legacy) => $legacy->orWhereNull('project_id')));
+        return $query
+            ->where('joints.drawing_no', $drawingNo)
+            ->where(fn (Builder $inner) => $inner
+                ->where('joints.project_id', $drawing->project_id)
+                ->when(! $usedElsewhere, fn (Builder $legacy) => $legacy->orWhereNull('joints.project_id')));
+    }
+
+    /**
+     * Joint drawing yang belum punya baris welding map (dibuat lewat jalur lain, mis. Fabrication).
+     *
+     * @return Collection<int, Joint>
+     */
+    private function unmappedJointsOfDrawing(Drawing $drawing): Collection
+    {
+        $mapped = WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'joint_no'])
+            ->map(fn (WeldingMap $map) => strtoupper(trim((string) $map->spool_no)).'|'.$this->weldingMapSeq($map->joint_no))
+            ->flip();
+
+        return $this->jointsOfDrawing($drawing, (string) $drawing->drawing_no)
+            ->orderBy('spool_no')->orderBy('seq')
+            ->get()
+            ->reject(fn (Joint $joint) => $mapped->has(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq))
+            ->values();
+    }
+
+    /**
+     * Jumlah nyata spool, joint, dan dia-inch drawing: welding map ditambah joint tanpa welding map.
+     *
+     * @return array{spools: int, joints: int, dia_inch: float}
+     */
+    private function drawingActualTotals(Drawing $drawing): array
+    {
+        $maps = WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'dia_inch']);
+        $extra = $this->unmappedJointsOfDrawing($drawing);
+        $spools = $maps->pluck('spool_no')->merge($extra->pluck('spool_no'))
+            ->map(fn ($spool) => strtoupper(trim((string) $spool)))->filter()->unique();
+
+        return [
+            'spools' => $spools->count(),
+            'joints' => $maps->count() + $extra->count(),
+            'dia_inch' => round((float) $maps->sum('dia_inch') + (float) $extra->sum('size_in'), 2),
+        ];
     }
 
     private function weldingMapsOfDrawing(Drawing $drawing, string $drawingNo): Builder

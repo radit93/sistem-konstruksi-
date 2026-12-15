@@ -83,6 +83,8 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         });
     });
     if (row.id) payload.id = row.id;
+    // Joint lapangan tanpa welding map: welding map dibuat dan ditempelkan ke joint ini.
+    else if (row.joint_id) payload.joint_id = row.joint_id;
     return payload;
 });
 
@@ -355,7 +357,7 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     );
 }
 
-function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
+function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -364,7 +366,10 @@ function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, mat
             setErrors((prev) => Object.fromEntries(Object.entries(prev || {}).filter(([key]) => !fields.includes(key))));
         }
     };
-    const remove = () => setRows((prev) => prev.filter((r) => r._key !== row._key));
+    const remove = () => {
+        if (!row.id && row.joint_id && onRemoveUnmapped) onRemoveUnmapped(row.joint_id);
+        setRows((prev) => prev.filter((r) => r._key !== row._key));
+    };
     const messages = rowErrors(errors, index);
     // D-9 (b): Welder & Welding Date baru dibuka setelah QA/QC menyetujui fit-up.
     const weldingLocked = !isFitupApproved(row);
@@ -494,7 +499,7 @@ function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, mat
     );
 }
 
-export function DrawingJointSheet({ rows, setRows, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
     const paramOptions = (category) => (systemParameters || [])
         .filter((p) => p.category === category && p.is_active !== false && p.is_active !== 0)
         .map((p) => ({ value: p.name, label: p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name }));
@@ -564,6 +569,7 @@ export function DrawingJointSheet({ rows, setRows, spoolOptions, materialIndex, 
                             index={index}
                             rows={rows}
                             setRows={setRows}
+                            onRemoveUnmapped={onRemoveUnmapped}
                             spoolOptions={!row.spool_no || spools.includes(row.spool_no) ? spools : [row.spool_no, ...spools]}
                             masterOptions={masterOptions}
                             materialIndex={materialIndex}

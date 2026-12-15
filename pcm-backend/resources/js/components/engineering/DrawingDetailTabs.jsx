@@ -121,10 +121,21 @@ function ProgressTile({ label, done, total }) {
     );
 }
 
+/**
+ * Angka nyata dari joint (welding map + joint lapangan) bila sudah dimuat; estimasi dari
+ * form (bagian 3) hanya ditampilkan bila berbeda.
+ */
+export function actualOrEstimate(actual, estimate) {
+    if (actual === undefined || actual === null) return estimate;
+    const same = estimate === null || estimate === undefined || estimate === '' || Number(estimate) === Number(actual);
+    return same ? String(Number(actual)) : `${Number(actual)} (estimasi ${Number(estimate)})`;
+}
+
 /** Tambahan tab Ringkasan: identitas lengkap, data proses line, progres lapangan. */
 export function DrawingSummaryExtra({ drawing, detail, loading, error }) {
     const line = detail?.line_service;
     const progress = detail?.progress;
+    const actual = detail?.actual;
     const welded = detail?.joints ? detail.joints.filter((j) => String(j.joint_type).toUpperCase() !== 'BOLTED').length : 0;
 
     return (
@@ -132,8 +143,8 @@ export function DrawingSummaryExtra({ drawing, detail, loading, error }) {
             <div className="row g-3 mt-0">
                 <Spec label="Judul Drawing" value={drawing.title} col="col-12 col-md-6" />
                 <Spec label="Line Service" value={drawing.line_service} col="col-12 col-md-6" />
-                <Spec label="Total Dia-Inch" value={drawing.total_dia_inch} />
-                <Spec label="Total Spool" value={drawing.total_spools} />
+                <Spec label="Total Dia-Inch" value={actualOrEstimate(actual?.dia_inch, drawing.total_dia_inch)} />
+                <Spec label="Total Spool" value={actualOrEstimate(actual?.spools, drawing.total_spools)} />
                 <Spec label="Tanggal Distribusi" value={drawing.distribution_date ? formatDateId(drawing.distribution_date) : null} />
                 <Spec label="Status Drawing" value={drawing.status} />
             </div>

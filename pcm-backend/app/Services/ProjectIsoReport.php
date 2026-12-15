@@ -99,6 +99,10 @@ class ProjectIsoReport
             ->where(fn (Builder $query) => $query->where('project_id', $projectId)->orWhereNull('project_id'))
             ->orderByRaw('project_id IS NULL')
             ->get();
+        // Joint lama tanpa project hanya diakui bila nomor drawing-nya tidak dipakai project lain.
+        $sharedNos = Drawing::query()->whereIn('drawing_no', $byNo->keys())->where('project_id', '!=', $projectId)
+            ->pluck('drawing_no')->flip();
+        $joints = $joints->reject(fn (Joint $joint) => $joint->project_id === null && $sharedNos->has($joint->drawing_no))->values();
         $inspections = Inspection::query()
             ->whereIn('joint_id', $joints->pluck('id'))
             ->orderBy('insp_date')->orderBy('id')

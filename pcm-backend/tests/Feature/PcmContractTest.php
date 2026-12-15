@@ -3112,8 +3112,10 @@ class PcmContractTest extends TestCase
             $this->assertSame('PLANNED', $created['status']);
 
             $this->putJson("/api/joints/{$joint->id}", ['status' => 'VISUAL_OK'])->assertStatus(422);
+            // Welder kini ditentukan QA/QC lewat lembar QC isometrik (keputusan user 2026-12-15).
             SystemParameter::create(['category' => 'welder', 'code' => 'W-1', 'name' => 'W-1', 'is_active' => true]);
-            $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'welder' => 'W-1'])->assertOk()->assertJsonPath('welder', 'W-1');
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-1'])->assertStatus(422)->assertJsonValidationErrors('welder');
+            $this->putJson("/api/joints/{$joint->id}", ['visual' => 'PASS', 'construction_remarks' => 'cek'])->assertOk();
             $this->assertNull($joint->fresh()->visual);
             $this->actAs('qaqc');
 

@@ -89,6 +89,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/drawings/{id}/joint-sheet', [CrudController::class, 'drawingJointSheet'])->whereNumber('id');
     Route::get('/drawings/{id}/excel', [CrudController::class, 'exportDrawingExcel'])->whereNumber('id');
     Route::put('/drawings/{id}/joint-sheet', [CrudController::class, 'saveDrawingJointSheet'])->whereNumber('id');
+    Route::get('/drawings/{id}/qc-sheet', [CrudController::class, 'drawingQcSheet'])->whereNumber('id');
+    Route::put('/drawings/{id}/qc-sheet', [CrudController::class, 'saveDrawingQcSheet'])->whereNumber('id');
     // D-9 (b): QA/QC menyetujui atau menolak fit-up joint.
     Route::post('/joints/{id}/fitup-approval', [CrudController::class, 'approveJointFitup'])->whereNumber('id');
     Route::get('/projects/{id}/iso-report', [CrudController::class, 'projectIsoReport'])->whereNumber('id');

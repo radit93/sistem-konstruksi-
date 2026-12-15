@@ -7,7 +7,7 @@ import { downloadCsv } from '../../csv';
 import { formatDateId, localDate, toDateInput } from '../../dates';
 
 const TP_PASSED_STATUSES = ['PASSED', 'REINSTATED', 'CLOSED'];
-const NDT_KINDS = ['RT', 'PT', 'UT'];
+const NDT_KINDS = ['RT', 'PT', 'UT', 'MT'];
 
 const MILESTONE_ROLE_OPTIONS = [
     { code: 'ALL', label: 'Semua Role' },

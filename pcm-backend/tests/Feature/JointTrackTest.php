@@ -85,24 +85,23 @@ class JointTrackTest extends TestCase
                 'project_id' => $drawing->project_id, 'pkg_no' => 'TP-J2-'.uniqid(), 'status' => 'READY_FOR_TEST',
             ]);
             $package->joints()->attach($joint->id);
-            $this->registerMaster('welder', ['W-02', 'W-03']);
-            $this->registerMaster('wps', ['WPS-99']);
+            $this->registerMaster('wps', ['WPS-02', 'WPS-99']);
             $this->actAs('fabrication');
 
-            // Sebelum uji dimulai identitas masih bisa dikoreksi.
-            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-02'])->assertOk();
+            // Sebelum uji dimulai identitas masih bisa dikoreksi (welder kini milik QA/QC, WPS masih Fabrication).
+            $this->putJson("/api/joints/{$joint->id}", ['wps' => 'WPS-02'])->assertOk();
 
             $package->update(['status' => 'TEST_IN_PROGRESS']);
 
-            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-03'])
+            $this->putJson("/api/joints/{$joint->id}", ['wps' => 'WPS-99'])
                 ->assertStatus(422)->assertJsonValidationErrors('joint');
             $this->putJson("/api/joints/{$joint->id}", ['seq' => 9, 'size_in' => 6])
                 ->assertStatus(422)->assertJsonValidationErrors('joint');
-            $this->assertSame(['W-02', 1], [$joint->fresh()->welder, (int) $joint->fresh()->seq]);
+            $this->assertSame(['WPS-02', 1], [$joint->fresh()->wps, (int) $joint->fresh()->seq]);
 
             // Form mengirim ulang nilai yang sama dan catatan non-identitas tetap boleh.
             $this->putJson("/api/joints/{$joint->id}", [
-                'welder' => 'W-02', 'wps' => 'WPS-01', 'seq' => 1, 'spool_no' => 'SP-01',
+                'welder' => 'W-01', 'wps' => 'WPS-02', 'seq' => 1, 'spool_no' => 'SP-01',
                 'drawing_no' => $drawing->drawing_no, 'construction_remarks' => 'cek ulang tag',
             ])->assertOk()->assertJsonPath('construction_remarks', 'cek ulang tag');
 
@@ -169,20 +168,23 @@ class JointTrackTest extends TestCase
                 'welder' => 'W-LAMA', 'wps' => 'WPS-LAMA', 'construction_remarks' => 'cek',
             ])->assertOk();
 
+            // Welder & Method ditentukan QA/QC (lembar QC); Fabrication tetap mengisi WPS & welder repair.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-11'])
+                ->assertStatus(422)->assertJsonValidationErrors('welder');
+            $this->putJson("/api/joints/{$joint->id}", ['welding_process' => 'GTAW'])
+                ->assertStatus(422)->assertJsonValidationErrors('welding_process');
             $this->putJson("/api/joints/{$joint->id}", [
-                'welder' => 'W-11', 'repair_welder' => 'W-11', 'wps' => 'WPS-11',
-                'welding_process' => 'GTAW',
+                'repair_welder' => 'W-11', 'wps' => 'WPS-11',
             ])->assertOk()
-                ->assertJsonPath('welder', 'W-11')
-                ->assertJsonPath('wps', 'WPS-11')
-                ->assertJsonPath('welding_process', 'GTAW');
+                ->assertJsonPath('repair_welder', 'W-11')
+                ->assertJsonPath('wps', 'WPS-11');
 
             // D-9 (b): inspector fit-up hanya diisi QA/QC lewat persetujuan fit-up.
             $this->putJson("/api/joints/{$joint->id}", ['fitup_inspector' => 'QC-11'])
                 ->assertStatus(422)->assertJsonValidationErrors('fitup_inspector');
 
             // Kosong tetap boleh: belum diketahui bukan berarti salah.
-            $this->putJson("/api/joints/{$joint->id}", ['welder' => ''])->assertOk();
+            $this->putJson("/api/joints/{$joint->id}", ['wps' => ''])->assertOk();
         });
     }
 

@@ -20,42 +20,31 @@ use Tests\TestCase;
  */
 class DrawingJointSheetTest extends TestCase
 {
-    public function test_engineer_saves_joints_and_welding_waits_for_fitup_approval(): void
+    public function test_engineer_saves_joints_but_not_execution_fields(): void
     {
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
             $this->actAs('engineer');
             $url = "/api/drawings/{$drawing->id}/joint-sheet";
 
-            // D-9 (b): Welder & Welding Date ditolak sebelum QA/QC menyetujui fit-up.
+            // Fit Up Date, Method, Welder, Welding Date kini milik QA/QC & Fabrication: diabaikan dari form Engineer.
             $this->putJson($url, ['joints' => [
-                $this->row('SP-01', 'J-01', ['fit_date' => '2026-12-01', 'weld_date' => '2026-12-02', 'welder' => 'W-JS1']),
-            ]])->assertStatus(422)->assertJsonValidationErrors('joints.0.welder');
-
-            $this->putJson($url, ['joints' => [
-                $this->row('SP-01', 'J-01', ['fit_date' => '2026-12-01', 'welding_process' => 'GTAW-JS']),
+                $this->row('SP-01', 'J-01', ['fit_date' => '2026-12-01', 'welding_process' => 'GTAW-JS', 'welder' => 'W-JS1']),
                 $this->row('SP-01', 'J-02'),
             ]])->assertOk()->assertJsonCount(2)
                 ->assertJsonPath('0.joint_no', 'J-01')
-                ->assertJsonPath('0.fit_date', '2026-12-01')
-                ->assertJsonPath('0.fitup_approved', false)
-                ->assertJsonPath('1.welder', null);
+                ->assertJsonPath('0.fit_date', null)
+                ->assertJsonPath('0.welder', null);
 
             $joint = Joint::query()->where('drawing_no', $drawing->drawing_no)->where('seq', 1)->sole();
-            $this->assertSame(['Shop', 'SHOP_WELD'], [$joint->shop_field, $joint->erection_type]);
-            $this->assertSame(['PLANNED', 'GTAW-JS', 'Pipe', 'Elbow 90 LR'], [
-                $joint->status, $joint->welding_process, $joint->item_a, $joint->item_b,
+            $this->assertSame(['Shop', 'SHOP_WELD', 'PLANNED', 'Pipe', 'Elbow 90 LR'], [
+                $joint->shop_field, $joint->erection_type, $joint->status, $joint->item_a, $joint->item_b,
             ]);
+            $this->assertNull($joint->welding_process);
 
-            // Setelah fit-up disetujui, welder dan tanggal las boleh diisi; J-02 dibuang.
-            $joint->update(['status' => 'FITUP_OK']);
-            $rows = $this->getJson($url)->assertOk()->assertJsonPath('0.fitup_approved', true)->json();
-            $this->putJson($url, ['joints' => [
-                array_merge($rows[0], ['welder' => 'W-JS1', 'weld_date' => '2026-12-05']),
-            ]])->assertOk()->assertJsonCount(1)
-                ->assertJsonPath('0.welder', 'W-JS1')
-                ->assertJsonPath('0.weld_date', '2026-12-05');
-
+            // J-02 dibuang dari form.
+            $rows = $this->getJson($url)->assertOk()->json();
+            $this->putJson($url, ['joints' => [$rows[0]]])->assertOk()->assertJsonCount(1);
             $this->assertSame(1, WeldingMap::query()->where('drawing_id', $drawing->id)->count());
             $this->assertSame(1, Joint::query()->where('drawing_no', $drawing->drawing_no)->count());
         });
@@ -70,10 +59,10 @@ class DrawingJointSheetTest extends TestCase
             $this->putJson("/api/drawings/{$drawing->id}/joint-sheet", ['joints' => [
                 $this->row('SP-02', 'J-01'),
                 $this->row('SP-01', 'J-10', ['mat_a_sch' => 'SCH 40']),
-                $this->row('SP-01', 'J-02', ['location' => 'Field', 'fit_date' => '2026-12-01']),
+                $this->row('SP-01', 'J-02', ['location' => 'Field']),
             ]])->assertOk();
             Joint::query()->where('drawing_no', $drawing->drawing_no)->where('spool_no', 'SP-01')->where('seq', 2)
-                ->update(['status' => 'WELDED', 'weld_date' => '2026-12-03', 'welder' => 'W-JS1']);
+                ->update(['status' => 'WELDED', 'fit_date' => '2026-12-01', 'weld_date' => '2026-12-03', 'welder' => 'W-JS1']);
 
             $response = $this->get("/api/drawings/{$drawing->id}/excel")->assertOk()
                 ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -111,17 +100,13 @@ class DrawingJointSheetTest extends TestCase
             $this->actAs('engineer');
             $url = "/api/drawings/{$drawing->id}/joint-sheet";
 
-            $this->putJson($url, ['joints' => [
-                $this->row('SP-01', 'J-01'),
-                $this->row('SP-01', 'J-02', ['welder' => 'TIDAK-TERDAFTAR']),
-            ]])->assertStatus(422)->assertJsonValidationErrors('joints.1.welder');
-            $this->assertSame(0, WeldingMap::query()->where('drawing_id', $drawing->id)->count());
-
             $this->putJson($url, ['joints' => [$this->row('SP-01', 'J-01'), $this->row('SP-01', 'J-1')]])
                 ->assertStatus(422)->assertJsonValidationErrors('joints.1.joint_no');
+            $this->assertSame(0, WeldingMap::query()->where('drawing_id', $drawing->id)->count());
 
-            $this->putJson($url, ['joints' => [$this->row('SP-01', 'J-01', ['fit_date' => '2026-12-05', 'weld_date' => '2026-12-01'])]])
-                ->assertStatus(422)->assertJsonValidationErrors('joints.0.weld_date');
+            $this->putJson($url, ['joints' => [$this->row('SP-01', 'J-01'), $this->row('SP-01', 'J-02', ['mat_b_item' => 'Flange', 'mat_b_class' => 'Class 9999'])]])
+                ->assertStatus(422)->assertJsonValidationErrors('joints.1.mat_b_class');
+            $this->assertSame(0, WeldingMap::query()->where('drawing_id', $drawing->id)->count());
 
             // Welding Joint (Shop/Field) dan Type wajib dipilih, tidak ditebak server.
             $this->putJson($url, ['joints' => [$this->row('SP-01', 'J-01', ['location' => null, 'joint_type' => null])]])
@@ -129,7 +114,7 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
-    public function test_inspected_joint_keeps_its_welder(): void
+    public function test_inspected_joint_keeps_its_material(): void
     {
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
@@ -141,7 +126,7 @@ class DrawingJointSheetTest extends TestCase
 
             Inspection::create(['joint_id' => $rows[0]['joint_id'], 'kind' => 'VISUAL', 'result' => 'PASS', 'insp_date' => '2026-12-03']);
 
-            $this->putJson($url, ['joints' => [array_merge($rows[0], ['welder' => 'W-JS2'])]])
+            $this->putJson($url, ['joints' => [array_merge($rows[0], ['mat_a_size' => '6"', 'dia_inch' => 6])]])
                 ->assertStatus(422)->assertJsonValidationErrors('joints.0.joint');
             $this->putJson($url, ['joints' => []])->assertStatus(422)->assertJsonValidationErrors('joint_no');
         });

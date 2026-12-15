@@ -6,8 +6,9 @@ import { QuickMasterDialog } from './QuickMasterDialog';
 
 /**
  * Bagian 4 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
- * seperti form kertas lapangan (Drawing No, Joint No, Material A/B, Fit Up
- * Date, Welding Joint (Shop/Field), Type, Method, Welder Stamp, Welding Date).
+ * seperti form kertas lapangan (Drawing No, Joint No, Material A/B, Welding
+ * Joint (Shop/Field), Type). Fit Up Date, Method, Welder Stamp ditentukan QA/QC
+ * dan Welding Date diisi Fabrication; di sini hanya ditampilkan.
  * Disimpan lewat PUT /drawings/{id}/joint-sheet setelah drawing tersimpan.
  */
 
@@ -16,7 +17,7 @@ const WELDING_JOINTS = [
     ['Field', 'Field'],
 ];
 
-const JOINT_TYPES = [
+export const JOINT_TYPES = [
     ['BW', 'Butt Weld (BW)'],
     ['SW', 'Socket Weld (SW)'],
     ['FW', 'Fillet Weld (FW)'],
@@ -60,6 +61,18 @@ export const normalizeSpool = (value) => {
     return match ? `SP-${String(Number(match[1])).padStart(2, '0')}` : text;
 };
 
+/** Isian yang diisi role lain: tampil sebagai teks, dengan penanda pemiliknya. */
+function ReadOnlyField({ label, value, owner }) {
+    return (
+        <Field label={label}>
+            <div className="d-flex align-items-center gap-2">
+                <div className="form-control form-control-sm bg-light pcm-code text-truncate" aria-readonly="true" title={`Diisi ${owner}`}>{value || '-'}</div>
+                <span className="pcm-chip pcm-chip--neutral flex-shrink-0" style={{ fontSize: '0.6875rem' }}>{owner}</span>
+            </div>
+        </Field>
+    );
+}
+
 /** Judul kartu joint: "SP-01 J-01". */
 export const jointTitle = (row) => [row.spool_no, row.joint_no].filter(Boolean).join(' ') || 'Joint baru';
 
@@ -83,10 +96,6 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         joint_type: row.joint_type || null,
         size: a && b && a !== b ? `${a} x ${b}` : (a || b || ''),
         dia_inch: Math.max(inchA || 0, inchB || 0),
-        fit_date: row.fit_date || null,
-        weld_date: row.weld_date || null,
-        welding_process: row.welding_process || null,
-        welder: row.welder || null,
     };
     ['a', 'b'].forEach((side) => {
         ['item', 'group', 'category', 'spec', 'size', 'sch', 'class'].forEach((field) => {
@@ -112,9 +121,6 @@ export const validateJointRows = (rows) => {
         required.forEach(([field, message]) => {
             if (!String(row[field] || '').trim()) errors[`joints.${index}.${field}`] = [message];
         });
-        if (row.fit_date && row.weld_date && row.weld_date < row.fit_date) {
-            errors[`joints.${index}.weld_date`] = ['Welding Date tidak boleh sebelum Fit Up Date.'];
-        }
     });
     return errors;
 };
@@ -127,7 +133,7 @@ const rowErrors = (errors, index) => {
         .map(([, messages]) => (Array.isArray(messages) ? messages[0] : messages));
 };
 
-function Field({ label, htmlFor, children, action, hint, title, locked = false }) {
+export function Field({ label, htmlFor, children, action, hint, title, locked = false }) {
     return (
         <div className="d-flex flex-column flex-sm-row align-items-sm-center gap-1 gap-sm-3 mb-2" title={title} style={locked ? { opacity: 0.55 } : undefined}>
             <label className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 112 }} htmlFor={htmlFor}>{label}</label>
@@ -169,7 +175,6 @@ function AddMasterButton({ label, open, onClick, disabled }) {
 }
 
 /** Penjelasan kolom pengelasan yang masih terkunci (tooltip). */
-const LOCKED_HINT = 'Welder Stamp dan Welding Date terbuka setelah QA/QC menyetujui fit-up joint ini.';
 
 /** Fit-up dianggap disetujui QC bila server berkata demikian (status FITUP_OK ke atas atau REPAIR). */
 const FITUP_DONE = ['FITUP_OK', 'WELDED', 'VISUAL_OK', 'NDT_OK', 'TESTED', 'REINSTATED', 'REPAIR'];
@@ -218,7 +223,7 @@ const displayToIso = (text) => {
  * Tanggal yang bisa diketik (dd/mm/yyyy, placeholder hanya "/ /") atau dipilih
  * dari kalender. Nilai ke luar tetap yyyy-mm-dd seperti input date biasa.
  */
-function DateField({ id, value, onChange, min, label, disabled = false, lockedText = '' }) {
+export function DateField({ id, value, onChange, min, label, disabled = false, lockedText = '' }) {
     const [text, setText] = useState(isoToDisplay(value));
     const [invalid, setInvalid] = useState(false);
     const pickerRef = useRef(null);
@@ -383,7 +388,7 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     );
 }
 
-function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, welderOptions, processOptions, errors, setErrors }) {
+function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -397,8 +402,6 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
         setRows((prev) => prev.filter((r) => r._key !== row._key));
     };
     const messages = rowErrors(errors, index);
-    // D-9 (b): Welder & Welding Date baru dibuka setelah QA/QC menyetujui fit-up.
-    const weldingLocked = !isFitupApproved(row);
     const id = (field) => `js-${index}-${field}`;
     const summary = [
         [row.mat_a_item, row.mat_b_item].filter(Boolean).join(' – '),
@@ -492,9 +495,6 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                     <hr className="my-2" />
                     <div className="row gx-md-4 gy-0">
                         <div className="col-12 col-md-6">
-                            <Field label="Fit Up Date" htmlFor={id('fit_date')}>
-                                <DateField id={id('fit_date')} label="Fit Up Date" value={row.fit_date || ''} onChange={(value) => update({ fit_date: value })} />
-                            </Field>
                             <Field label="Welding Joint" htmlFor={id('location')}>
                                 <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
                                     <option value="">Pilih Shop / Field</option>
@@ -510,15 +510,11 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                             </Field>
                         </div>
                         <div className="col-12 col-md-6">
-                            <Field label="Method" htmlFor={id('welding_process')}>
-                                <SearchSelect inputId={id('welding_process')} value={row.welding_process || ''} onChange={(value) => update({ welding_process: value })} options={processOptions} placeholder="Pilih Metode Las" ariaLabel="Method (proses las)" emptyText="Belum ada di Master Parameter > Proses Las" />
-                            </Field>
-                            <Field label="Welder Stamp" htmlFor={id('welder')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
-                                <SearchSelect inputId={id('welder')} value={row.welder || ''} onChange={(value) => update({ welder: value })} options={welderOptions} placeholder={weldingLocked ? '-' : 'Pilih Stamp Welder'} ariaLabel="Welder stamp" disabled={row.joint_locked || weldingLocked} emptyText="Belum ada di Master Parameter > Welder" />
-                            </Field>
-                            <Field label="Welding Date" htmlFor={id('weld_date')} title={weldingLocked ? LOCKED_HINT : undefined} locked={weldingLocked}>
-                                <DateField id={id('weld_date')} label="Welding Date" min={row.fit_date || undefined} value={row.weld_date || ''} onChange={(value) => update({ weld_date: value })} disabled={weldingLocked} lockedText={weldingLocked ? '-' : ''} />
-                            </Field>
+                            {/* Data pelaksanaan diisi QA/QC (sebelum las) dan Fabrication (las); di sini hanya dilihat. */}
+                            <ReadOnlyField label="Fit Up Date" value={isoToDisplay(row.fit_date)} owner="QA/QC" />
+                            <ReadOnlyField label="Method" value={row.welding_process} owner="QA/QC" />
+                            <ReadOnlyField label="Welder Stamp" value={row.welder} owner="QA/QC" />
+                            <ReadOnlyField label="Welding Date" value={isoToDisplay(row.weld_date)} owner="Fabrication" />
                         </div>
                     </div>
                 </div>
@@ -528,11 +524,6 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
 }
 
 export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
-    const paramOptions = (category) => (systemParameters || [])
-        .filter((p) => p.category === category && p.is_active !== false && p.is_active !== 0)
-        .map((p) => ({ value: p.name, label: p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name }));
-    const welderOptions = useMemo(() => paramOptions('welder'), [systemParameters]); // eslint-disable-line react-hooks/exhaustive-deps
-    const processOptions = useMemo(() => paramOptions('welding_process'), [systemParameters]); // eslint-disable-line react-hooks/exhaustive-deps
     const masterOptions = useMemo(() => {
         const specsByItem = {};
         (materialStandards || []).forEach((std) => {
@@ -613,8 +604,6 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialInd
                             pipeStandards={pipeStandards}
                             onMasterAdded={onMasterAdded}
                             canAddMaster={canAddMaster}
-                            welderOptions={welderOptions}
-                            processOptions={processOptions}
                             errors={errors}
                             setErrors={setErrors}
                         />

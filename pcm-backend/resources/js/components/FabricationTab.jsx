@@ -12,6 +12,7 @@ import {
     JOINT_STATUS_LABELS,
     jointStatusOptions,
     MasterSelect,
+    QcOwnedValue,
     pickConstructionFields,
     useJointMasters,
     isFitupApprovedJoint,
@@ -19,11 +20,13 @@ import {
 } from './ConstructionChecklist';
 import { ConstructionPageHeader, JointModal, JointToolbar, JointStatusChip, RepairChip, RepairReasonPanel, useIsoFilter } from './construction/jointUi';
 import { ActionGroup, EditAction } from './ActionIcons';
+import { qcStageOf } from './qaqc/QcIsoList';
 
 // Kolom nyata joints: drawing_no, line_no, spool_no, seq, item_a, spec_a, item_b, spec_b,
 // size_in, shop_field ('Shop'/'Field'), joint_type, method, wps, welder, fit_date, weld_date, visual, status.
 const isShop = j => (j.shop_field || '').toLowerCase() === 'shop';
-export const jointLabel = j => j.spool_no || `#${j.seq ?? j.id}`;
+/** Nama joint sama dengan Engineering dan QA/QC: "SP-01 J-03". */
+export const jointLabel = j => [j.spool_no, j.seq != null ? `J-${String(j.seq).padStart(2, '0')}` : `#${j.id}`].filter(Boolean).join(' ');
 
 export const matchesSearch = (joint, query) => {
     if (!query) return true;
@@ -48,7 +51,10 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
     const canEdit = can(user, 'joint.write');
     const masters = useJointMasters();
 
-    const shopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
+    // Joint shop baru sampai ke Fabrication setelah QA/QC menyetujui pemeriksaan sebelum las.
+    const allShopJoints = useMemo(() => (joints || []).filter(isShop), [joints]);
+    const shopJoints = useMemo(() => allShopJoints.filter(j => qcStageOf(j) !== 'pre'), [allShopJoints]);
+    const waitingQc = allShopJoints.length - shopJoints.length;
     const isoFilter = useIsoFilter(shopJoints);
     const isoJoints = isoFilter.scoped;
     const filtered = useMemo(() => {
@@ -104,6 +110,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                         >
                             Export CSV
                         </button>
+                        {waitingQc > 0 && <span className="pcm-chip pcm-chip--warning" title="Muncul di sini setelah disetujui QA/QC">{waitingQc} joint menunggu QC</span>}
                         {!canEdit && <span className="pcm-chip pcm-chip--neutral">Mode baca</span>}
                     </>
                 )}
@@ -138,7 +145,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                             {filtered.map(j => (
                                 <tr key={j.id}>
                                     <td className="ps-3">
-                                        <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>
+                                        <div className="fw-bold text-dark pcm-code">{jointLabel(j)}</div>
                                         <div className="pcm-cell-sub pcm-code">{j.drawing_no} · {j.line_no || 'tanpa line'}</div>
                                     </td>
                                     <td>
@@ -181,7 +188,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
 
             {selectedJoint && (
                 <JointModal
-                    title={`Ubah Joint ${jointLabel(selectedJoint)} · Seq ${selectedJoint.seq ?? '-'}`}
+                    title={`Ubah Joint ${jointLabel(selectedJoint)}`}
                     subtitle={selectedJoint.drawing_no}
                     error={error}
                     onClose={closeEdit}
@@ -209,14 +216,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                     </div>
                     <div className="row g-2 mb-3">
                         <div className="col-6">
-                            <MasterSelect
-                                category="welder"
-                                label="Welder ID / Stencil"
-                                value={editData.welder}
-                                onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                masters={masters}
-                                disabled={!isFitupApprovedJoint(selectedJoint)}
-                            />
+                            <QcOwnedValue label="Welder ID / Stencil" value={editData.welder} />
                         </div>
                         <div className="col-6">
                             <MasterSelect
@@ -230,13 +230,7 @@ export function FabricationTab({ joints, user, onReload, project = null }) {
                     </div>
                     <div className="row g-2 mb-3">
                         <div className="col-6">
-                            <label className="form-label small fw-semibold">Tanggal Fit-Up</label>
-                            <input
-                                type="date"
-                                className="form-control"
-                                value={editData.fit_date}
-                                onChange={e => setEditData({ ...editData, fit_date: e.target.value })}
-                            />
+                            <QcOwnedValue label="Tanggal Fit-Up" value={formatDateId(editData.fit_date)} />
                             <small className="pcm-cell-sub d-block mt-1">Fit-up QC: {fitupQcLabel(selectedJoint)}</small>
                         </div>
                         <div className="col-6">

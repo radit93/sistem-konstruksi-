@@ -286,6 +286,22 @@ export function useJointMasters() {
 }
 
 /**
+ * Isian yang ditentukan QA/QC di lembar QC isometrik (Welder Stamp, Method,
+ * Fit Up Date): di layar Fabrication hanya ditampilkan.
+ */
+export function QcOwnedValue({ label, value, className = 'mb-0' }) {
+    return (
+        <div className={className}>
+            <label className="form-label small fw-semibold">{label}</label>
+            <div className="d-flex align-items-center gap-2">
+                <div className="form-control bg-light pcm-code text-truncate" aria-readonly="true">{value || '-'}</div>
+                <span className="pcm-chip pcm-chip--neutral flex-shrink-0" title="Ditentukan QA/QC">QA/QC</span>
+            </div>
+        </div>
+    );
+}
+
+/**
  * Dropdown satu kategori master. Nilai lama yang belum terdaftar tetap
  * tampil sebagai "(data lama)" supaya tidak hilang saat joint disimpan.
  */
@@ -388,7 +404,7 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         </div>
                     ))}
                 </div>
-                {/* D-9 (b): inspector & tanggal diisi QA/QC lewat Persetujuan Fit-up; di sini hanya dibaca. */}
+                {/* Inspector & tanggal diisi QA/QC lewat lembar QC isometrik; di sini hanya dibaca. */}
                 <div className="row g-3 mt-0">
                     <div className="col-12 col-md-6">
                         <div className="form-label small fw-semibold mb-1">Inspector QC</div>
@@ -399,7 +415,7 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                         <div className="form-control bg-light pcm-code" aria-readonly="true">{editData.fitup_inspection_date || '-'}</div>
                     </div>
                 </div>
-                <small className="pcm-cell-sub d-block mt-1">Diisi QA/QC saat menyetujui fit-up. Fabrication mengajukan fit-up dengan mengisi Tanggal Fit-Up.</small>
+                <small className="pcm-cell-sub d-block mt-1">Diisi QA/QC di lembar QC isometrik (pemeriksaan sebelum las).</small>
                 {!showWelding && (
                     <div className="mt-3">
                         <label className="form-label small fw-semibold">Remarks Fabrication</label>
@@ -419,13 +435,7 @@ export function ConstructionChecklistSection({ editData, setEditData, showWeldin
                     <span className="pcm-form-section__title">PARAMETER PENGELASAN</span>
                     <div className="row g-3">
                         <div className="col-12 col-md-6">
-                            <MasterSelect
-                                category="welding_process"
-                                label="Proses Pengelasan"
-                                value={editData.welding_process}
-                                onChange={set('welding_process')}
-                                masters={masters}
-                            />
+                            <QcOwnedValue label="Proses Pengelasan" value={editData.welding_process} />
                         </div>
                         <div className="col-12 col-md-6">
                             <label className="form-label small fw-semibold">Filler Material</label>

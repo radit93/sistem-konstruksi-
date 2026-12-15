@@ -26,7 +26,7 @@ class ProjectIsoReport
         'VISUAL_OK' => 5, 'NDT_OK' => 6, 'TESTED' => 7, 'REINSTATED' => 8,
     ];
 
-    private const NDT_KINDS = ['RT', 'UT', 'PT'];
+    private const NDT_KINDS = ['RT', 'UT', 'PT', 'MT'];
 
     /** Masa berlaku link berkas ISO di laporan Excel (hari). */
     public const FILE_LINK_DAYS = 30;

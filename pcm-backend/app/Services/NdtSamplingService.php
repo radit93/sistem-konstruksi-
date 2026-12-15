@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  */
 class NdtSamplingService
 {
-    public const NDT_KINDS = ['RT', 'UT', 'PT'];
+    public const NDT_KINDS = ['RT', 'UT', 'PT', 'MT'];
 
     /** Status joint yang sudah dilas (anggota lot). */
     public const WELDED_STATES = ['WELDED', 'VISUAL_OK', 'NDT_OK', 'REPAIR', 'TESTED'];

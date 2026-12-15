@@ -40,7 +40,10 @@ class JointFitupApprovalTest extends TestCase
                 ->assertJsonPath('fitup_inspector', 'QC-FU1');
 
             $this->actAs('fabrication');
-            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-FU1', 'weld_date' => '2026-12-11', 'status' => 'WELDED'])
+            // Welder ditentukan QA/QC (lembar QC isometrik); Fabrication hanya mengelas.
+            $this->putJson("/api/joints/{$joint->id}", ['welder' => 'W-FU1'])
+                ->assertStatus(422)->assertJsonValidationErrors('welder');
+            $this->putJson("/api/joints/{$joint->id}", ['weld_date' => '2026-12-11', 'status' => 'WELDED'])
                 ->assertOk()->assertJsonPath('status', 'WELDED');
         });
     }

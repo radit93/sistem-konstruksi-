@@ -103,7 +103,7 @@ class CrudController extends Controller
     /** Status paket yang hasil ujinya sudah menjadi rekaman mutu. */
     private const TESTED_PACKAGE_STATUSES = ['PASSED', 'REINSTATED', 'CLOSED'];
 
-    private const NDT_KINDS = ['RT', 'PT', 'UT'];
+    private const NDT_KINDS = ['RT', 'PT', 'UT', 'MT'];
 
     /** Kolom identitas joint yang terkunci setelah diinspeksi atau diuji. */
     private const JOINT_IDENTITY_FIELDS = [
@@ -945,6 +945,7 @@ class CrudController extends Controller
             }
 
             $this->assertFitupQcFieldsUntouched($data);
+            $this->assertQcWeldingFieldsUntouched($data);
             $this->assertWeldingAfterFitup(new Joint(['status' => 'PLANNED']), $data);
         }
 
@@ -1090,71 +1091,7 @@ class CrudController extends Controller
             // Server adalah penerbit nomor laporan; nilai dari klien diabaikan.
             unset($data['report_no']);
 
-            $inspection = DB::transaction(function () use ($model, $data, $joint, $kind) {
-                // Kunci baris joint: dua laporan untuk joint yang sama, atau
-                // laporan yang bersamaan dengan paket uji menjadi PASSED, harus
-                // antre supaya status joint dan nomor laporan tidak balapan.
-                $joint = Joint::query()->lockForUpdate()->findOrFail($joint->id);
-
-                $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
-                $currentStatus = strtoupper((string) ($joint->status ?: 'PLANNED'));
-                // Joint REPAIR harus dikerjakan ulang (kembali ke WELDED/FITUP_OK)
-                // sebelum diperiksa lagi, dan NDT selalu didahului visual.
-                $builtStatus = $isBolted ? 'FITUP_OK' : 'WELDED';
-                $allowedFrom = in_array($kind, self::NDT_KINDS, true)
-                    ? ['VISUAL_OK', 'NDT_OK']
-                    : [$builtStatus, 'VISUAL_OK', 'NDT_OK'];
-
-                if (! in_array($currentStatus, $allowedFrom, true)) {
-                    $minimum = in_array($kind, self::NDT_KINDS, true) ? 'VISUAL_OK' : $builtStatus;
-
-                    throw ValidationException::withMessages([
-                        'joint_id' => "Joint berstatus {$currentStatus}. Inspeksi {$kind} baru boleh dilakukan setelah status minimal {$minimum}.",
-                    ]);
-                }
-
-                $drawing = Drawing::query()
-                    ->where('project_id', $joint->project_id)
-                    ->where('drawing_no', $joint->drawing_no)
-                    ->first()
-                    ?? Drawing::query()->where('drawing_no', $joint->drawing_no)->first();
-
-                $project = $drawing?->project;
-                $projectCode = strtoupper((string) preg_replace('/[^A-Za-z0-9-]/', '', (string) ($project?->job_no ?: $project?->code ?: 'PROJECT'))) ?: 'PROJECT';
-                $drawingCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]/i', '', $drawing?->drawing_no ?: $joint->drawing_no ?: 'ISO'));
-                $kindCode = in_array($kind, ['RT', 'PT', 'UT', 'PMI'], true) ? $kind : 'VT';
-                $seq = str_pad((string) ($joint->seq ?: 1), 2, '0', STR_PAD_LEFT);
-
-                $count = Inspection::query()
-                    ->where('joint_id', $joint->id)
-                    ->where('kind', $kind)
-                    ->lockForUpdate()
-                    ->count() + 1;
-
-                do {
-                    $reportNo = sprintf('QC-%s-%s-J%s-%s-%02d', $projectCode, $drawingCode, $seq, $kindCode, $count);
-                    $count++;
-                } while (Inspection::query()->where('report_no', $reportNo)->exists());
-
-                $data['report_no'] = $reportNo;
-
-                try {
-                    $inspection = $model::create($data);
-                } catch (QueryException $exception) {
-                    $this->throwDuplicateException($exception);
-                }
-
-                if ($inspection->result === 'FAIL') {
-                    $this->markJointForRepair($joint, $inspection);
-                    $this->ndtSampling->applyProgressiveSampling($joint, $inspection);
-                } elseif ($kind === 'VISUAL' && $currentStatus === $builtStatus) {
-                    $joint->update(['status' => 'VISUAL_OK']);
-                } elseif (in_array($kind, self::NDT_KINDS, true) && $currentStatus === 'VISUAL_OK' && ! $isBolted) {
-                    $joint->update(['status' => 'NDT_OK']);
-                }
-
-                return $inspection->fresh();
-            });
+            $inspection = DB::transaction(fn () => $this->createJointInspection($data, (int) $joint->id));
 
             return response()->json($inspection, 201);
         }
@@ -1659,6 +1596,7 @@ class CrudController extends Controller
                 }
 
                 $this->assertFitupQcFieldsUntouched($payload, $obj);
+                $this->assertQcWeldingFieldsUntouched($payload, $obj);
                 $this->assertWeldingAfterFitup($obj, $payload);
 
                 if (array_key_exists('status', $payload)) {
@@ -2483,11 +2421,6 @@ class CrudController extends Controller
     ];
 
     /**
-     * Data pelaksanaan joint yang boleh diisi Engineer dari form isometrik (keputusan user 2026-12-11).
-     */
-    private const JOINT_SHEET_FIELD_FIELDS = ['fit_date', 'welding_process', 'welder', 'weld_date'];
-
-    /**
      * Baris Joint & Welding milik satu isometrik: welding map + data pelaksanaan joint-nya.
      */
     public function drawingJointSheet(Request $request, int $id): JsonResponse
@@ -2581,12 +2514,7 @@ class CrudController extends Controller
             'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text, 'joints.*.mat_a_class' => $text,
             'joints.*.mat_b_item' => $text, 'joints.*.mat_b_group' => $text, 'joints.*.mat_b_category' => $text,
             'joints.*.mat_b_spec' => $text, 'joints.*.mat_b_size' => $text, 'joints.*.mat_b_sch' => $text, 'joints.*.mat_b_class' => $text,
-            'joints.*.fit_date' => ['nullable', 'date'],
-            'joints.*.weld_date' => ['nullable', 'date', 'after_or_equal:joints.*.fit_date'],
-            'joints.*.welding_process' => ['nullable', 'string', 'max:64'],
-            'joints.*.welder' => ['nullable', 'string', 'max:64'],
         ], [
-            'joints.*.weld_date.after_or_equal' => 'Welding Date tidak boleh sebelum Fit Up Date.',
             'joints.*.location.required' => 'Pilih Welding Joint (Shop atau Field).',
             'joints.*.location.in' => 'Welding Joint harus Shop atau Field.',
             'joints.*.joint_type.required' => 'Pilih Type sambungan.',
@@ -2804,34 +2732,6 @@ class CrudController extends Controller
             ]);
             $this->syncWeldingMapToJoint($map);
         }
-
-        $joint = $this->jointOfWeldingMap($map->fresh());
-        if (! $joint) {
-            return;
-        }
-
-        $field = [];
-        foreach (self::JOINT_SHEET_FIELD_FIELDS as $column) {
-            $value = $row[$column] ?? null;
-            $field[$column] = $value === '' ? null : $value;
-        }
-
-        $current = collect(self::JOINT_SHEET_FIELD_FIELDS)->mapWithKeys(fn (string $column) => [
-            $column => $joint->{$column} instanceof \DateTimeInterface ? $joint->{$column}->format('Y-m-d') : $joint->{$column},
-        ])->all();
-        $changed = array_filter($field, fn ($value, string $column) => (string) $value !== (string) ($current[$column] ?? ''), ARRAY_FILTER_USE_BOTH);
-
-        if ($changed === []) {
-            return;
-        }
-
-        // Rekaman mutu: joint terkunci tidak boleh diubah welder-nya (sama dengan J-2).
-        if ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) {
-            $this->assertJointIdentityUnchanged($joint, $changed, "Joint {$map->joint_no} sudah diinspeksi atau diuji;");
-        }
-        $this->assertWeldingAfterFitup($joint, $changed);
-        $this->validateJointMasters($changed, $joint);
-        $joint->update($changed);
     }
 
     /**
@@ -3640,6 +3540,81 @@ class CrudController extends Controller
      * Hasil inspeksi FAIL mengembalikan joint ke REPAIR dengan nomor repair
      * baru. Setelah dua kali repair, sambungan harus dipotong (CUT_OUT).
      */
+    /**
+     * Buat laporan inspeksi joint: cek tahap joint, terbitkan nomor laporan, lalu
+     * naikkan status joint (VISUAL_OK/NDT_OK) atau tandai REPAIR bila FAIL.
+     * Dipanggil di dalam transaksi (POST /inspections dan lembar QC isometrik).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function createJointInspection(array $data, int $jointId): Inspection
+    {
+        // Kunci baris joint: dua laporan untuk joint yang sama, atau
+        // laporan yang bersamaan dengan paket uji menjadi PASSED, harus
+        // antre supaya status joint dan nomor laporan tidak balapan.
+        $joint = Joint::query()->lockForUpdate()->findOrFail($jointId);
+        $kind = strtoupper((string) ($data['kind'] ?? 'VISUAL'));
+
+        $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+        $currentStatus = strtoupper((string) ($joint->status ?: 'PLANNED'));
+        // Joint REPAIR harus dikerjakan ulang (kembali ke WELDED/FITUP_OK)
+        // sebelum diperiksa lagi, dan NDT selalu didahului visual.
+        $builtStatus = $isBolted ? 'FITUP_OK' : 'WELDED';
+        $allowedFrom = in_array($kind, self::NDT_KINDS, true)
+            ? ['VISUAL_OK', 'NDT_OK']
+            : [$builtStatus, 'VISUAL_OK', 'NDT_OK'];
+
+        if (! in_array($currentStatus, $allowedFrom, true)) {
+            $minimum = in_array($kind, self::NDT_KINDS, true) ? 'VISUAL_OK' : $builtStatus;
+
+            throw ValidationException::withMessages([
+                'joint_id' => "Joint berstatus {$currentStatus}. Inspeksi {$kind} baru boleh dilakukan setelah status minimal {$minimum}.",
+            ]);
+        }
+
+        $drawing = Drawing::query()
+            ->where('project_id', $joint->project_id)
+            ->where('drawing_no', $joint->drawing_no)
+            ->first()
+            ?? Drawing::query()->where('drawing_no', $joint->drawing_no)->first();
+
+        $project = $drawing?->project;
+        $projectCode = strtoupper((string) preg_replace('/[^A-Za-z0-9-]/', '', (string) ($project?->job_no ?: $project?->code ?: 'PROJECT'))) ?: 'PROJECT';
+        $drawingCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]/i', '', $drawing?->drawing_no ?: $joint->drawing_no ?: 'ISO'));
+        $kindCode = in_array($kind, ['RT', 'PT', 'UT', 'MT', 'PMI'], true) ? $kind : 'VT';
+        $seq = str_pad((string) ($joint->seq ?: 1), 2, '0', STR_PAD_LEFT);
+
+        $count = Inspection::query()
+            ->where('joint_id', $joint->id)
+            ->where('kind', $kind)
+            ->lockForUpdate()
+            ->count() + 1;
+
+        do {
+            $reportNo = sprintf('QC-%s-%s-J%s-%s-%02d', $projectCode, $drawingCode, $seq, $kindCode, $count);
+            $count++;
+        } while (Inspection::query()->where('report_no', $reportNo)->exists());
+
+        $data['report_no'] = $reportNo;
+
+        try {
+            $inspection = Inspection::create($data);
+        } catch (QueryException $exception) {
+            $this->throwDuplicateException($exception);
+        }
+
+        if ($inspection->result === 'FAIL') {
+            $this->markJointForRepair($joint, $inspection);
+            $this->ndtSampling->applyProgressiveSampling($joint, $inspection);
+        } elseif ($kind === 'VISUAL' && $currentStatus === $builtStatus) {
+            $joint->update(['status' => 'VISUAL_OK']);
+        } elseif (in_array($kind, self::NDT_KINDS, true) && $currentStatus === 'VISUAL_OK' && ! $isBolted) {
+            $joint->update(['status' => 'NDT_OK']);
+        }
+
+        return $inspection->fresh();
+    }
+
     private function markJointForRepair(Joint $joint, Inspection $inspection): void
     {
         $defect = strtoupper((string) $inspection->defect_type) === 'NONE' ? '' : (string) $inspection->defect_type;
@@ -4200,6 +4175,26 @@ class CrudController extends Controller
     /** Kolom keputusan fit-up QC; hanya diisi lewat persetujuan fit-up (D-9 b). */
     private const FITUP_QC_FIELDS = ['fitup_inspector', 'fitup_inspection_date', 'fitup_qc_status', 'fitup_qc_note'];
 
+    /** Welder Stamp dan Welding Method ditentukan QA/QC di lembar QC isometrik (keputusan user 2026-12-15). */
+    private const QC_WELDING_FIELDS = ['welder' => 'Welder Stamp', 'welding_process' => 'Welding Method'];
+
+    /**
+     * Form joint boleh mengirim ulang nilai yang sama, tetapi tidak mengubahnya.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertQcWeldingFieldsUntouched(array $payload, ?Joint $joint = null): void
+    {
+        foreach (self::QC_WELDING_FIELDS as $field => $label) {
+            if (array_key_exists($field, $payload)
+                && trim((string) ($payload[$field] ?? '')) !== trim((string) ($joint?->{$field} ?? ''))) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} ditentukan QA/QC lewat lembar QC isometrik.",
+                ]);
+            }
+        }
+    }
+
     /** Kolom pengelasan yang baru boleh diisi setelah fit-up disetujui QC. */
     private const WELDING_AFTER_FITUP_FIELDS = ['welder' => 'Welder Stamp', 'weld_date' => 'Welding Date'];
 
@@ -4314,6 +4309,276 @@ class CrudController extends Controller
         });
 
         return response()->json($this->appendJointMeta($joint, $request->user()));
+    }
+
+    /** Status joint yang masih menunggu pemeriksaan QC sebelum las (keputusan user 2026-12-15). */
+    private const QC_PRE_WELD_STATUSES = ['PLANNED', 'RECEIVED', 'ISSUED'];
+
+    /** Jenis sambungan yang boleh dipilih QC (Welding Type). */
+    private const QC_JOINT_TYPES = ['BW', 'SW', 'FW', 'THD', 'BOLTED'];
+
+    /** Jenis pemeriksaan sesudah las selain visual. */
+    private const QC_NDT_CHOICES = ['RT', 'MT', 'PT', 'UT', 'PMI'];
+
+    /**
+     * Lembar QC satu isometrik: semua joint beserta tahap QC-nya.
+     */
+    public function drawingQcSheet(Request $request, int $id): JsonResponse
+    {
+        $this->checkRead($request, 'inspections');
+        $drawing = Drawing::query()->findOrFail($id);
+
+        return response()->json($this->qcSheetRows($request, $drawing));
+    }
+
+    /**
+     * Simpan lembar QC: keputusan sebelum las (welder, jenis sambungan, metode) dan
+     * hasil sesudah las (visual, RT/MT/PT/UT/PMI). Satu transaksi; satu baris gagal = semua batal.
+     */
+    public function saveDrawingQcSheet(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('inspection.write'), 403, 'Hanya QA/QC yang boleh mengisi lembar QC.');
+        $drawing = Drawing::query()->findOrFail($id);
+
+        $payload = $request->validate([
+            'rows' => ['required', 'array', 'min:1', 'max:500'],
+            'rows.*.joint_id' => ['required', 'integer'],
+            'rows.*.pre' => ['sometimes', 'array'],
+            'rows.*.pre.decision' => ['required_with:rows.*.pre', 'in:APPROVED,REJECTED'],
+            'rows.*.pre.joint_type' => ['nullable', 'in:'.implode(',', self::QC_JOINT_TYPES)],
+            'rows.*.pre.welder' => ['nullable', 'string', 'max:64'],
+            'rows.*.pre.welding_process' => ['nullable', 'string', 'max:64'],
+            'rows.*.pre.inspector' => ['required_with:rows.*.pre', 'string', 'max:64'],
+            'rows.*.pre.date' => ['required_with:rows.*.pre', 'date'],
+            'rows.*.pre.note' => ['nullable', 'string', 'max:255'],
+            'rows.*.visual' => ['sometimes', 'array'],
+            'rows.*.visual.result' => ['required_with:rows.*.visual', 'in:PASS,FAIL'],
+            'rows.*.visual.date' => ['required_with:rows.*.visual', 'date'],
+            'rows.*.visual.inspector' => ['required_with:rows.*.visual', 'string', 'max:64'],
+            'rows.*.ndt' => ['sometimes', 'array'],
+            'rows.*.ndt.kind' => ['required_with:rows.*.ndt', 'in:'.implode(',', self::QC_NDT_CHOICES)],
+            'rows.*.ndt.result' => ['required_with:rows.*.ndt', 'in:PASS,FAIL'],
+            'rows.*.ndt.date' => ['required_with:rows.*.ndt', 'date'],
+            'rows.*.ndt.inspector' => ['required_with:rows.*.ndt', 'string', 'max:64'],
+        ], [
+            'rows.*.pre.decision.*' => 'Pilih Setujui atau Tolak.',
+            'rows.*.pre.inspector.required_with' => 'Pilih Inspector.',
+            'rows.*.pre.date.required_with' => 'Isi tanggal periksa.',
+            'rows.*.visual.result.*' => 'Pilih hasil Visual: OK atau Reject.',
+            'rows.*.visual.date.required_with' => 'Isi tanggal Visual.',
+            'rows.*.visual.inspector.required_with' => 'Pilih Inspector Visual.',
+            'rows.*.ndt.kind.*' => 'Pilih jenis NDT.',
+            'rows.*.ndt.result.*' => 'Pilih hasil NDT: OK atau Reject.',
+            'rows.*.ndt.date.required_with' => 'Isi tanggal NDT.',
+            'rows.*.ndt.inspector.required_with' => 'Pilih Inspector NDT.',
+        ]);
+
+        $user = $request->user();
+        $departmentId = $user->isSuperAdmin()
+            ? Department::query()->where('code', 'QAQC')->value('id')
+            : $user->department_id;
+
+        DB::transaction(function () use ($request, $drawing, $payload, $departmentId) {
+            foreach (array_values($payload['rows']) as $index => $row) {
+                try {
+                    $joint = $this->whereJointOfDrawing($this->scope($request, Joint::query(), 'joints'), $drawing)
+                        ->lockForUpdate()
+                        ->find($row['joint_id']);
+                    if (! $joint) {
+                        throw ValidationException::withMessages(['joint_id' => 'Joint tidak ditemukan di isometrik ini.']);
+                    }
+                    if (isset($row['pre'])) {
+                        $this->applyQcPreWeld($drawing, $joint, $row['pre']);
+                    }
+                    foreach (['visual' => 'VISUAL', 'ndt' => null] as $key => $kind) {
+                        if (! isset($row[$key])) {
+                            continue;
+                        }
+                        $entry = $row[$key];
+                        try {
+                            $this->validateJointMasters(['fitup_inspector' => $entry['inspector']], null);
+                        } catch (ValidationException) {
+                            throw ValidationException::withMessages([
+                                "{$key}.inspector" => "Inspector \"{$entry['inspector']}\" belum terdaftar di Master Parameter (Inspector QC).",
+                            ]);
+                        }
+                        $this->createJointInspection([
+                            'joint_id' => $joint->id,
+                            'kind' => $kind ?? $entry['kind'],
+                            'result' => $entry['result'],
+                            'insp_date' => $entry['date'],
+                            'inspector' => $entry['inspector'],
+                            'department_id' => $departmentId,
+                        ], (int) $joint->id);
+                    }
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(collect($exception->errors())
+                        ->mapWithKeys(fn (array $messages, string $key) => ["rows.{$index}.{$key}" => $messages])
+                        ->all());
+                }
+            }
+        });
+
+        return response()->json($this->qcSheetRows($request, $drawing));
+    }
+
+    /**
+     * QC sebelum las: QC langsung memeriksa (tanpa menunggu status material / Fit Up Date
+     * dari Fabrication). Disetujui = FITUP_OK dan tanggal periksa menjadi Fit Up Date.
+     *
+     * @param  array<string, mixed>  $pre
+     */
+    private function applyQcPreWeld(Drawing $drawing, Joint $joint, array $pre): void
+    {
+        $status = strtoupper((string) ($joint->status ?: 'PLANNED'));
+        $approved = $pre['decision'] === 'APPROVED';
+
+        if (! in_array($status, [...self::QC_PRE_WELD_STATUSES, 'FITUP_OK'], true)) {
+            throw ValidationException::withMessages(['pre.decision' => "Joint sudah {$status}; pemeriksaan sebelum las sudah lewat."]);
+        }
+        if ($status === 'FITUP_OK' && ! $approved) {
+            throw ValidationException::withMessages(['pre.decision' => 'Fit-up sudah disetujui dan diteruskan ke Fabrication.']);
+        }
+        if (! $approved && blank($pre['note'] ?? null)) {
+            throw ValidationException::withMessages(['pre.note' => 'Alasan penolakan wajib diisi.']);
+        }
+
+        $jointType = ($pre['joint_type'] ?? null) ?: $joint->joint_type;
+        $isBolted = strtoupper((string) $jointType) === 'BOLTED';
+        $welding = [
+            'welder' => ($pre['welder'] ?? null) ?: null,
+            'welding_process' => ($pre['welding_process'] ?? null) ?: null,
+        ];
+        if ($approved && ! $isBolted) {
+            $missing = array_filter([
+                'pre.welder' => $welding['welder'] ? null : 'Pilih Welder Stamp.',
+                'pre.welding_process' => $welding['welding_process'] ? null : 'Pilih Welding Method.',
+                'pre.joint_type' => $jointType ? null : 'Pilih Welding Type.',
+            ]);
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing);
+            }
+        }
+
+        try {
+            $this->validateJointMasters($welding + ['fitup_inspector' => $pre['inspector']], $joint);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $key) => ["pre.{$key}" => $messages])->all());
+        }
+
+        $date = substr((string) $pre['date'], 0, 10);
+        if ($approved && $joint->fit_date && substr((string) $joint->fit_date, 0, 10) > $date) {
+            throw ValidationException::withMessages(['pre.date' => 'Tanggal periksa tidak boleh sebelum Fit Up Date.']);
+        }
+
+        $joint->forceFill($welding + [
+            'joint_type' => $jointType,
+            'fitup_inspector' => $pre['inspector'],
+            'fitup_inspection_date' => $date,
+            'fitup_qc_status' => $pre['decision'],
+            'fitup_qc_note' => $approved ? null : $pre['note'],
+        ] + ($approved ? ['status' => 'FITUP_OK', 'fit_date' => $joint->fit_date ?: $date] : []))->save();
+
+        // Welding Type juga milik rencana Engineering (welding map) agar form isometrik tetap sama.
+        WeldingMap::query()
+            ->where('drawing_id', $drawing->id)
+            ->where('spool_no', $joint->spool_no)
+            ->get()
+            ->filter(fn (WeldingMap $map) => $this->weldingMapSeq($map->joint_no) === (int) $joint->seq)
+            ->each(fn (WeldingMap $map) => $map->update(['joint_type' => $jointType]));
+    }
+
+    /**
+     * Tahap QC joint: pre (periksa sebelum las), weld (menunggu las Fabrication),
+     * post (visual / NDT), repair (kembali ke Fabrication), done.
+     */
+    private function qcStage(Joint $joint, bool $ndtRequired): string
+    {
+        $status = strtoupper((string) ($joint->status ?: 'PLANNED'));
+        $isBolted = strtoupper((string) $joint->joint_type) === 'BOLTED';
+
+        return match (true) {
+            in_array($status, self::QC_PRE_WELD_STATUSES, true) => 'pre',
+            $status === 'FITUP_OK' => $isBolted ? 'post' : 'weld',
+            $status === 'WELDED' => 'post',
+            $status === 'VISUAL_OK' => ! $isBolted && $ndtRequired ? 'post' : 'done',
+            $status === 'REPAIR' => 'repair',
+            default => 'done',
+        };
+    }
+
+    /**
+     * @return array{drawing: array<string, mixed>, rows: array<int, array<string, mixed>>}
+     */
+    private function qcSheetRows(Request $request, Drawing $drawing): array
+    {
+        $date = fn ($value) => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : ($value ? substr((string) $value, 0, 10) : null);
+        $maps = WeldingMap::query()->where('drawing_id', $drawing->id)->get()
+            ->keyBy(fn (WeldingMap $map) => strtoupper(trim((string) $map->spool_no)).'|'.$this->weldingMapSeq($map->joint_no));
+        $joints = $this->whereJointOfDrawing($this->scope($request, Joint::query(), 'joints'), $drawing)
+            ->with('inspections')
+            ->get()
+            ->sortBy([['seq', 'asc'], fn (Joint $a, Joint $b) => strnatcasecmp((string) $a->spool_no, (string) $b->spool_no)])
+            ->values();
+        $extents = $this->ndtSampling->extentMap($joints->pluck('project_id')->all());
+
+        $inspection = fn (?Inspection $row) => $row ? [
+            'kind' => $row->kind,
+            'result' => $row->result,
+            'date' => $date($row->insp_date),
+            'inspector' => $row->inspector,
+            'report_no' => $row->report_no,
+        ] : null;
+
+        $rows = $joints->map(function (Joint $joint) use ($maps, $date, $inspection, $extents): array {
+            $map = $maps->get(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq);
+            $size = $joint->size_in !== null ? rtrim(rtrim(number_format((float) $joint->size_in, 2, '.', ''), '0'), '.').'"' : null;
+            $material = fn (string $side) => $map ? [
+                'item' => $map->{"mat_{$side}_item"}, 'spec' => $map->{"mat_{$side}_spec"}, 'size' => $map->{"mat_{$side}_size"},
+                'sch' => $map->{"mat_{$side}_sch"}, 'class' => $map->{"mat_{$side}_class"},
+            ] : [
+                'item' => $joint->{"item_{$side}"}, 'spec' => $joint->{"spec_{$side}"}, 'size' => $size, 'sch' => null, 'class' => null,
+            ];
+            $ndtRequired = $this->ndtSampling->isRequired($joint, $extents);
+            $byDate = $joint->inspections->sortBy(fn (Inspection $row) => [$date($row->insp_date), $row->id]);
+
+            return [
+                'joint_id' => $joint->id,
+                'spool_no' => $joint->spool_no,
+                'joint_no' => sprintf('J-%02d', (int) $joint->seq),
+                'status' => strtoupper((string) ($joint->status ?: 'PLANNED')),
+                'stage' => $this->qcStage($joint, $ndtRequired),
+                'location' => $joint->shop_field,
+                'joint_type' => $joint->joint_type,
+                'welder' => $joint->welder,
+                'welding_process' => $joint->welding_process,
+                'fit_date' => $date($joint->fit_date),
+                'weld_date' => $date($joint->weld_date),
+                'fitup_qc_status' => $joint->fitup_qc_status,
+                'fitup_qc_note' => $joint->fitup_qc_note,
+                'fitup_inspector' => $joint->fitup_inspector,
+                'fitup_inspection_date' => $date($joint->fitup_inspection_date),
+                'ndt_required' => $ndtRequired,
+                'repair_no' => $joint->repair_no,
+                'material_a' => $material('a'),
+                'material_b' => $material('b'),
+                'visual' => $inspection($byDate->where('kind', 'VISUAL')->last()),
+                'ndt' => $inspection($byDate->whereIn('kind', self::QC_NDT_CHOICES)->last()),
+                'inspection_count' => $joint->inspections->count(),
+            ];
+        })->all();
+
+        return [
+            'drawing' => [
+                'id' => $drawing->id,
+                'drawing_no' => $drawing->drawing_no,
+                'sheet' => $drawing->sheet,
+                'line_no' => $drawing->line_no,
+                'project_id' => $drawing->project_id,
+            ],
+            'rows' => $rows,
+        ];
     }
 
     private function validateJointStatusTransition(Joint $joint, string $nextStatus, $user): void
@@ -4618,7 +4883,7 @@ class CrudController extends Controller
             ]),
             'inspections' => $request->validate([
                 'joint_id' => [$required, 'integer', 'exists:joints,id'],
-                'kind' => [$required, 'in:VISUAL,RT,PT,UT,PMI'],
+                'kind' => [$required, 'in:VISUAL,RT,PT,UT,MT,PMI'],
                 'result' => [$required, 'in:PASS,FAIL'],
                 'insp_date' => ['nullable', 'date'],
                 'inspector' => ['nullable', 'string', 'max:255'],
@@ -5848,7 +6113,7 @@ class CrudController extends Controller
                 $passedVisual = strtoupper((string) $joint->visual) === 'PASS'
                     || $joint->inspections->contains(fn ($inspection): bool => $inspection->kind === 'VISUAL' && $inspection->result === 'PASS');
                 $failedNdt = $joint->inspections->contains(
-                    fn ($inspection): bool => in_array(strtoupper((string) $inspection->kind), ['RT', 'PT', 'UT', 'PMI'], true) && $inspection->result === 'FAIL'
+                    fn ($inspection): bool => in_array(strtoupper((string) $inspection->kind), ['RT', 'PT', 'UT', 'MT', 'PMI'], true) && $inspection->result === 'FAIL'
                 );
                 $reached = match (true) {
                     $passedVisual || $failedNdt => 'VISUAL_OK',

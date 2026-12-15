@@ -15,6 +15,7 @@ import {
     JOINT_STATUS_LABELS,
     jointStatusOptions,
     MasterSelect,
+    QcOwnedValue,
     pickConstructionFields,
     useJointMasters,
     isFitupApprovedJoint,
@@ -184,10 +185,10 @@ export function FieldErectionTab({
     const materialB = newJoint ? bomById(newJoint.bom_b_id) : null;
     const bomEmpty = Boolean(newDrawing) && !bom.loading && !bom.error && bom.rows.length === 0;
 
-    /** Seq berikutnya yang belum dipakai di drawing + spool ini. */
-    const nextSeq = (drawingNo, spoolNo) => {
+    /** Nomor joint berlanjut satu drawing (tidak mulai lagi per spool), sama dengan form Engineering. */
+    const nextSeq = (drawingNo) => {
         const used = projectJoints
-            .filter(j => j.drawing_no === drawingNo && String(j.spool_no || '') === String(spoolNo || ''))
+            .filter(j => j.drawing_no === drawingNo)
             .map(j => Number(j.seq) || 0);
         return String((used.length ? Math.max(...used) : 0) + 1);
     };
@@ -327,7 +328,7 @@ export function FieldErectionTab({
                             {visibleJoints.map(j => (
                                 <tr key={j.id}>
                                     <td className="ps-3">
-                                        <div className="fw-bold text-dark pcm-code">{jointLabel(j)} · Seq {j.seq ?? '-'}</div>
+                                        <div className="fw-bold text-dark pcm-code">{jointLabel(j)}</div>
                                         <div className="pcm-cell-sub pcm-code">{j.drawing_no} · {j.line_no || 'tanpa line'}</div>
                                     </td>
                                     <td>
@@ -475,7 +476,7 @@ export function FieldErectionTab({
                                                 onChange={e => setNewJoint({
                                                     ...newJoint,
                                                     spool_no: e.target.value,
-                                                    seq: e.target.value ? nextSeq(newJoint.drawing_no, e.target.value) : ''
+                                                    seq: e.target.value ? nextSeq(newJoint.drawing_no) : ''
                                                 })}
                                                 ariaLabel="Spool No"
                                             >
@@ -556,7 +557,7 @@ export function FieldErectionTab({
 
             {selectedJoint && (
                 <JointModal
-                    title={`Ubah ${erectionTypeLabel(selectedJoint.erection_type)} · ${jointLabel(selectedJoint)} Seq ${selectedJoint.seq ?? '-'}`}
+                    title={`Ubah ${erectionTypeLabel(selectedJoint.erection_type)} · ${jointLabel(selectedJoint)}`}
                     subtitle={selectedJoint.drawing_no}
                     error={error}
                     onClose={() => setSelectedJoint(null)}
@@ -587,14 +588,7 @@ export function FieldErectionTab({
                         <>
                             <div className="row g-2 mb-3">
                                 <div className="col-6">
-                                    <MasterSelect
-                                        category="welder"
-                                        label="Welder Lapangan"
-                                        value={editData.welder}
-                                        onChange={e => setEditData({ ...editData, welder: e.target.value })}
-                                        masters={masters}
-                                        disabled={!isFitupApprovedJoint(selectedJoint)}
-                                    />
+                                    <QcOwnedValue label="Welder Lapangan" value={editData.welder} />
                                 </div>
                                 <div className="col-6">
                                     <MasterSelect

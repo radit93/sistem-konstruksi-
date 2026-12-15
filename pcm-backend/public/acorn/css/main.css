@@ -4738,3 +4738,130 @@ input[style*="uppercase"]::placeholder {
 .table td:has(> .btn + .btn) {
     white-space: nowrap;
 }
+
+/* ==========================================================================
+   QA/QC: Pemeriksaan per ISO dan lembar QC isometrik (2026-12-15, neil)
+   ========================================================================== */
+.pcm-qc-iso {
+    display: flex;
+    align-items: stretch;
+    gap: .75rem;
+    background: var(--pcm-surface);
+    border: 1px solid var(--pcm-line);
+    border-radius: var(--pcm-radius-card);
+    padding: .75rem;
+    box-shadow: var(--pcm-elev-1);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.pcm-qc-iso:hover { border-color: var(--pcm-primary-line); box-shadow: var(--pcm-elev-2); }
+.pcm-qc-iso__main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    gap: .25rem;
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 0 .25rem;
+    color: inherit;
+}
+.pcm-qc-iso__title { font-weight: 700; color: var(--pcm-ink); font-size: 1rem; overflow-wrap: anywhere; }
+.pcm-qc-iso__meta { font-size: .8125rem; color: var(--pcm-muted); }
+.pcm-qc-iso__bar {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--pcm-line-soft);
+    overflow: hidden;
+    max-width: 22rem;
+}
+.pcm-qc-iso__bar > span { display: block; height: 100%; background: var(--pcm-success); border-radius: inherit; }
+.pcm-qc-iso__counts { display: flex; gap: .5rem; flex-shrink: 0; }
+.pcm-qc-count {
+    display: grid;
+    place-items: center;
+    min-width: 6.5rem;
+    padding: .5rem .75rem;
+    border-radius: var(--pcm-radius-control);
+    border: 1px solid var(--pcm-line);
+    background: var(--pcm-canvas);
+    line-height: 1.15;
+}
+.pcm-qc-count__value { font-size: 1.375rem; font-weight: 800; }
+.pcm-qc-count__label { font-size: .75rem; font-weight: 600; }
+.pcm-qc-count--zero { color: var(--pcm-muted); }
+.pcm-qc-count--warning { background: var(--pcm-warning-soft); border-color: var(--pcm-warning-line); color: var(--pcm-warning-ink); }
+.pcm-qc-count--primary { background: var(--pcm-primary-soft); border-color: var(--pcm-primary-line); color: var(--pcm-primary-dark); }
+.pcm-qc-count:hover { filter: brightness(.97); }
+.pcm-qc-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .25rem;
+    padding: .25rem;
+    background: var(--pcm-canvas);
+    border: 1px solid var(--pcm-line);
+    border-radius: var(--pcm-radius-control);
+}
+.pcm-qc-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    border: 0;
+    border-radius: calc(var(--pcm-radius-control) - 2px);
+    background: transparent;
+    padding: .5rem .75rem;
+    font-weight: 700;
+    color: var(--pcm-muted);
+}
+.pcm-qc-tab.is-active { background: var(--pcm-surface); color: var(--pcm-primary); box-shadow: var(--pcm-elev-1); }
+.pcm-qc-tab__count {
+    min-width: 1.5rem;
+    padding: 0 .4rem;
+    border-radius: 999px;
+    background: var(--pcm-line-soft);
+    color: var(--pcm-ink);
+    font-size: .75rem;
+}
+.pcm-qc-tab.is-active .pcm-qc-tab__count { background: var(--pcm-primary); color: #fff; }
+.pcm-qc-card { border-left-width: 4px !important; }
+.pcm-qc-card--warning { border-left-color: var(--pcm-warning-line) !important; }
+.pcm-qc-card--primary { border-left-color: var(--pcm-primary) !important; }
+.pcm-qc-card--success { border-left-color: var(--pcm-success) !important; }
+.pcm-qc-card--danger { border-left-color: var(--pcm-danger) !important; }
+.pcm-qc-material { display: grid; gap: .25rem; color: var(--pcm-body); }
+.pcm-qc-material__tag {
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-right: .5rem;
+    border-radius: 4px;
+    background: var(--pcm-primary-soft);
+    color: var(--pcm-primary-dark);
+    font-size: .6875rem;
+    font-weight: 800;
+}
+.pcm-qc-result { background: var(--pcm-canvas); }
+@media (max-width: 575.98px) {
+    .pcm-qc-iso { flex-direction: column; }
+    .pcm-qc-iso__counts > * { flex: 1 1 0; }
+}
+.pcm-qc-choice { display: flex; gap: .375rem; width: 100%; }
+.pcm-qc-choice__item {
+    flex: 1 1 0;
+    min-height: 2.25rem;
+    border: 1px solid var(--pcm-line);
+    border-radius: var(--pcm-radius-control);
+    background: var(--pcm-surface);
+    color: var(--pcm-body);
+    font-weight: 700;
+    font-size: .8125rem;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.pcm-qc-choice__item:hover:not(:disabled) { border-color: var(--pcm-primary-line); }
+.pcm-qc-choice__item:disabled { opacity: .55; }
+.pcm-qc-choice__item--success.is-active { background: var(--pcm-success); border-color: var(--pcm-success); color: #fff; }
+.pcm-qc-choice__item--danger.is-active { background: var(--pcm-danger); border-color: var(--pcm-danger); color: #fff; }
+.pcm-qc-choice__item--primary.is-active { background: var(--pcm-primary); border-color: var(--pcm-primary); color: #fff; }
+.pcm-qc-tab.is-active { outline: 2px solid var(--pcm-primary-line); }

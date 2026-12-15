@@ -7,7 +7,8 @@ import { QcProjectHeader, QcSearch } from './qaqc/QcLayout';
 import { QcWorkQueue, qcQueueOf } from './qaqc/QcWorkQueue';
 import { QcWelderSummary } from './qaqc/QcWelderSummary';
 import { QcNdtPlan } from './qaqc/QcNdtPlan';
-import { QcFitupApproval, fitupQueueOf } from './qaqc/QcFitupApproval';
+import { QcIsoList, qcStageOf } from './qaqc/QcIsoList';
+import { QcIsoSheet } from './qaqc/QcIsoSheet';
 import {
     HAZARD_CATEGORIES, HAZARD_SEVERITIES, HseModal, submitHseForm, today as hseToday,
 } from './hse/HseShared';
@@ -20,7 +21,9 @@ const today = () => localDate();
 
 const specLabel = (j) => [j.spec_a || j.spec_b, j.size_in ? `${j.size_in}\"` : ''].filter(Boolean).join(' ') || '-';
 
-const jointLabel = (j) => j.spool_no ? `${j.spool_no} · Joint #${j.seq || '-'}` : `Joint #${j.seq || j.id || '-'}`;
+/** Nama joint sama dengan Engineering: "SP-01 J-03". */
+const jointNo = (j) => (j.seq != null ? `J-${String(j.seq).padStart(2, '0')}` : `#${j.id}`);
+const jointLabel = (j) => [j.spool_no, jointNo(j)].filter(Boolean).join(' ');
 
 const statusChip = (status) => ({
     PLANNED: 'pcm-chip--neutral',
@@ -208,7 +211,8 @@ export function QaqcTab({
     const [search, setSearch] = useState('');
     const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId || '');
     const [selectedDrawingNo, setSelectedDrawingNo] = useState('');
-    const [subTab, setSubTab] = useState('joints'); // 'joints' | 'fitup' | 'reports' | 'ndt' | 'welders'
+    const [subTab, setSubTab] = useState('iso'); // 'iso' | 'joints' | 'reports' | 'ndt' | 'welders'
+    const [qcSheet, setQcSheet] = useState(null); // { drawing, tab } lembar QC isometrik yang terbuka
     const [queueFilter, setQueueFilter] = useState(''); // '' | 'vt' | 'ndt' | 'repair' | 'clear'
     const [sampleBusyId, setSampleBusyId] = useState(null);
     const activeProject = (projects || []).find(p => String(p.id) === String(selectedProjectId));
@@ -311,6 +315,11 @@ export function QaqcTab({
         return !selectedDrawingNo || (j.drawing_no || '').toLowerCase() === selectedDrawingNo.toLowerCase();
     }), [joints, selectedProjectId, selectedDrawingNo, jointInProject]);
 
+    // Isometrik untuk daftar Pemeriksaan per ISO (ikut filter project & isometric).
+    const isoDrawings = useMemo(() => (drawings || []).filter(d => (!selectedProjectId || String(d.project_id) === String(selectedProjectId))
+        && (!selectedDrawingNo || (d.drawing_no || '').toLowerCase() === selectedDrawingNo.toLowerCase())), [drawings, selectedProjectId, selectedDrawingNo]);
+    const qcTodo = useMemo(() => scopedJoints.filter(j => ['pre', 'post'].includes(qcStageOf(j))).length, [scopedJoints]);
+
     const scopedInspections = useMemo(() => {
         const ids = new Set(scopedJoints.map(j => j.id));
         return (inspections || []).filter(r => ids.has(r.joint_id));
@@ -328,6 +337,7 @@ export function QaqcTab({
             if (!q) return true;
             return (j.spool_no || '').toLowerCase().includes(q) ||
                 String(j.seq || '').includes(q) ||
+                jointLabel(j).toLowerCase().includes(q) ||
                 (j.drawing_no || '').toLowerCase().includes(q) ||
                 (j.line_no || '').toLowerCase().includes(q) ||
                 (j.welder || '').toLowerCase().includes(q);
@@ -587,7 +597,7 @@ export function QaqcTab({
                 project={activeProject}
                 emptyProjectLabel="Semua project"
                 title="QA-QC Inspection"
-                subtitle="Inspeksi visual (VT), NDT (RT, UT, PT), PMI, dan riwayat repair sambungan las"
+                subtitle="Pemeriksaan sebelum las, visual (VT), NDT (RT, MT, PT, UT), PMI, dan repair"
                 readOnly={!canEdit}
                 stats={[
                     { label: 'Laporan QC', value: qcStats.reports },
@@ -648,25 +658,38 @@ export function QaqcTab({
                         <span>&bull; Line: <strong>{currentDrawing.line_no || '-'}</strong> ({currentDrawing.line_service || 'Standard'})</span>
                     </div>
                     <div className="d-flex gap-2">
-                        <span className="pcm-chip pcm-chip--neutral pcm-code">{currentDrawing.total_joints || 0} joint</span>
-                        <span className="pcm-chip pcm-chip--neutral pcm-code">{currentDrawing.total_dia_inch || 0} dia-inch</span>
+                        {/* Dihitung dari joint nyata isometrik ini, bukan angka rencana drawing. */}
+                        <span className="pcm-chip pcm-chip--neutral pcm-code">{scopedJoints.length} joint</span>
+                        <span className="pcm-chip pcm-chip--neutral pcm-code">{Math.round(scopedJoints.reduce((sum, j) => sum + (Number(j.size_in) || 0), 0) * 100) / 100} dia-inch</span>
                     </div>
                 </div>
             )}
 
-            {/* Antrian inspeksi: titik mulai kerja harian QC */}
-            <QcWorkQueue
-                joints={scopedJoints}
-                active={queueFilter}
-                onSelect={(key) => {
-                    setQueueFilter(key);
-                    if (key) setSubTab('joints');
-                }}
-            />
+            {/* Antrian inspeksi (di tab Pemeriksaan per ISO antriannya sudah tampil per isometrik) */}
+            {subTab !== 'iso' && (
+                <QcWorkQueue
+                    joints={scopedJoints}
+                    active={queueFilter}
+                    onSelect={(key) => {
+                        setQueueFilter(key);
+                        if (key) setSubTab('joints');
+                    }}
+                />
+            )}
 
             {/* Sub-tab Navigation: Joints, Log Laporan, Rencana NDT, Rekap Welder */}
             <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
                 <div className="d-flex flex-wrap gap-2" role="group">
+                    <button
+                        type="button"
+                        onClick={() => setSubTab('iso')}
+                        className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
+                            subTab === 'iso' ? 'btn-primary' : 'btn-outline-secondary'
+                        }`}
+                    >
+                        <IconCheck />
+                        <span>Pemeriksaan per ISO ({qcTodo})</span>
+                    </button>
                     <button
                         type="button"
                         onClick={() => setSubTab('joints')}
@@ -676,16 +699,6 @@ export function QaqcTab({
                     >
                         <IconList />
                         <span>Daftar Joint &amp; Status QC ({filteredJoints.length})</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setSubTab('fitup')}
-                        className={`btn btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5 ${
-                            subTab === 'fitup' ? 'btn-primary' : 'btn-outline-secondary'
-                        }`}
-                    >
-                        <IconCheck />
-                        <span>Persetujuan Fit-up ({fitupQueueOf(scopedJoints).filter((j) => j.fit_date).length})</span>
                     </button>
                     <button
                         type="button"
@@ -720,7 +733,7 @@ export function QaqcTab({
                 </div>
                 <div className="text-muted small">
                     {subTab === 'joints' && `Menampilkan ${filteredJoints.length} joint terdaftar`}
-                    {subTab === 'fitup' && 'Fit-up yang diajukan Fabrication menunggu keputusan QC'}
+                    {subTab === 'iso' && 'Pilih isometrik, lalu periksa joint sebelum dan sesudah las'}
                     {subTab === 'reports' && `Menampilkan ${filteredReports.length} laporan QC resmi`}
                     {subTab === 'ndt' && 'Persen NDT per line dan sampel per welder'}
                     {subTab === 'welders' && 'Kinerja welder pada project dan isometric terpilih'}
@@ -773,7 +786,7 @@ export function QaqcTab({
                                         <tr key={j.id}>
                                             <td className="text-center font-monospace">
                                                 <div className="pcm-code fw-bolder text-primary" style={{ fontSize: '0.875rem' }}>
-                                                    Joint #{j.seq != null ? String(j.seq).padStart(2, '0') : j.id}
+                                                    {jointNo(j)}
                                                 </div>
                                             </td>
                                             <td>
@@ -867,9 +880,22 @@ export function QaqcTab({
                 </div>
             )}
 
-            {/* Persetujuan Fit-up (D-9 b) */}
-            {subTab === 'fitup' && (
-                <QcFitupApproval joints={scopedJoints} canEdit={canEdit} onChanged={onReload} />
+            {/* Pemeriksaan per ISO: QC sebelum las dan sesudah las (keputusan user 2026-12-15) */}
+            {subTab === 'iso' && (
+                <QcIsoList
+                    drawings={isoDrawings}
+                    joints={scopedJoints}
+                    onOpen={(drawing, tab) => setQcSheet({ drawing, tab })}
+                />
+            )}
+            {qcSheet && (
+                <QcIsoSheet
+                    drawing={qcSheet.drawing}
+                    initialTab={qcSheet.tab}
+                    canEdit={canEdit}
+                    onClose={() => setQcSheet(null)}
+                    onSaved={onReload}
+                />
             )}
 
             {/* Tab 3: Rencana NDT (D-8) */}
@@ -1170,7 +1196,7 @@ export function QaqcTab({
                                 <div className="modal-header border-bottom py-3 px-4 bg-light">
                                     <div>
                                         <h5 className="modal-title fw-bold text-dark mb-0">
-                                            Catat Hasil Inspeksi QC &bull; Joint #{activeJoint.seq || activeJoint.id}
+                                            Catat Hasil Inspeksi QC &bull; {jointLabel(activeJoint)}
                                         </h5>
                                         <small className="text-muted">Standar evaluasi pengelasan piping ASME B31.3</small>
                                     </div>
@@ -1240,6 +1266,7 @@ export function QaqcTab({
                                                 {canInspectNdt(activeJoint) && <option value="RT">RADIOGRAPHY TEST (RT)</option>}
                                                 {canInspectNdt(activeJoint) && <option value="PT">PENETRANT TEST (PT)</option>}
                                                 {canInspectNdt(activeJoint) && <option value="UT">ULTRASONIC TEST (UT)</option>}
+                                                {canInspectNdt(activeJoint) && <option value="MT">MAGNETIC PARTICLE TEST (MT)</option>}
                                                 <option value="PMI">PMI ALLOY VERIFICATION</option>
                                             </PcmSelect>
                                         </div>
@@ -1511,7 +1538,7 @@ export function QaqcTab({
                             <div className="modal-header border-bottom py-3 px-4 bg-light">
                                 <div>
                                     <h5 className="modal-title fw-bold text-dark mb-0">
-                                        Detail Sambungan &bull; Joint #{activeJoint.seq || activeJoint.id}
+                                        Detail Sambungan &bull; {jointLabel(activeJoint)}
                                     </h5>
                                     <small className="text-muted">{jointLabel(activeJoint)} &bull; {activeJoint.drawing_no || 'Isometric unassigned'}</small>
                                 </div>

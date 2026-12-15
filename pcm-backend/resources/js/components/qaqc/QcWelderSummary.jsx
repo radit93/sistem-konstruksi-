@@ -7,7 +7,7 @@ import React, { useMemo } from 'react';
  * diperiksa RT/UT/PT.
  */
 
-const NDT_KINDS = ['RT', 'UT', 'PT'];
+const NDT_KINDS = ['RT', 'UT', 'PT', 'MT'];
 const WELDED = ['WELDED', 'VISUAL_OK', 'NDT_OK', 'REPAIR', 'TESTED'];
 
 const pct = (part, whole) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '-');

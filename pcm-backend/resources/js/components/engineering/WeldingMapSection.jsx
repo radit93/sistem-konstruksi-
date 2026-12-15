@@ -799,19 +799,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             .sort(naturalCompare);
     }, [scopedMaps, selectedDrawing]);
 
-    // Data spool detail lengkap (termasuk kapasitas joints_count) dari drawing terpilih
-    const selectedDrawingSpools = useMemo(() => {
-        if (!selectedDrawing) return [];
-        let raw = selectedDrawing.spool_data;
-        if (typeof raw === 'string') {
-            try { raw = JSON.parse(raw); } catch (e) { raw = []; }
-        }
-        if (Array.isArray(raw) && raw.length > 0) {
-            return raw;
-        }
-        return [];
-    }, [selectedDrawing]);
-
     const spoolSequenceOptions = useMemo(() => Array.from(new Set(
         drawingSpoolOptions
             .map((spool) => stripSequence(spool, 'SP'))
@@ -1230,7 +1217,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                     dId,
                                                                     dwg.drawing_no,
                                                                     nextSpoolNo,
-                                                                    parseInt(sps[0].joints_count, 10) || null
+                                                                    null
                                                                 );
                                                             }
                                                         }
@@ -1253,34 +1240,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             </div>
                                             <div>
                                                 <label className="form-label small fw-bold">Spool No *</label>
-                                                {selectedDrawingSpools.length > 0 ? (
-                                                    <PcmSelect
-                                                        className="pcm-code fw-bold text-dark"
-                                                        value={form.spool_no || ''}
-                                                        onChange={(e) => {
-                                                            const newSpool = e.target.value;
-                                                            const spoolObj = selectedDrawingSpools.find((sp) => sp.spool_no === newSpool);
-                                                            setForm({
-                                                                ...form,
-                                                                spool_no: newSpool,
-                                                                joint_no: firstFreeJointNo(
-                                                                    form.drawing_id,
-                                                                    form.iso_drawing_no,
-                                                                    newSpool,
-                                                                    parseInt(spoolObj?.joints_count, 10) || null
-                                                                ),
-                                                            });
-                                                        }}
-                                                        required
-                                                    >
-                                                        <option value="">-- Pilih Spool --</option>
-                                                        {selectedDrawingSpools.map((sp, idx) => (
-                                                            <option key={idx} value={sp.spool_no}>
-                                                                {sp.spool_no}
-                                                            </option>
-                                                        ))}
-                                                    </PcmSelect>
-                                                ) : (
                                                     <div className="input-group wm-prefix-group">
                                                         <span className="input-group-text">SP-</span>
                                                         <input
@@ -1297,12 +1256,18 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                             }}
                                                             onBlur={(e) => {
                                                                 const next = formatSequence(e.target.value, 'SP');
-                                                                setForm((prev) => ({ ...prev, spool_no: next }));
+                                                                setForm((prev) => ({
+                                                                    ...prev,
+                                                                    spool_no: next,
+                                                                    // Joint No kosong atau sudah dipakai di spool ini -> nomor kosong berikutnya.
+                                                                    joint_no: next && (!prev.joint_no || usedJointNos(prev.drawing_id, prev.iso_drawing_no, next).has(prev.joint_no))
+                                                                        ? firstFreeJointNo(prev.drawing_id, prev.iso_drawing_no, next)
+                                                                        : prev.joint_no,
+                                                                }));
                                                             }}
                                                             required
                                                         />
                                                     </div>
-                                                )}
                                                 <datalist id="wm-spool-options">
                                                     {spoolSequenceOptions.map((sequence) => (
                                                         <option key={sequence} value={sequence} />
@@ -1312,36 +1277,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             <div>
                                                 <label className="form-label small fw-bold">Joint No *</label>
                                                 {(() => {
-                                                    const currentSpoolObj = selectedDrawingSpools.find(s => s.spool_no === form.spool_no);
-                                                    const maxJoints = currentSpoolObj ? parseInt(currentSpoolObj.joints_count, 10) || 1 : null;
-
-                                                    // Jika drawing memiliki data spool, jadikan DROPDOWN langsung
-                                                    if (maxJoints != null) {
-                                                        const used = usedJointNos(form.drawing_id, form.iso_drawing_no, form.spool_no);
-                                                        const jointOptions = Array.from({ length: maxJoints }, (_, i) => {
-                                                            const num = String(i + 1).padStart(2, '0');
-                                                            const taken = used.has(`J-${num}`);
-                                                            return { val: `J-${num}`, label: taken ? `J-${num} (sudah ada)` : `J-${num}`, taken };
-                                                        });
-
-                                                        return (
-                                                            <PcmSelect
-                                                                className="pcm-code fw-bold text-dark"
-                                                                value={form.joint_no || ''}
-                                                                onChange={(e) => setForm({ ...form, joint_no: e.target.value })}
-                                                                required
-                                                            >
-                                                                <option value="">-- Pilih Joint No --</option>
-                                                                {jointOptions.map(opt => (
-                                                                    <option key={opt.val} value={opt.val} disabled={opt.taken}>
-                                                                        {opt.label}
-                                                                    </option>
-                                                                ))}
-                                                            </PcmSelect>
-                                                        );
-                                                    }
-
-                                                    // Fallback input teks jika manual tanpa spool_data
+                                                    // Spool & joint tidak lagi diestimasi: nomor joint diketik (terisi otomatis nomor kosong berikutnya).
                                                     return (
                                                         <div className="input-group wm-prefix-group">
                                                             <span className="input-group-text">J-</span>

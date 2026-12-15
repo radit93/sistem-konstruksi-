@@ -50,6 +50,16 @@ export const emptyJointRow = () => ({
     collapsed: false,
 });
 
+/** Item material Flange memakai Class, bukan Schedule (sama dengan server). */
+export const isFlangeItem = (item) => String(item || '').toLowerCase().includes('flange');
+
+/** Spool diketik bebas lalu diseragamkan: "1", "sp1", "SP 01" -> "SP-01". */
+export const normalizeSpool = (value) => {
+    const text = String(value || '').trim().toUpperCase();
+    const match = text.match(/^(?:SP)?\s*-?\s*(\d+)$/);
+    return match ? `SP-${String(Number(match[1])).padStart(2, '0')}` : text;
+};
+
 /** Judul kartu joint: "SP-01 J-01". */
 export const jointTitle = (row) => [row.spool_no, row.joint_no].filter(Boolean).join(' ') || 'Joint baru';
 
@@ -302,7 +312,13 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     const item = row[key('item')] || '';
     const specOptions = item && masterOptions.specsByItem[item]?.length ? masterOptions.specsByItem[item] : masterOptions.specs;
 
-    const setItem = (value) => update({ [key('item')]: value || '', [key('category')]: value || '' });
+    const flange = isFlangeItem(item);
+    // Flange memakai Class (master flange_class), bukan Schedule; nilai lama dikosongkan saat jenisnya berganti.
+    const setItem = (value) => update({
+        [key('item')]: value || '',
+        [key('category')]: value || '',
+        ...(isFlangeItem(value) !== flange ? { [key('sch')]: '' } : {}),
+    });
     const setSpec = (value) => {
         const master = materialIndex.find((r) => r.spec === value);
         update({ [key('spec')]: value || '', [key('group')]: master?.group || '' });
@@ -340,9 +356,15 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
             <Field label="Size" htmlFor={id('size')} action={addButton('size', `Tambah Size baru (${title})`)}>
                 <SearchSelect inputId={id('size')} value={row[key('size')] || ''} onChange={(value) => update({ [key('size')]: value || '' })} options={withCurrent(masterOptions.sizes, row[key('size')])} placeholder="Pilih Size (NPS)" ariaLabel={`Size ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
             </Field>
-            <Field label="Schedule" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
-                <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.schedules, row[key('sch')])} placeholder="Pilih Schedule" ariaLabel={`Schedule ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
-            </Field>
+            {flange ? (
+                <Field label="Class" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
+                    <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.flangeClasses || [], row[key('sch')])} placeholder="Pilih Class" ariaLabel={`Class ${title}`} disabled={disabled} emptyText="Belum ada di Master Parameter > Class Flange" />
+                </Field>
+            ) : (
+                <Field label="Schedule" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
+                    <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.schedules, row[key('sch')])} placeholder="Pilih Schedule" ariaLabel={`Schedule ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
+                </Field>
+            )}
             {adding && (
                 <QuickMasterDialog
                     kind={adding}
@@ -418,21 +440,22 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                     <div className="row gx-md-4 gy-0">
                         <div className="col-12 col-md">
                             <Field label="Spool" htmlFor={id('spool')}>
-                                <PcmSelect
-                                    id={id('spool')}
+                                <SearchSelect
+                                    inputId={id('spool')}
                                     ariaLabel="Spool"
-                                    placeholder="Pilih Spool"
+                                    placeholder="Ketik atau Pilih Spool"
                                     value={row.spool_no}
                                     disabled={row.joint_locked}
-                                    onChange={(e) => {
-                                        const spool = e.target.value;
+                                    allowCustom
+                                    options={spoolOptions.map((spool) => ({ value: spool, label: spool }))}
+                                    emptyText="Ketik nomor spool, mis. SP-01"
+                                    onChange={(value) => {
+                                        const spool = normalizeSpool(value);
+                                        if (spool === row.spool_no) return;
                                         const others = rows.filter((r) => r._key !== row._key);
                                         update({ spool_no: spool, joint_no: spool ? nextJointNo(others, spool) : '' });
                                     }}
-                                >
-                                    <option value="">Pilih Spool</option>
-                                    {spoolOptions.map((spool) => <option key={spool} value={spool}>{spool}</option>)}
-                                </PcmSelect>
+                                />
                             </Field>
                         </div>
                         <div className="col-12 col-md">
@@ -499,7 +522,7 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
     );
 }
 
-export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, spoolOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
     const paramOptions = (category) => (systemParameters || [])
         .filter((p) => p.category === category && p.is_active !== false && p.is_active !== 0)
         .map((p) => ({ value: p.name, label: p.code && p.code !== p.name ? `${p.name} (${p.code})` : p.name }));
@@ -526,7 +549,15 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, spoolOption
             schedules: uniqueSorted((pipeStandards || []).map((p) => p.schedule)).filter((o) => o.value !== 'N/A'),
         };
     }, [materialStandards, pipeStandards]);
-    const spools = spoolOptions.length ? spoolOptions : ['SP-01'];
+    // Spool tidak lagi diestimasi di bagian 3: pilihan = spool yang sudah dipakai joint di drawing ini.
+    const spools = useMemo(() => {
+        const used = Array.from(new Set(rows.map((row) => row.spool_no).filter(Boolean))).sort(naturalCompare);
+        return used.length ? used : ['SP-01'];
+    }, [rows]);
+    const flangeClasses = useMemo(() => (systemParameters || [])
+        .filter((p) => p.category === 'flange_class' && p.is_active !== false && p.is_active !== 0)
+        .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
+        .map((p) => ({ value: p.name, label: p.name })), [systemParameters]);
     const allCollapsed = rows.length > 0 && rows.every((row) => row.collapsed);
 
     // Joint baru ikut spool joint terakhir; nomornya = nomor terbesar di spool itu + 1.
@@ -570,8 +601,8 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, spoolOption
                             rows={rows}
                             setRows={setRows}
                             onRemoveUnmapped={onRemoveUnmapped}
-                            spoolOptions={!row.spool_no || spools.includes(row.spool_no) ? spools : [row.spool_no, ...spools]}
-                            masterOptions={masterOptions}
+                            spoolOptions={spools}
+                            masterOptions={{ ...masterOptions, flangeClasses }}
                             materialIndex={materialIndex}
                             materialStandards={materialStandards}
                             pipeStandards={pipeStandards}

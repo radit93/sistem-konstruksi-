@@ -226,6 +226,46 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
+    public function test_drawing_totals_follow_saved_joints(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $drawing->update(['total_spools' => 1, 'total_joints' => 1, 'spool_data' => [['spool_no' => 'SP-01', 'joints_count' => 1]]]);
+            $this->actAs('engineer');
+
+            $this->putJson("/api/drawings/{$drawing->id}/joint-sheet", ['joints' => [
+                $this->row('SP-01', 'J-01'),
+                $this->row('SP-01', 'J-02'),
+                $this->row('SP-02', 'J-01', ['dia_inch' => 2]),
+            ]])->assertOk();
+
+            $drawing->refresh();
+            $this->assertSame([2, 3, 10.0], [(int) $drawing->total_spools, (int) $drawing->total_joints, (float) $drawing->total_dia_inch]);
+            $this->assertSame([
+                ['spool_no' => 'SP-01', 'joints_count' => 2],
+                ['spool_no' => 'SP-02', 'joints_count' => 1],
+            ], $drawing->spool_data);
+        });
+    }
+
+    public function test_flange_uses_class_from_master_instead_of_schedule(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            SystemParameter::query()->firstOrCreate(['category' => 'flange_class', 'name' => 'Class 150'], ['code' => 'CL150-T', 'is_active' => true]);
+            $this->actAs('engineer');
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-01', ['mat_b_item' => 'Flange', 'mat_b_sch' => 'Sch 40']),
+            ]])->assertStatus(422)->assertJsonValidationErrors('joints.0.mat_b_sch');
+
+            $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-01', ['mat_a_sch' => '40', 'mat_b_item' => 'Flange', 'mat_b_sch' => 'Class 150']),
+            ]])->assertOk()->assertJsonPath('0.mat_b_sch', 'Class 150')->assertJsonPath('0.mat_a_sch', '40');
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>

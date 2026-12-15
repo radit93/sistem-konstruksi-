@@ -2596,6 +2596,7 @@ class CrudController extends Controller
 
         $rows = array_values($payload['joints']);
         $this->assertJointSheetUnique($rows);
+        $this->assertFlangeClasses($rows);
 
         DB::transaction(function () use ($drawing, $rows, $payload) {
             $existing = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
@@ -2625,9 +2626,62 @@ class CrudController extends Controller
                         ->all());
                 }
             }
+            $this->syncDrawingTotals($drawing);
         });
 
         return response()->json($this->jointSheetRows($drawing->fresh()));
+    }
+
+    /**
+     * Total spool, joint, dan dia-inch drawing selalu mengikuti joint yang ada (tidak ada lagi
+     * estimasi manual); spool_data ikut diisi per spool untuk layar yang membacanya.
+     */
+    private function syncDrawingTotals(Drawing $drawing): void
+    {
+        $perSpool = [];
+        foreach (WeldingMap::query()->where('drawing_id', $drawing->id)->pluck('spool_no') as $spool) {
+            $perSpool[trim((string) $spool)] = ($perSpool[trim((string) $spool)] ?? 0) + 1;
+        }
+        foreach ($this->unmappedJointsOfDrawing($drawing) as $joint) {
+            $perSpool[trim((string) $joint->spool_no)] = ($perSpool[trim((string) $joint->spool_no)] ?? 0) + 1;
+        }
+        unset($perSpool['']);
+        uksort($perSpool, 'strnatcasecmp');
+        $totals = $this->drawingActualTotals($drawing);
+
+        $drawing->forceFill([
+            'spool_data' => array_map(fn (string $spool, int $count) => ['spool_no' => $spool, 'joints_count' => $count], array_keys($perSpool), $perSpool),
+            'total_spools' => $totals['spools'],
+            'total_joints' => $totals['joints'],
+            'total_dia_inch' => $totals['dia_inch'],
+        ])->save();
+    }
+
+    /** Item material Flange memakai Class (master flange_class), bukan Schedule. */
+    public static function isFlangeItem(?string $item): bool
+    {
+        return str_contains(strtolower((string) $item), 'flange');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function assertFlangeClasses(array $rows): void
+    {
+        $classes = SystemParameter::query()->where('category', 'flange_class')->where('is_active', true)->pluck('name')
+            ->map(fn ($name) => strtolower(trim((string) $name)))->flip();
+        $errors = [];
+        foreach ($rows as $index => $row) {
+            foreach (['a', 'b'] as $side) {
+                $value = trim((string) ($row["mat_{$side}_sch"] ?? ''));
+                if ($value !== '' && self::isFlangeItem($row["mat_{$side}_item"] ?? null) && ! $classes->has(strtolower($value))) {
+                    $errors["joints.{$index}.mat_{$side}_sch"] = "Class {$value} tidak ada di Master Parameter > Class Flange.";
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**

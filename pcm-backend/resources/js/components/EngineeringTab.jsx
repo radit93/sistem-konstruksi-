@@ -133,11 +133,6 @@ function IconFile({ size }) {
 /* -------------------------------------------------------------------------
  * Form defaults. Declared once so create and reset cannot drift apart.
  * ---------------------------------------------------------------------- */
-const defaultSpoolRow = (index = 1) => ({
-    spool_no: `SP-${String(index).padStart(2, '0')}`,
-    joints_count: 1
-});
-
 /* Nilai yang diketik manual di dropdown master Parameter (Plant Area,
    Distribution Target): disamakan dengan nama master bila hanya beda huruf
    besar/kecil; selain itu dianggap baru dan ditambahkan server saat simpan. */
@@ -164,9 +159,9 @@ const emptyDrawingForm = () => ({
     sheet: 'Sheet 1 of 1',
     rev: '',
     total_dia_inch: '',
-    total_joints: 1,
-    total_spools: 1,
-    spool_data: [defaultSpoolRow(1)],
+    total_joints: 0,
+    total_spools: 0,
+    spool_data: [],
     fitup_specs: [],
     distributed_to: '',
     distribution_date: localDate(),
@@ -818,12 +813,8 @@ export function EngineeringTab({
                         data.append('material_spec', validSpecs.map(s => s.material_spec).filter(Boolean).join(', '));
                         data.append('size_range', validSpecs.map(s => s.size).filter(Boolean).join(', '));
                     }
-                } else if (key === 'spool_data') {
-                    const spList = Array.isArray(drawingForm.spool_data) && drawingForm.spool_data.length > 0
-                        ? drawingForm.spool_data
-                        : [defaultSpoolRow(1)];
-                    data.append('spool_data', JSON.stringify(spList));
-                    data.append('total_spools', String(spList.length));
+                } else if (['spool_data', 'total_spools', 'total_joints', 'total_dia_inch'].includes(key)) {
+                    // Dihitung server dari joint bagian 4 setelah joint disimpan.
                 } else if ((drawingForm[key] !== '' && drawingForm[key] !== null) || (editingDrawing && clearable.includes(key))) {
                     data.append(key, drawingForm[key] ?? '');
                 }
@@ -901,9 +892,10 @@ export function EngineeringTab({
                     sheetData.append('material_spec', '');
                     sheetData.append('size_range', '');
                     sheetData.append('total_dia_inch', '0');
-                    sheetData.append('total_joints', '1');
-                    sheetData.append('total_spools', '1');
-                    sheetData.append('spool_data', JSON.stringify([defaultSpoolRow(1)]));
+                    // Sheet baru belum punya joint; total diisi server saat joint-nya disimpan.
+                    sheetData.append('total_joints', '0');
+                    sheetData.append('total_spools', '0');
+                    sheetData.append('spool_data', JSON.stringify([]));
 
                     try {
                         const sheetRes = await fetch('/api/drawings', {
@@ -927,7 +919,7 @@ export function EngineeringTab({
             // Bagian 4: joint & welding disimpan setelah drawing punya id (satu transaksi di server).
             setJointErrors({});
             const savedId = savedDrawing?.id || editingDrawing?.id;
-            if (savedId && (jointRows.length > 0 || editingDrawing)) {
+            if (savedId) {
                 try {
                     await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows), removed_joint_ids: removedJointIds });
                 } catch (err) {
@@ -1812,110 +1804,9 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
-                                {/* Bagian 3: Estimasi Spool, Joint & Berkas CAD/PDF */}
+                                {/* Bagian 3: Berkas CAD/PDF. Spool & joint diisi langsung di bagian 4. */}
                                 <div className="pcm-form-section mb-4">
-                                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                        <div className="pcm-form-section__title mb-0">3. Estimated Spools, Joints &amp; CAD/PDF File</div>
-                                        <div className="d-flex align-items-center gap-2">
-                                            <span className="badge bg-light text-dark border pcm-code" style={{ fontSize: '0.75rem' }}>
-                                                Total: {drawingForm.spool_data?.length || 1} Spool &bull; {drawingForm.total_joints || 0} Joint
-                                            </span>
-                                            <button
-                                                type="button"
-                                                className="btn btn-outline-primary btn-sm fw-bold px-2.5 py-0.5"
-                                                style={{ fontSize: '0.75rem', borderRadius: '4px' }}
-                                                onClick={() => {
-                                                    const cur = Array.isArray(drawingForm.spool_data) ? [...drawingForm.spool_data] : [];
-                                                    const nextIdx = cur.length + 1;
-                                                    const updated = [...cur, defaultSpoolRow(nextIdx)];
-                                                    const sumJoints = updated.reduce((acc, s) => acc + (parseInt(s.joints_count, 10) || 0), 0);
-                                                    setDrawingForm({
-                                                        ...drawingForm,
-                                                        spool_data: updated,
-                                                        total_spools: updated.length,
-                                                        total_joints: sumJoints
-                                                    });
-                                                }}
-                                            >
-                                                + Tambah Spool
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {/* Grid Rincian Spool */}
-                                    <div className="p-3 border rounded bg-light mb-3">
-                                        <div className="row g-2">
-                                            {(drawingForm.spool_data || [defaultSpoolRow(1)]).map((sp, sIdx) => (
-                                                <div className="col-12 col-md-6 col-lg-4" key={sIdx}>
-                                                    <div className="p-2.5 bg-white border rounded shadow-sm">
-                                                        <div className="d-flex align-items-center justify-content-between mb-1.5">
-                                                            <span className="fw-bold small text-dark pcm-code">
-                                                                Spool #{sIdx + 1}
-                                                            </span>
-                                                            {(drawingForm.spool_data || []).length > 1 && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="btn btn-link text-danger p-0 text-decoration-none small fw-bold"
-                                                                    style={{ fontSize: '0.75rem', lineHeight: 1 }}
-                                                                    onClick={() => {
-                                                                        const updated = drawingForm.spool_data.filter((_, idx) => idx !== sIdx);
-                                                                        const sumJoints = updated.reduce((acc, s) => acc + (parseInt(s.joints_count, 10) || 0), 0);
-                                                                        setDrawingForm({
-                                                                            ...drawingForm,
-                                                                            spool_data: updated,
-                                                                            total_spools: updated.length,
-                                                                            total_joints: sumJoints
-                                                                        });
-                                                                    }}
-                                                                    title="Hapus spool ini"
-                                                                >
-                                                                    Hapus
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                        <div className="row g-1.5">
-                                                            <div className="col-6">
-                                                                <label className="form-label small text-muted mb-0" style={{ fontSize: '0.6875rem' }}>Spool No</label>
-                                                                <input
-                                                                    type="text"
-                                                                    className="form-control form-control-sm pcm-code fw-bold text-dark"
-                                                                    value={sp.spool_no}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        const updated = [...drawingForm.spool_data];
-                                                                        updated[sIdx] = { ...updated[sIdx], spool_no: val };
-                                                                        setDrawingForm({ ...drawingForm, spool_data: updated });
-                                                                    }}
-                                                                    placeholder="Isi Nomor Spool"
-                                                                />
-                                                            </div>
-                                                            <div className="col-6">
-                                                                <label className="form-label small text-muted mb-0" style={{ fontSize: '0.6875rem' }}>Estimated Joints</label>
-                                                                <input
-                                                                    type="number"
-                                                                    min="1"
-                                                                    className="form-control form-control-sm text-center fw-bold"
-                                                                    value={sp.joints_count || 1}
-                                                                    onChange={(e) => {
-                                                                        const count = Math.max(parseInt(e.target.value, 10) || 1, 1);
-                                                                        const updated = [...drawingForm.spool_data];
-                                                                        updated[sIdx] = { ...updated[sIdx], joints_count: count };
-                                                                        const sumJoints = updated.reduce((acc, s) => acc + (parseInt(s.joints_count, 10) || 0), 0);
-                                                                        setDrawingForm({
-                                                                            ...drawingForm,
-                                                                            spool_data: updated,
-                                                                            total_joints: sumJoints
-                                                                        });
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-
+                                    <div className="pcm-form-section__title mb-2">3. CAD/PDF File</div>
                                     {/* Upload Berkas Drawing CAD / PDF */}
                                     <div>
                                         <label className="form-label pcm-form-label mb-1" htmlFor="pcm-dwg-file">
@@ -1940,7 +1831,6 @@ export function EngineeringTab({
                                     rows={jointRows}
                                     setRows={setJointRows}
                                     onRemoveUnmapped={(jointId) => setRemovedJointIds((prev) => [...prev, jointId])}
-                                    spoolOptions={(drawingForm.spool_data || []).map((sp) => sp.spool_no).filter(Boolean)}
                                     materialStandards={materialStandards}
                                     materialIndex={materialIndex}
                                     canAddMaster={canEdit}

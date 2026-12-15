@@ -248,7 +248,7 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
-    public function test_flange_uses_class_from_master_instead_of_schedule(): void
+    public function test_flange_keeps_schedule_and_adds_class_from_master(): void
     {
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
@@ -257,12 +257,17 @@ class DrawingJointSheetTest extends TestCase
             $url = "/api/drawings/{$drawing->id}/joint-sheet";
 
             $this->putJson($url, ['joints' => [
-                $this->row('SP-01', 'J-01', ['mat_b_item' => 'Flange', 'mat_b_sch' => 'Sch 40']),
-            ]])->assertStatus(422)->assertJsonValidationErrors('joints.0.mat_b_sch');
+                $this->row('SP-01', 'J-01', ['mat_b_item' => 'Flange', 'mat_b_sch' => '40', 'mat_b_class' => 'Class 9999']),
+            ]])->assertStatus(422)->assertJsonValidationErrors('joints.0.mat_b_class');
 
+            // Class hanya untuk Flange: Class di item lain dibuang, Schedule tetap.
             $this->putJson($url, ['joints' => [
-                $this->row('SP-01', 'J-01', ['mat_a_sch' => '40', 'mat_b_item' => 'Flange', 'mat_b_sch' => 'Class 150']),
-            ]])->assertOk()->assertJsonPath('0.mat_b_sch', 'Class 150')->assertJsonPath('0.mat_a_sch', '40');
+                $this->row('SP-01', 'J-01', ['mat_a_sch' => '40', 'mat_a_class' => 'Class 150', 'mat_b_item' => 'Flange', 'mat_b_sch' => '40', 'mat_b_class' => 'Class 150']),
+            ]])->assertOk()
+                ->assertJsonPath('0.mat_b_sch', '40')
+                ->assertJsonPath('0.mat_b_class', 'Class 150')
+                ->assertJsonPath('0.mat_a_sch', '40')
+                ->assertJsonPath('0.mat_a_class', null);
         });
     }
 

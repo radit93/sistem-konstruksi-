@@ -41,8 +41,8 @@ export const emptyJointRow = () => ({
     joint_no: '',
     location: '',
     joint_type: '',
-    mat_a_item: '', mat_a_group: '', mat_a_category: '', mat_a_spec: '', mat_a_size: '', mat_a_sch: '',
-    mat_b_item: '', mat_b_group: '', mat_b_category: '', mat_b_spec: '', mat_b_size: '', mat_b_sch: '',
+    mat_a_item: '', mat_a_group: '', mat_a_category: '', mat_a_spec: '', mat_a_size: '', mat_a_sch: '', mat_a_class: '',
+    mat_b_item: '', mat_b_group: '', mat_b_category: '', mat_b_spec: '', mat_b_size: '', mat_b_sch: '', mat_b_class: '',
     fit_date: '',
     welding_process: '',
     welder: '',
@@ -50,7 +50,7 @@ export const emptyJointRow = () => ({
     collapsed: false,
 });
 
-/** Item material Flange memakai Class, bukan Schedule (sama dengan server). */
+/** Item material Flange punya Class di samping Schedule (sama dengan server). */
 export const isFlangeItem = (item) => String(item || '').toLowerCase().includes('flange');
 
 /** Spool diketik bebas lalu diseragamkan: "1", "sp1", "SP 01" -> "SP-01". */
@@ -88,7 +88,7 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         welder: row.welder || null,
     };
     ['a', 'b'].forEach((side) => {
-        ['item', 'group', 'category', 'spec', 'size', 'sch'].forEach((field) => {
+        ['item', 'group', 'category', 'spec', 'size', 'sch', 'class'].forEach((field) => {
             payload[`mat_${side}_${field}`] = row[`mat_${side}_${field}`] || null;
         });
     });
@@ -313,11 +313,11 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     const specOptions = item && masterOptions.specsByItem[item]?.length ? masterOptions.specsByItem[item] : masterOptions.specs;
 
     const flange = isFlangeItem(item);
-    // Flange memakai Class (master flange_class), bukan Schedule; nilai lama dikosongkan saat jenisnya berganti.
+    // Flange punya Class (master flange_class) di samping Schedule; Class dikosongkan bila item bukan Flange lagi.
     const setItem = (value) => update({
         [key('item')]: value || '',
         [key('category')]: value || '',
-        ...(isFlangeItem(value) !== flange ? { [key('sch')]: '' } : {}),
+        ...(isFlangeItem(value) ? {} : { [key('class')]: '' }),
     });
     const setSpec = (value) => {
         const master = materialIndex.find((r) => r.spec === value);
@@ -356,15 +356,18 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
             <Field label="Size" htmlFor={id('size')} action={addButton('size', `Tambah Size baru (${title})`)}>
                 <SearchSelect inputId={id('size')} value={row[key('size')] || ''} onChange={(value) => update({ [key('size')]: value || '' })} options={withCurrent(masterOptions.sizes, row[key('size')])} placeholder="Pilih Size (NPS)" ariaLabel={`Size ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
             </Field>
-            {flange ? (
-                <Field label="Class" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
-                    <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.flangeClasses || [], row[key('sch')])} placeholder="Pilih Class" ariaLabel={`Class ${title}`} disabled={disabled} emptyText="Belum ada di Master Parameter > Class Flange" />
-                </Field>
-            ) : (
-                <Field label="Schedule" htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
-                    <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.schedules, row[key('sch')])} placeholder="Pilih Schedule" ariaLabel={`Schedule ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
-                </Field>
-            )}
+            <Field label={flange ? 'Schedule / Class' : 'Schedule'} htmlFor={id('sch')} action={canAddMaster ? <span style={{ width: 38 }} className="flex-shrink-0" aria-hidden="true" /> : null}>
+                <div className="d-flex flex-wrap gap-1">
+                    <div className="flex-grow-1" style={{ minWidth: 0, flexBasis: 130 }}>
+                        <SearchSelect inputId={id('sch')} value={row[key('sch')] || ''} onChange={(value) => update({ [key('sch')]: value || '' })} options={withCurrent(masterOptions.schedules, row[key('sch')])} placeholder="Pilih Schedule" ariaLabel={`Schedule ${title}`} disabled={disabled} emptyText="Belum ada di Master Diameter" />
+                    </div>
+                    {flange && (
+                        <div className="flex-grow-1" style={{ minWidth: 0, flexBasis: 130 }}>
+                            <SearchSelect inputId={id('class')} value={row[key('class')] || ''} onChange={(value) => update({ [key('class')]: value || '' })} options={withCurrent(masterOptions.flangeClasses || [], row[key('class')])} placeholder="Pilih Class" ariaLabel={`Class ${title}`} disabled={disabled} emptyText="Belum ada di Master Parameter > Class Flange" />
+                        </div>
+                    )}
+                </div>
+            </Field>
             {adding && (
                 <QuickMasterDialog
                     kind={adding}

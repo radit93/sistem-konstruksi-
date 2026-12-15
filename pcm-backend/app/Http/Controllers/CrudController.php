@@ -2478,8 +2478,8 @@ class CrudController extends Controller
      */
     private const JOINT_SHEET_MAP_FIELDS = [
         'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'dia_inch',
-        'mat_a_item', 'mat_a_group', 'mat_a_category', 'mat_a_spec', 'mat_a_size', 'mat_a_sch',
-        'mat_b_item', 'mat_b_group', 'mat_b_category', 'mat_b_spec', 'mat_b_size', 'mat_b_sch',
+        'mat_a_item', 'mat_a_group', 'mat_a_category', 'mat_a_spec', 'mat_a_size', 'mat_a_sch', 'mat_a_class',
+        'mat_b_item', 'mat_b_group', 'mat_b_category', 'mat_b_spec', 'mat_b_size', 'mat_b_sch', 'mat_b_class',
     ];
 
     /**
@@ -2578,9 +2578,9 @@ class CrudController extends Controller
             'joints.*.size' => ['nullable', 'string', 'max:64'],
             'joints.*.dia_inch' => ['nullable', 'numeric', 'min:0'],
             'joints.*.mat_a_item' => $text, 'joints.*.mat_a_group' => $text, 'joints.*.mat_a_category' => $text,
-            'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text,
+            'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text, 'joints.*.mat_a_class' => $text,
             'joints.*.mat_b_item' => $text, 'joints.*.mat_b_group' => $text, 'joints.*.mat_b_category' => $text,
-            'joints.*.mat_b_spec' => $text, 'joints.*.mat_b_size' => $text, 'joints.*.mat_b_sch' => $text,
+            'joints.*.mat_b_spec' => $text, 'joints.*.mat_b_size' => $text, 'joints.*.mat_b_sch' => $text, 'joints.*.mat_b_class' => $text,
             'joints.*.fit_date' => ['nullable', 'date'],
             'joints.*.weld_date' => ['nullable', 'date', 'after_or_equal:joints.*.fit_date'],
             'joints.*.welding_process' => ['nullable', 'string', 'max:64'],
@@ -2657,25 +2657,32 @@ class CrudController extends Controller
         ])->save();
     }
 
-    /** Item material Flange memakai Class (master flange_class), bukan Schedule. */
+    /** Item material Flange punya Class (master flange_class) di samping Schedule. */
     public static function isFlangeItem(?string $item): bool
     {
         return str_contains(strtolower((string) $item), 'flange');
     }
 
     /**
+     * Class hanya untuk item Flange dan harus ada di master; item lain Class-nya dikosongkan.
+     *
      * @param  array<int, array<string, mixed>>  $rows
      */
-    private function assertFlangeClasses(array $rows): void
+    private function assertFlangeClasses(array &$rows): void
     {
         $classes = SystemParameter::query()->where('category', 'flange_class')->where('is_active', true)->pluck('name')
             ->map(fn ($name) => strtolower(trim((string) $name)))->flip();
         $errors = [];
         foreach ($rows as $index => $row) {
             foreach (['a', 'b'] as $side) {
-                $value = trim((string) ($row["mat_{$side}_sch"] ?? ''));
-                if ($value !== '' && self::isFlangeItem($row["mat_{$side}_item"] ?? null) && ! $classes->has(strtolower($value))) {
-                    $errors["joints.{$index}.mat_{$side}_sch"] = "Class {$value} tidak ada di Master Parameter > Class Flange.";
+                if (! self::isFlangeItem($row["mat_{$side}_item"] ?? null)) {
+                    $rows[$index]["mat_{$side}_class"] = null;
+
+                    continue;
+                }
+                $value = trim((string) ($row["mat_{$side}_class"] ?? ''));
+                if ($value !== '' && ! $classes->has(strtolower($value))) {
+                    $errors["joints.{$index}.mat_{$side}_class"] = "Class {$value} tidak ada di Master Parameter > Class Flange.";
                 }
             }
         }

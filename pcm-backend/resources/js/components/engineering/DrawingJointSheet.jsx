@@ -5,7 +5,7 @@ import { JointStatusChip } from '../construction/jointUi';
 import { QuickMasterDialog } from './QuickMasterDialog';
 
 /**
- * Bagian 5 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
+ * Bagian 4 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
  * seperti form kertas lapangan (Drawing No, Joint No, Material A/B, Fit Up
  * Date, Welding Joint (Shop/Field), Type, Method, Welder Stamp, Welding Date).
  * Disimpan lewat PUT /drawings/{id}/joint-sheet setelah drawing tersimpan.

@@ -1575,9 +1575,32 @@ export function EngineeringTab({
                                     <div className="alert alert-danger py-2 mb-3" role="alert">{drawingError}</div>
                                 )}
 
-                                {/* Bagian 1: Referensi Line Service (Terkunci Sesuai Proyek Aktif) */}
+                                {/* Bagian 1: Berkas CAD/PDF (diisi pertama). Spool & joint diisi langsung di bagian 4. */}
                                 <div className="pcm-form-section mb-4">
-                                    <div className="pcm-form-section__title mb-2">1. Referensi Jalur Pipa (Line Service)</div>
+                                    <div className="pcm-form-section__title mb-2">1. CAD/PDF File</div>
+                                    {/* Upload Berkas Drawing CAD / PDF */}
+                                    <div>
+                                        <label className="form-label pcm-form-label mb-1" htmlFor="pcm-dwg-file">
+                                            Berkas Drawing (CAD / PDF)
+                                        </label>
+                                        <input
+                                            id="pcm-dwg-file"
+                                            type="file"
+                                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp,.xls,.xlsx,.doc,.docx,.zip"
+                                            className="form-control form-control-sm"
+                                            onChange={(e) => setDrawingFile(e.target.files[0])}
+                                        />
+                                        {editingDrawing && editingDrawing.scan_path && (
+                                            <small className="text-muted d-block mt-1 text-truncate">
+                                                Active file: <strong>{editingDrawing.scan_path.split('/').pop()}</strong>
+                                            </small>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Bagian 2: Referensi Line Service (Terkunci Sesuai Proyek Aktif) */}
+                                <div className="pcm-form-section mb-4">
+                                    <div className="pcm-form-section__title mb-2">2. Referensi Jalur Pipa (Line Service)</div>
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
                                             <label className="form-label pcm-form-label" htmlFor="pcm-dwg-service">
@@ -1666,9 +1689,9 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
-                                {/* Bagian 2: Identitas Gambar & Distribusi (3 Kolom x 2 Baris) */}
+                                {/* Bagian 3: Identitas Gambar & Distribusi (3 Kolom x 2 Baris) */}
                                 <div className="pcm-form-section mb-4">
-                                    <div className="pcm-form-section__title mb-2">2. Drawing Identity &amp; Area</div>
+                                    <div className="pcm-form-section__title mb-2">3. Drawing Identity &amp; Area</div>
                                     <div className="row g-3">
                                         <div className="col-12 col-md-4">
                                             <label className="form-label pcm-form-label" htmlFor="pcm-dwg-no">
@@ -1801,29 +1824,6 @@ export function EngineeringTab({
                                             />
 
                                         </div>
-                                    </div>
-                                </div>
-
-                                {/* Bagian 3: Berkas CAD/PDF. Spool & joint diisi langsung di bagian 4. */}
-                                <div className="pcm-form-section mb-4">
-                                    <div className="pcm-form-section__title mb-2">3. CAD/PDF File</div>
-                                    {/* Upload Berkas Drawing CAD / PDF */}
-                                    <div>
-                                        <label className="form-label pcm-form-label mb-1" htmlFor="pcm-dwg-file">
-                                            Berkas Drawing (CAD / PDF)
-                                        </label>
-                                        <input
-                                            id="pcm-dwg-file"
-                                            type="file"
-                                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp,.xls,.xlsx,.doc,.docx,.zip"
-                                            className="form-control form-control-sm"
-                                            onChange={(e) => setDrawingFile(e.target.files[0])}
-                                        />
-                                        {editingDrawing && editingDrawing.scan_path && (
-                                            <small className="text-muted d-block mt-1 text-truncate">
-                                                Active file: <strong>{editingDrawing.scan_path.split('/').pop()}</strong>
-                                            </small>
-                                        )}
                                     </div>
                                 </div>
 

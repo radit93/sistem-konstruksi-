@@ -653,21 +653,17 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     };
 
     // Nomor joint yang sudah dipakai pada drawing + spool yang sama (E-02).
-    const usedJointNos = (drawingId, isoNo, spoolNo) => new Set(maps
+    // Nomor joint berlaku satu drawing (berlanjut antar spool, tidak mulai lagi per spool).
+    const usedJointNos = (drawingId, isoNo) => new Set(maps
         .filter((m) => m.id !== editingItem?.id
             && ((drawingId && String(m.drawing_id || '') === String(drawingId))
-                || (isoNo && m.iso_drawing_no === isoNo))
-            && formatSequence(m.spool_no || '', 'SP') === formatSequence(spoolNo || '', 'SP'))
+                || (isoNo && m.iso_drawing_no === isoNo)))
         .map((m) => formatSequence(m.joint_no || '', 'J')));
 
-    const firstFreeJointNo = (drawingId, isoNo, spoolNo, maxJoints = null) => {
-        const used = usedJointNos(drawingId, isoNo, spoolNo);
-        const limit = maxJoints || 999;
-        for (let i = 1; i <= limit; i += 1) {
-            const candidate = `J-${String(i).padStart(2, '0')}`;
-            if (!used.has(candidate)) return candidate;
-        }
-        return '';
+    /** Joint berikutnya di drawing: nomor terbesar + 1. */
+    const firstFreeJointNo = (drawingId, isoNo) => {
+        const seqs = [...usedJointNos(drawingId, isoNo)].map((no) => parseInt(stripSequence(no, 'J'), 10)).filter((n) => n > 0);
+        return `J-${String((seqs.length ? Math.max(...seqs) : 0) + 1).padStart(2, '0')}`;
     };
 
     const handleSave = async (e) => {
@@ -1211,15 +1207,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                             if (typeof sps === 'string') {
                                                                 try { sps = JSON.parse(sps); } catch (err) { sps = []; }
                                                             }
-                                                            if (Array.isArray(sps) && sps.length > 0 && sps[0].spool_no) {
-                                                                nextSpoolNo = sps[0].spool_no;
-                                                                nextJointNo = firstFreeJointNo(
-                                                                    dId,
-                                                                    dwg.drawing_no,
-                                                                    nextSpoolNo,
-                                                                    null
-                                                                );
-                                                            }
+                                                            const lastSpool = Array.isArray(sps) ? [...sps].reverse().find((sp) => sp?.spool_no) : null;
+                                                            if (lastSpool) nextSpoolNo = lastSpool.spool_no;
+                                                            nextJointNo = firstFreeJointNo(dId, dwg.drawing_no);
                                                         }
                                                         setForm({
                                                             ...form,
@@ -1259,9 +1249,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                                 setForm((prev) => ({
                                                                     ...prev,
                                                                     spool_no: next,
-                                                                    // Joint No kosong atau sudah dipakai di spool ini -> nomor kosong berikutnya.
-                                                                    joint_no: next && (!prev.joint_no || usedJointNos(prev.drawing_id, prev.iso_drawing_no, next).has(prev.joint_no))
-                                                                        ? firstFreeJointNo(prev.drawing_id, prev.iso_drawing_no, next)
+                                                                    // Joint No kosong atau sudah dipakai di drawing ini -> nomor berikutnya.
+                                                                    joint_no: next && (!prev.joint_no || usedJointNos(prev.drawing_id, prev.iso_drawing_no).has(prev.joint_no))
+                                                                        ? firstFreeJointNo(prev.drawing_id, prev.iso_drawing_no)
                                                                         : prev.joint_no,
                                                                 }));
                                                             }}

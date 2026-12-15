@@ -64,8 +64,9 @@ export const normalizeSpool = (value) => {
 export const jointTitle = (row) => [row.spool_no, row.joint_no].filter(Boolean).join(' ') || 'Joint baru';
 
 /** Nomor joint bebas berikutnya pada spool tertentu. */
-export const nextJointNo = (rows, spoolNo) => {
-    const used = rows.filter((row) => row.spool_no === spoolNo).map((row) => jointSeq(row.joint_no));
+/** Nomor joint berlanjut dalam satu drawing (tidak mulai lagi per spool): nomor terbesar + 1. */
+export const nextJointNo = (rows) => {
+    const used = rows.map((row) => jointSeq(row.joint_no)).filter((seq) => seq > 0);
     return formatJointNo((used.length ? Math.max(...used) : 0) + 1);
 };
 
@@ -456,7 +457,8 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                                         const spool = normalizeSpool(value);
                                         if (spool === row.spool_no) return;
                                         const others = rows.filter((r) => r._key !== row._key);
-                                        update({ spool_no: spool, joint_no: spool ? nextJointNo(others, spool) : '' });
+                                        // Nomor joint berlaku satu drawing, jadi tetap saat spool diganti.
+                                        update({ spool_no: spool, joint_no: row.joint_no || (spool ? nextJointNo(others) : '') });
                                     }}
                                 />
                             </Field>
@@ -568,7 +570,7 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialInd
         const spool = [...prev].reverse().find((row) => row.spool_no)?.spool_no || spools[0];
         return [
             ...prev.map((row) => ({ ...row, collapsed: true })),
-            { ...emptyJointRow(), spool_no: spool, joint_no: nextJointNo(prev, spool) },
+            { ...emptyJointRow(), spool_no: spool, joint_no: nextJointNo(prev) },
         ];
     });
 
@@ -577,7 +579,7 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialInd
         if (!rows.some((row) => row.spool_no && !row.joint_no)) return;
         setRows((prev) => prev.reduce((done, row) => [
             ...done,
-            row.spool_no && !row.joint_no ? { ...row, joint_no: nextJointNo([...done, ...prev], row.spool_no) } : row,
+            row.spool_no && !row.joint_no ? { ...row, joint_no: nextJointNo([...done, ...prev]) } : row,
         ], []));
     }, [rows, setRows]);
 

@@ -2657,14 +2657,16 @@ class CrudController extends Controller
         ])->save();
     }
 
-    /** Item material Flange punya Class (master flange_class) di samping Schedule. */
-    public static function isFlangeItem(?string $item): bool
+    /** Item material Flange dan Valve punya Class (master flange_class) di samping Schedule. */
+    public static function hasClassItem(?string $item): bool
     {
-        return str_contains(strtolower((string) $item), 'flange');
+        $item = strtolower((string) $item);
+
+        return str_contains($item, 'flange') || str_contains($item, 'valve');
     }
 
     /**
-     * Class hanya untuk item Flange dan harus ada di master; item lain Class-nya dikosongkan.
+     * Class hanya untuk item Flange/Valve dan harus ada di master; item lain Class-nya dikosongkan.
      *
      * @param  array<int, array<string, mixed>>  $rows
      */
@@ -2675,14 +2677,14 @@ class CrudController extends Controller
         $errors = [];
         foreach ($rows as $index => $row) {
             foreach (['a', 'b'] as $side) {
-                if (! self::isFlangeItem($row["mat_{$side}_item"] ?? null)) {
+                if (! self::hasClassItem($row["mat_{$side}_item"] ?? null)) {
                     $rows[$index]["mat_{$side}_class"] = null;
 
                     continue;
                 }
                 $value = trim((string) ($row["mat_{$side}_class"] ?? ''));
                 if ($value !== '' && ! $classes->has(strtolower($value))) {
-                    $errors["joints.{$index}.mat_{$side}_class"] = "Class {$value} tidak ada di Master Parameter > Class Flange.";
+                    $errors["joints.{$index}.mat_{$side}_class"] = "Class {$value} tidak ada di Master Parameter > Class Flange / Valve.";
                 }
             }
         }

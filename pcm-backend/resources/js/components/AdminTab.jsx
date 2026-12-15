@@ -22,7 +22,7 @@ const PARAM_CATEGORY_LABELS = {
     wps: 'WPS',
     welding_process: 'Proses Las',
     qc_inspector: 'Inspector QC',
-    flange_class: 'Class Flange (Material Flange)',
+    flange_class: 'Class Flange / Valve',
     /* Master HSE: kode dipakai validasi server, jangan diubah setelah dipakai. */
     hse_permit_type: 'HSE - Jenis Permit (PTW)',
     hse_hazard_category: 'HSE - Kategori Hazard',

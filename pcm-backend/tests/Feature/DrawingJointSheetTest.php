@@ -248,7 +248,7 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
-    public function test_flange_keeps_schedule_and_adds_class_from_master(): void
+    public function test_flange_and_valve_keep_schedule_and_add_class_from_master(): void
     {
         $this->rolledBack(function () {
             $drawing = $this->makeDrawing();
@@ -268,6 +268,12 @@ class DrawingJointSheetTest extends TestCase
                 ->assertJsonPath('0.mat_b_class', 'Class 150')
                 ->assertJsonPath('0.mat_a_sch', '40')
                 ->assertJsonPath('0.mat_a_class', null);
+
+            $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-01', ['mat_b_item' => 'Valve', 'mat_b_sch' => '80', 'mat_b_class' => 'Class 150']),
+            ]])->assertOk()
+                ->assertJsonPath('0.mat_b_sch', '80')
+                ->assertJsonPath('0.mat_b_class', 'Class 150');
         });
     }
 

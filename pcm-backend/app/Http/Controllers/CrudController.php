@@ -2431,25 +2431,42 @@ class CrudController extends Controller
         // Siapa pun yang melihat drawing di daftar boleh membuka berkasnya.
         $drawing = $this->scope($request, Drawing::query(), 'drawings')->findOrFail($id);
 
+        return $this->drawingFileResponse($drawing, 'attachment');
+    }
+
+    /**
+     * Berkas ISO lewat link bertanda tangan dari laporan Excel (tanpa login, berlaku terbatas).
+     * Tanda tangan dicek oleh middleware `signed:relative`.
+     */
+    public function signedDrawingFile(int $id): StreamedResponse
+    {
+        return $this->drawingFileResponse(Drawing::query()->findOrFail($id), 'inline');
+    }
+
+    /** Hanya PDF dan gambar yang dibuka di browser; jenis lain (mis. HTML, CAD) selalu diunduh. */
+    private const INLINE_DRAWING_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'webp'];
+
+    private function drawingFileResponse(Drawing $drawing, string $disposition): StreamedResponse
+    {
         $scanPath = (string) ($drawing->scan_path ?? '');
         abort_if($scanPath === '' || str_contains($scanPath, '..'), 404, 'Berkas drawing tidak ditemukan.');
 
         $safeBase = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($drawing->drawing_no ?: 'drawing-'.$drawing->id));
         $ext = pathinfo($scanPath, PATHINFO_EXTENSION) ?: 'pdf';
-        $downloadName = trim($safeBase, '-').'.'.$ext;
+        $fileName = trim($safeBase, '-').'.'.$ext;
+        $headers = ['X-Content-Type-Options' => 'nosniff'];
+        if (! in_array(strtolower($ext), self::INLINE_DRAWING_TYPES, true)) {
+            $disposition = 'attachment';
+        }
 
         if (str_starts_with($scanPath, 'drawings/') && Storage::disk('local')->exists($scanPath)) {
-            return Storage::disk('local')->download($scanPath, $downloadName, [
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            return Storage::disk('local')->response($scanPath, $fileName, $headers, $disposition);
         }
 
         if (str_starts_with($scanPath, '/storage/drawings/')) {
             $rel = ltrim(substr($scanPath, strlen('/storage/')), '/');
             if (Storage::disk('public')->exists($rel)) {
-                return Storage::disk('public')->download($rel, $downloadName, [
-                    'X-Content-Type-Options' => 'nosniff',
-                ]);
+                return Storage::disk('public')->response($rel, $fileName, $headers, $disposition);
             }
         }
 

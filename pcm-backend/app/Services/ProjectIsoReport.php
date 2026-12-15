@@ -8,6 +8,7 @@ use App\Models\Joint;
 use App\Models\WeldingMap;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\URL;
 
 /**
  * Laporan satu project per isometrik. Tiap ISO membawa daftar joint-nya (anak) dengan
@@ -26,6 +27,9 @@ class ProjectIsoReport
     ];
 
     private const NDT_KINDS = ['RT', 'UT', 'PT'];
+
+    /** Masa berlaku link berkas ISO di laporan Excel (hari). */
+    public const FILE_LINK_DAYS = 30;
 
     public function __construct(private readonly NdtSamplingService $ndtSampling) {}
 
@@ -61,6 +65,17 @@ class ProjectIsoReport
     public static function drawingLink(string $appUrl, int $drawingId): string
     {
         return rtrim($appUrl, '/').'/#engineering?drawing='.$drawingId;
+    }
+
+    /** Link berkas ISO bertanda tangan: bisa dibuka tanpa login sampai kedaluwarsa. */
+    public static function fileLink(string $appUrl, int $drawingId): string
+    {
+        return rtrim($appUrl, '/').URL::temporarySignedRoute(
+            'drawings.file.signed',
+            now()->addDays(self::FILE_LINK_DAYS),
+            ['id' => $drawingId],
+            absolute: false,
+        );
     }
 
     /**
@@ -136,7 +151,7 @@ class ProjectIsoReport
 
         return $rows
             ->map(fn (array $row) => $row + [
-                'connection' => trim(($row['mat_a_item'] ?: '?').' ↔ '.($row['mat_b_item'] ?: '?')),
+                'connection' => implode(' - ', array_filter([$row['mat_a_item'], $row['mat_b_item']])),
             ])
             ->sortBy(fn (array $row) => sprintf('%s|%06d', $row['spool_no'], $this->seq($row['joint_no']) ?? 0), SORT_NATURAL)
             ->values();
@@ -202,6 +217,8 @@ class ProjectIsoReport
             'status' => $drawing->status,
             'scan_path' => $drawing->scan_path,
             'has_file' => filled($drawing->scan_path),
+            'file_type' => filled($drawing->scan_path) ? strtoupper(pathinfo((string) $drawing->scan_path, PATHINFO_EXTENSION) ?: 'PDF') : null,
+            'file_url' => filled($drawing->scan_path) ? self::fileLink($appUrl, $drawing->id) : null,
             'joints_total' => $joints->count(),
             'fitup_ok' => $count('FITUP_OK'),
             'welded' => $count('WELDED'),

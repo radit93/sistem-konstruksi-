@@ -19,6 +19,12 @@ Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:login')
     ->name('login');
 
+// Link PDF isometrik di laporan Excel: dibuka tanpa login, dijaga tanda tangan berbatas waktu.
+Route::get('/drawings/{id}/file/signed', [CrudController::class, 'signedDrawingFile'])
+    ->whereNumber('id')
+    ->middleware(['signed:relative', 'throttle:api'])
+    ->name('drawings.file.signed');
+
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);

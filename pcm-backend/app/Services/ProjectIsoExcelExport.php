@@ -10,17 +10,15 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Drawing as SheetImage;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Excel laporan project per isometrik.
- *   - Sheet "Laporan ISO": baris induk per isometrik, joint-joint-nya menjadi baris anak di
- *     bawahnya (grup Excel, bisa dibuka/tutup), dengan AutoFilter Excel di baris judul.
- *   - Sheet "Gambar ISO": gambar tiap isometrik (PDF halaman 1 / JPG / PNG); kolom "Gambar"
- *     di sheet laporan adalah link ke gambar itu di dalam file yang sama.
+ * Excel laporan project per isometrik (bahasa Inggris, satu sheet).
+ * Tiga tingkat grup Excel (bisa dibuka/tutup): baris ISO > baris spool > baris joint;
+ * tiap baris menulis lengkap Drawing No, Sheet, Line Number (dan spool) miliknya.
+ * Kolom PDF di depan berisi link bertanda tangan ke berkas ISO (tanpa login, berbatas waktu).
  */
 class ProjectIsoExcelExport
 {
@@ -28,72 +26,75 @@ class ProjectIsoExcelExport
 
     private const TITLE_FILL = '1E3A8A';
 
-    private const PARENT_FILL = 'DCE8FB';
+    private const ISO_FILL = 'DCE8FB';
 
-    private const CHILD_ISO_COLOR = '94A3B8';
+    private const SPOOL_FILL = 'F1F5F9';
 
-    private const REPORT_SHEET = 'Laporan ISO';
+    private const LINK_COLOR = '1D4ED8';
 
-    private const IMAGE_SHEET = 'Gambar ISO';
+    private const MUTED_COLOR = '64748B';
 
-    /** Lebar tampilan gambar di sheet Gambar ISO (piksel). */
-    private const IMAGE_WIDTH = 900;
+    private const SHEET_TITLE = 'ISO Report';
 
     /**
-     * Kolom laporan: [grup, judul, kunci, lebar]. Kunci "iso.*" dari data ISO, lainnya dari joint.
+     * Kolom laporan: [grup, judul, kunci, lebar min, lebar maks]. Kunci "iso.*" dari data ISO.
      *
-     * @var list<array{0: string, 1: string, 2: string, 3: int}>
+     * @var list<array{0: string, 1: string, 2: string, 3: int, 4: int}>
      */
     private const COLUMNS = [
-        ['Isometrik', 'No', '_no', 5],
-        ['Isometrik', 'Drawing No', 'iso.drawing_no', 22],
-        ['Isometrik', 'Sheet', 'iso.sheet', 11],
-        ['Isometrik', 'Rev', 'iso.rev', 5],
-        ['Isometrik', 'Line Number', 'iso.line_no', 17],
-        ['Isometrik', 'Line Service', 'iso.line_service', 15],
-        ['Isometrik', 'Area', 'iso.area', 10],
-        ['Isometrik', 'Gambar', '_image', 12],
-        ['Joint', 'Spool', 'spool_no', 9],
-        ['Joint', 'Joint No', 'joint_no', 9],
-        ['Joint', 'Sambungan', 'connection', 26],
-        ['Joint', 'Shop / Field', 'location', 9],
-        ['Joint', 'Type', 'joint_type', 6],
-        ['Joint', 'Dia (inch)', 'dia_inch', 8],
-        ['Material Item A', 'Item', 'mat_a_item', 14],
-        ['Material Item A', 'Spec', 'mat_a_spec', 16],
-        ['Material Item A', 'Size', 'mat_a_size', 7],
-        ['Material Item A', 'Sch', 'mat_a_sch', 8],
-        ['Material Item B', 'Item', 'mat_b_item', 14],
-        ['Material Item B', 'Spec', 'mat_b_spec', 16],
-        ['Material Item B', 'Size', 'mat_b_size', 7],
-        ['Material Item B', 'Sch', 'mat_b_sch', 8],
-        ['Teknik Las', 'WPS', 'wps', 10],
-        ['Teknik Las', 'Method', 'welding_process', 10],
-        ['Fit-up', 'Fit Up Date', 'fit_date', 11],
-        ['Fit-up', 'QC Fit-up', 'fitup_qc_status', 10],
-        ['Fit-up', 'Inspector', 'fitup_inspector', 10],
-        ['Fit-up', 'Tgl Cek QC', 'fitup_inspection_date', 11],
-        ['Pengelasan', 'Welder', 'welder', 10],
-        ['Pengelasan', 'Welding Date', 'weld_date', 11],
-        ['Visual (VT)', 'Hasil', 'visual_result', 7],
-        ['Visual (VT)', 'Tanggal', 'visual_date', 11],
-        ['Visual (VT)', 'No Laporan', 'visual_report', 22],
-        ['NDT', 'Wajib', 'ndt_required', 7],
-        ['NDT', 'Jenis', 'ndt_kind', 6],
-        ['NDT', 'Hasil', 'ndt_result', 7],
-        ['NDT', 'Tanggal', 'ndt_date', 11],
-        ['NDT', 'No Laporan', 'ndt_report', 22],
-        ['Repair', 'No', 'repair_no', 8],
-        ['Repair', 'Defect', 'repair_defect', 10],
-        ['Repair', 'Status', 'repair_status', 9],
-        ['Test Package', 'No', 'test_package', 12],
-        ['Test Package', 'Status', 'test_package_status', 11],
-        ['Status', 'Status Joint', 'joint_status', 12],
+        ['ISO', 'No', '_no', 5, 7],
+        ['ISO', 'PDF', '_pdf', 6, 6],
+        ['ISO', 'Drawing No', 'iso.drawing_no', 14, 34],
+        ['ISO', 'Sheet', 'iso.sheet', 7, 10],
+        ['ISO', 'Line Number', 'iso.line_no', 10, 24],
+        ['Joint', 'Spool', 'spool_no', 8, 14],
+        ['Joint', 'Joint No', 'joint_no', 8, 10],
+        ['Joint', 'Connection', 'connection', 18, 32],
+        ['Joint', 'Shop / Field', 'location', 7, 9],
+        ['Joint', 'Type', 'joint_type', 6, 9],
+        ['Joint', 'Dia (inch)', 'dia_inch', 7, 9],
+        ['Material A', 'Item', 'mat_a_item', 9, 20],
+        ['Material A', 'Spec', 'mat_a_spec', 10, 28],
+        ['Material A', 'Size', 'mat_a_size', 6, 9],
+        ['Material A', 'Sch', 'mat_a_sch', 6, 9],
+        ['Material B', 'Item', 'mat_b_item', 9, 20],
+        ['Material B', 'Spec', 'mat_b_spec', 10, 28],
+        ['Material B', 'Size', 'mat_b_size', 6, 9],
+        ['Material B', 'Sch', 'mat_b_sch', 6, 9],
+        ['Welding Procedure', 'WPS', 'wps', 8, 24],
+        ['Welding Procedure', 'Method', 'welding_process', 8, 14],
+        ['Fit-up', 'Fit-up Date', 'fit_date', 11, 11],
+        ['Fit-up', 'QC Fit-up', 'fitup_qc_status', 9, 10],
+        ['Fit-up', 'Inspector', 'fitup_inspector', 9, 16],
+        ['Fit-up', 'QC Check Date', 'fitup_inspection_date', 11, 11],
+        ['Welding', 'Welder', 'welder', 8, 14],
+        ['Welding', 'Welding Date', 'weld_date', 11, 11],
+        ['Visual (VT)', 'Result', 'visual_result', 7, 9],
+        ['Visual (VT)', 'Date', 'visual_date', 11, 11],
+        ['Visual (VT)', 'Report No', 'visual_report', 10, 22],
+        ['NDT', 'Required', 'ndt_required', 8, 9],
+        ['NDT', 'Type', 'ndt_kind', 6, 8],
+        ['NDT', 'Result', 'ndt_result', 7, 9],
+        ['NDT', 'Date', 'ndt_date', 11, 11],
+        ['NDT', 'Report No', 'ndt_report', 10, 22],
+        ['Repair', 'No', 'repair_no', 7, 10],
+        ['Repair', 'Defect', 'repair_defect', 9, 30],
+        ['Repair', 'Status', 'repair_status', 8, 10],
+        ['Test Package', 'No', 'test_package', 8, 18],
+        ['Test Package', 'Status', 'test_package_status', 8, 14],
+        ['Status', 'Joint Status', 'joint_status', 10, 12],
     ];
 
     private const DATE_KEYS = ['fit_date', 'fitup_inspection_date', 'weld_date', 'visual_date', 'ndt_date'];
 
-    public function __construct(private readonly DrawingImageRenderer $images) {}
+    /** Status joint ditampilkan dalam kata yang mudah dibaca. */
+    private const STATUS_LABELS = [
+        'PLANNED' => 'Planned', 'RECEIVED' => 'Received', 'ISSUED' => 'Issued', 'FITUP_OK' => 'Fit-up OK',
+        'REPAIR' => 'Repair', 'WELDED' => 'Welded', 'VISUAL_OK' => 'Visual OK', 'NDT_OK' => 'NDT OK',
+        'TESTED' => 'Tested', 'REINSTATED' => 'Reinstated', 'OPEN' => 'Open', 'CLOSED' => 'Closed',
+    ];
+
+    private const QC_LABELS = ['APPROVED' => 'Approved', 'REJECTED' => 'Rejected'];
 
     /**
      * @param  array{drawings: list<array<string, mixed>>, totals: array<string, int>}  $report
@@ -103,66 +104,91 @@ class ProjectIsoExcelExport
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getDefaultStyle()->getFont()->setName('Calibri')->setSize(10);
 
-        $reportSheet = $spreadsheet->getActiveSheet();
-        $reportSheet->setTitle(self::REPORT_SHEET);
-        $imageSheet = $spreadsheet->createSheet();
-        $imageSheet->setTitle(self::IMAGE_SHEET);
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(self::SHEET_TITLE);
+        $this->writeSheet($sheet, $project, $report);
 
-        try {
-            $firstRows = $this->writeReportSheet($reportSheet, $project, $report);
-            $imageRows = $this->writeImageSheet($imageSheet, $report['drawings'], $firstRows);
-            $this->linkImages($reportSheet, $report['drawings'], $firstRows, $imageRows);
+        ob_start();
+        (new Xlsx($spreadsheet))->save('php://output');
 
-            $spreadsheet->setActiveSheetIndex(0);
-            ob_start();
-            (new Xlsx($spreadsheet))->save('php://output');
-
-            return (string) ob_get_clean();
-        } finally {
-            $this->images->cleanup();
-        }
+        return (string) ob_get_clean();
     }
 
     public function fileName(Project $project): string
     {
         $code = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) ($project->job_no ?: $project->code ?: 'project')) ?: 'project';
 
-        return "Laporan_ISO_{$code}_".now()->format('Ymd').'.xlsx';
+        return "ISO_Report_{$code}_".now()->format('Ymd').'.xlsx';
     }
 
     /**
      * @param  array{drawings: list<array<string, mixed>>, totals: array<string, int>}  $report
-     * @return array<int, array{first: int, last: int}> baris pertama/terakhir tiap ISO, per id drawing
      */
-    private function writeReportSheet(Worksheet $sheet, Project $project, array $report): array
+    private function writeSheet(Worksheet $sheet, Project $project, array $report): void
     {
         $lastColumn = Coordinate::stringFromColumnIndex(count(self::COLUMNS));
-        $this->title($sheet, 'LAPORAN PROJECT PER ISOMETRIK — DETAIL JOINT', $lastColumn);
+        $this->title($sheet, 'PROJECT ISO REPORT — JOINT DETAIL', $lastColumn);
 
         $totals = $report['totals'];
         $info = [
             ['Project', trim(($project->job_no ? $project->job_no.' — ' : '').($project->name ?? ''))],
-            ['Tanggal Export', now()->format('d/m/Y H:i')],
-            ['Total', "{$totals['drawings']} ISO · {$totals['joints']} joint · fit-up OK {$totals['fitup_ok']} · welded {$totals['welded']} · visual OK {$totals['visual_ok']} · tested {$totals['tested']}"],
-            ['Cara Pakai', 'Baris biru = isometrik, baris di bawahnya = joint-nya. Tombol +/− di kiri membuka/menutup joint (1/2 di pojok kiri atas = semua). Filter (▼) di baris judul menyaring per ISO, joint, material, welder, status, dll. Klik "Lihat" di kolom Gambar untuk membuka gambar isometrik.'],
+            ['Export Date', now()->format('d/m/Y H:i')],
+            ['Total', "{$totals['drawings']} ISO · {$totals['joints']} joints · fit-up OK {$totals['fitup_ok']} · welded {$totals['welded']} · visual OK {$totals['visual_ok']} · tested {$totals['tested']}"],
         ];
         $row = 3;
         foreach ($info as [$label, $value]) {
             $sheet->setCellValue("A{$row}", $label);
             $sheet->mergeCells("A{$row}:B{$row}");
             $sheet->setCellValueExplicit("C{$row}", (string) ($value ?: '-'), DataType::TYPE_STRING);
-            $sheet->mergeCells("C{$row}:P{$row}");
+            $sheet->mergeCells("C{$row}:T{$row}");
             $sheet->getStyle("A{$row}")->getFont()->setBold(true);
             $row++;
         }
 
         $groupRow = $row + 1;
         $headerRow = $groupRow + 1;
+        $this->writeHeader($sheet, $groupRow, $headerRow, $lastColumn);
+
+        $row = $headerRow + 1;
+        $firstDataRow = $row;
+        foreach ($report['drawings'] as $isoIndex => $iso) {
+            $isoNumber = $isoIndex + 1;
+            $this->writeIsoRow($sheet, $row, $isoNumber, $iso, $lastColumn, $row > $firstDataRow);
+            $row++;
+
+            $jointNumber = 0;
+            foreach ($this->bySpool($iso['joints']) as $spool => $joints) {
+                $this->writeSpoolRow($sheet, $row, $iso, $spool, count($joints), $lastColumn);
+                $row++;
+                foreach ($joints as $joint) {
+                    $this->writeJointRow($sheet, $row, $isoNumber.'.'.(++$jointNumber), $iso, $spool, $joint);
+                    $row++;
+                }
+            }
+        }
+        if ($report['drawings'] === []) {
+            $sheet->setCellValue("A{$row}", 'No isometric drawings in this project yet.');
+            $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
+            $sheet->getStyle("A{$row}")->getFont()->setItalic(true);
+            $row++;
+        }
+
+        $lastRow = max($row - 1, $firstDataRow);
+        $this->fitColumns($sheet, $headerRow, $lastRow);
+        $this->box($sheet, "A{$groupRow}:{$lastColumn}{$lastRow}");
+        $sheet->getStyle("A{$firstDataRow}:{$lastColumn}{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->setShowSummaryBelow(false);
+        $sheet->setAutoFilter("A{$headerRow}:{$lastColumn}{$lastRow}");
+        $sheet->freezePane($this->columnOf('connection').($headerRow + 1));
+        $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($groupRow, $headerRow);
+        $this->pageSetup($sheet);
+    }
+
+    private function writeHeader(Worksheet $sheet, int $groupRow, int $headerRow, string $lastColumn): void
+    {
         $groups = [];
-        foreach (self::COLUMNS as $index => [$group, $label, , $width]) {
-            $letter = Coordinate::stringFromColumnIndex($index + 1);
-            $sheet->getColumnDimension($letter)->setWidth($width);
-            $sheet->setCellValue("{$letter}{$headerRow}", $label);
+        foreach (self::COLUMNS as $index => [$group, $label]) {
+            $sheet->setCellValue(Coordinate::stringFromColumnIndex($index + 1).$headerRow, $label);
             $groups[$group] ??= [$index + 1, $index + 1];
             $groups[$group][1] = $index + 1;
         }
@@ -173,209 +199,181 @@ class ProjectIsoExcelExport
                 $sheet->mergeCells("{$start}{$groupRow}:".Coordinate::stringFromColumnIndex($to).$groupRow);
             }
         }
-        $this->headerStyle($sheet, "A{$groupRow}:{$lastColumn}{$headerRow}");
 
-        $row = $headerRow + 1;
-        $firstDataRow = $row;
-        $isoRows = [];
-        foreach ($report['drawings'] as $isoIndex => $iso) {
-            // Baris induk: satu isometrik beserta ringkasan joint-nya.
-            $parent = $row;
-            $this->writeIsoRow($sheet, $row, $isoIndex + 1, $iso);
-            $parentStyle = $sheet->getStyle("A{$row}:{$lastColumn}{$row}");
-            $parentStyle->getFont()->setBold(true);
-            $parentStyle->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::PARENT_FILL);
-            if ($row > $firstDataRow) {
-                $parentStyle->getBorders()->getTop()->setBorderStyle(Border::BORDER_MEDIUM);
-            }
-            $row++;
-
-            // Baris anak: joint-joint ISO ini, dikelompokkan (outline) agar bisa dibuka/tutup.
-            foreach ($iso['joints'] as $jointIndex => $joint) {
-                $this->writeJointRow($sheet, $row, ($isoIndex + 1).'.'.($jointIndex + 1), $iso, $joint);
-                $sheet->getRowDimension($row)->setOutlineLevel(1);
-                $row++;
-            }
-            $isoRows[(int) $iso['id']] = ['first' => $parent, 'last' => $row - 1];
-        }
-        if ($report['drawings'] === []) {
-            $sheet->setCellValue("A{$row}", 'Belum ada isometrik di project ini.');
-            $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
-            $sheet->getStyle("A{$row}")->getFont()->setItalic(true);
-            $row++;
-        }
-
-        $lastRow = max($row - 1, $firstDataRow);
-        $this->box($sheet, "A{$groupRow}:{$lastColumn}{$lastRow}");
-        $sheet->getStyle("A{$firstDataRow}:{$lastColumn}{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
-        $sheet->setShowSummaryBelow(false);
-        $sheet->setAutoFilter("A{$headerRow}:{$lastColumn}{$lastRow}");
-        $sheet->freezePane('L'.($headerRow + 1));
-        $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($groupRow, $headerRow);
-        $this->pageSetup($sheet);
-
-        return $isoRows;
+        $style = $sheet->getStyle("A{$groupRow}:{$lastColumn}{$headerRow}");
+        $style->getFont()->setBold(true);
+        $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::HEADER_FILL);
+        $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
+        $sheet->getRowDimension($headerRow)->setRowHeight(28);
     }
 
     /**
-     * Baris induk ISO: data isometrik, jumlah joint, dan progres singkatnya.
+     * Baris ISO: nomor, link PDF, identitas drawing, dan ringkasan jumlah joint.
      *
      * @param  array<string, mixed>  $iso
      */
-    private function writeIsoRow(Worksheet $sheet, int $row, int $number, array $iso): void
+    private function writeIsoRow(Worksheet $sheet, int $row, int $number, array $iso, string $lastColumn, bool $separator): void
     {
-        $summary = [
-            'spool_no' => $iso['joints_total'].' joint',
-            'connection' => "Fit-up OK {$iso['fitup_ok']} · Welded {$iso['welded']} · Visual OK {$iso['visual_ok']} · Tested {$iso['tested']}",
-            'joint_status' => $iso['status'] ?? null,
-        ];
+        $sheet->setCellValue("A{$row}", $number);
+        $this->writeIsoColumns($sheet, $row, $iso);
+        $joints = (int) $iso['joints_total'];
+        $sheet->setCellValueExplicit($this->columnOf('connection').$row, $this->plural($joints, 'joint')." · {$iso['welded']} welded", DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit($this->columnOf('joint_status').$row, $this->label($iso['status'] ?? null), DataType::TYPE_STRING);
 
-        foreach (self::COLUMNS as $index => [, , $key]) {
-            $cell = Coordinate::stringFromColumnIndex($index + 1).$row;
-            if ($key === '_no') {
-                $sheet->setCellValue($cell, $number);
-            } elseif (str_starts_with($key, 'iso.')) {
-                $sheet->setCellValueExplicit($cell, (string) ($iso[substr($key, 4)] ?? ''), DataType::TYPE_STRING);
-            } elseif (isset($summary[$key])) {
-                $sheet->setCellValueExplicit($cell, (string) $summary[$key], DataType::TYPE_STRING);
-            }
+        $pdf = $this->columnOf('_pdf').$row;
+        if (! empty($iso['file_url'])) {
+            $sheet->setCellValue($pdf, (string) $iso['file_type']);
+            $sheet->getCell($pdf)->getHyperlink()->setUrl((string) $iso['file_url'])->setTooltip('Open isometric drawing');
+            $sheet->getStyle($pdf)->getFont()->setUnderline(true)->getColor()->setRGB(self::LINK_COLOR);
+        } else {
+            $sheet->setCellValue($pdf, '-');
         }
+        $sheet->getStyle($pdf)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+
+        $style = $sheet->getStyle("A{$row}:{$lastColumn}{$row}");
+        $style->getFont()->setBold(true);
+        $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::ISO_FILL);
+        if ($separator) {
+            $style->getBorders()->getTop()->setBorderStyle(Border::BORDER_MEDIUM);
+        }
+        $sheet->getRowDimension($row)->setRowHeight(18);
     }
 
     /**
-     * Baris anak: satu joint. Drawing No ditulis pudar supaya filter per ISO tetap jalan.
+     * @param  array<string, mixed>  $iso
+     */
+    private function writeSpoolRow(Worksheet $sheet, int $row, array $iso, string $spool, int $joints, string $lastColumn): void
+    {
+        $this->writeIsoColumns($sheet, $row, $iso);
+        $sheet->setCellValueExplicit($this->columnOf('spool_no').$row, $spool, DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit($this->columnOf('connection').$row, $this->plural($joints, 'joint'), DataType::TYPE_STRING);
+        $sheet->getStyle($this->columnOf('spool_no').$row)->getFont()->setBold(true);
+        $sheet->getStyle($this->columnOf('connection').$row)->getFont()->getColor()->setRGB(self::MUTED_COLOR);
+        $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::SPOOL_FILL);
+        $sheet->getRowDimension($row)->setOutlineLevel(1);
+    }
+
+    /**
+     * Baris joint: data isometrik dan spool ikut ditulis lengkap agar tiap baris berdiri sendiri
+     * (filter per Drawing No / Spool tetap membawa joint-nya).
      *
      * @param  array<string, mixed>  $iso
      * @param  array<string, mixed>  $joint
      */
-    private function writeJointRow(Worksheet $sheet, int $row, string $number, array $iso, array $joint): void
+    private function writeJointRow(Worksheet $sheet, int $row, string $number, array $iso, string $spool, array $joint): void
     {
+        $this->writeIsoColumns($sheet, $row, $iso);
+        $sheet->setCellValueExplicit($this->columnOf('spool_no').$row, $spool, DataType::TYPE_STRING);
         foreach (self::COLUMNS as $index => [, , $key]) {
             $cell = Coordinate::stringFromColumnIndex($index + 1).$row;
-            if ($key === '_image') {
-                continue;
-            }
             if ($key === '_no') {
                 $sheet->setCellValueExplicit($cell, $number, DataType::TYPE_STRING);
                 $sheet->getStyle($cell)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                 continue;
             }
-            if (str_starts_with($key, 'iso.')) {
-                if ($key === 'iso.drawing_no') {
-                    $sheet->setCellValueExplicit($cell, (string) $iso['drawing_no'], DataType::TYPE_STRING);
-                    $sheet->getStyle($cell)->getFont()->setSize(8)->getColor()->setRGB(self::CHILD_ISO_COLOR);
-                    $sheet->getStyle($cell)->getAlignment()->setIndent(1);
-                }
-
+            if ($key === '_pdf' || $key === 'spool_no' || str_starts_with($key, 'iso.')) {
                 continue;
             }
 
-            $value = $joint[$key] ?? null;
-            if ($key === 'fitup_qc_status') {
-                $value = ['APPROVED' => 'Disetujui', 'REJECTED' => 'Ditolak'][$value] ?? 'Menunggu';
-            }
-            if ($key === 'ndt_required') {
-                $value = $value === null ? '' : ($value ? 'Ya' : 'Tidak');
-            }
-
+            $value = $this->jointValue($key, $joint[$key] ?? null);
             if ($key === 'dia_inch' && is_numeric($value)) {
                 $sheet->setCellValue($cell, (float) $value);
+                $sheet->getStyle($cell)->getNumberFormat()->setFormatCode('0.##');
+                $sheet->getStyle($cell)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             } elseif (in_array($key, self::DATE_KEYS, true) && $value) {
                 $sheet->setCellValue($cell, ExcelDate::PHPToExcel(new \DateTimeImmutable((string) $value)));
                 $sheet->getStyle($cell)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+                $sheet->getStyle($cell)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             } else {
                 $sheet->setCellValueExplicit($cell, (string) ($value ?? ''), DataType::TYPE_STRING);
             }
         }
-        // Baris anak: indent kolom Spool agar terlihat menumpang di bawah baris ISO.
-        // Posisi kolom dihitung dari COLUMNS (nanti bergeser kalau kolom ditambah/dihapus).
-        $spoolIndex = array_search('spool_no', array_column(self::COLUMNS, 2), true);
-        $sheet->getStyle(Coordinate::stringFromColumnIndex($spoolIndex + 1).$row)->getAlignment()->setIndent(1);
+        $sheet->getStyle($this->columnOf('joint_no').$row)->getAlignment()->setIndent(1);
+        $sheet->getRowDimension($row)->setOutlineLevel(2);
     }
 
     /**
-     * @param  list<array<string, mixed>>  $drawings
-     * @param  array<int, array{first: int, last: int}>  $isoRows
-     * @return array<int, int> baris judul gambar per id drawing (hanya yang gambarnya ada)
+     * @param  array<string, mixed>  $iso
      */
-    private function writeImageSheet(Worksheet $sheet, array $drawings, array $isoRows): array
+    private function writeIsoColumns(Worksheet $sheet, int $row, array $iso): void
     {
-        $this->title($sheet, 'GAMBAR ISOMETRIK', 'L');
-        $sheet->getColumnDimension('A')->setWidth(14);
-        $row = 3;
-        $imageRows = [];
-
-        foreach ($drawings as $iso) {
-            $label = implode(' · ', array_filter([$iso['drawing_no'], $iso['sheet'], 'Rev '.($iso['rev'] ?? '0')]));
-            $sheet->setCellValueExplicit("B{$row}", $label, DataType::TYPE_STRING);
-            $sheet->getStyle("B{$row}")->getFont()->setBold(true)->setSize(12);
-            $back = $isoRows[(int) $iso['id']]['first'] ?? null;
-            if ($back) {
-                $sheet->setCellValue("A{$row}", '← Laporan');
-                $sheet->getCell("A{$row}")->getHyperlink()->setUrl("sheet://'".self::REPORT_SHEET."'!B{$back}");
-                $sheet->getStyle("A{$row}")->getFont()->setUnderline(true)->getColor()->setRGB('1D4ED8');
+        foreach (['drawing_no', 'sheet', 'line_no'] as $key) {
+            $value = (string) ($iso[$key] ?? '');
+            if ($key === 'sheet') {
+                $value = $this->sheetNumber($value);
             }
-
-            $image = $iso['has_file'] ? $this->images->render($iso['scan_path'] ?? null) : null;
-            if ($image === null) {
-                $sheet->setCellValue('B'.($row + 1), $iso['has_file']
-                    ? 'Berkas ini (mis. CAD) tidak bisa ditampilkan sebagai gambar. Buka di aplikasi.'
-                    : 'Belum ada berkas drawing yang diunggah.');
-                $sheet->getStyle('B'.($row + 1))->getFont()->setItalic(true)->getColor()->setRGB('64748B');
-                $row += 3;
-
-                continue;
-            }
-
-            $height = (int) round($image['height'] * self::IMAGE_WIDTH / max(1, $image['width']));
-            $picture = new SheetImage;
-            $picture->setName($iso['drawing_no']);
-            $picture->setPath($image['path']);
-            $picture->setResizeProportional(false);
-            $picture->setWidth(self::IMAGE_WIDTH);
-            $picture->setHeight($height);
-            $picture->setCoordinates('B'.($row + 1));
-            $picture->setWorksheet($sheet);
-
-            $imageRows[(int) $iso['id']] = $row;
-            // Tinggi baris bawaan 20 px; sisakan ruang sesuai tinggi gambar.
-            $row += (int) ceil($height / 20) + 3;
+            $sheet->setCellValueExplicit($this->columnOf("iso.{$key}").$row, $value, DataType::TYPE_STRING);
         }
+        $sheet->getStyle($this->columnOf('iso.sheet').$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+    }
 
-        $sheet->setSelectedCell('A1');
+    /** "Sheet 1 of 5" ditulis ringkas: "1 of 5". */
+    private function sheetNumber(string $sheet): string
+    {
+        return preg_match('/(\d+)\D+(\d+)/', $sheet, $match) ? "{$match[1]} of {$match[2]}" : (preg_replace('/\D+/', '', $sheet) ?: '');
+    }
 
-        return $imageRows;
+    private function jointValue(string $key, mixed $value): mixed
+    {
+        return match ($key) {
+            'fitup_qc_status' => self::QC_LABELS[(string) $value] ?? 'Pending',
+            'ndt_required' => $value === null ? '' : ($value ? 'Yes' : 'No'),
+            'location' => $value ? ucfirst(strtolower((string) $value)) : '',
+            'joint_status', 'repair_status' => $this->label($value),
+            'test_package_status' => implode(', ', array_map(fn (string $status) => $this->label(trim($status)), array_filter(explode(',', (string) $value)))),
+            default => $value,
+        };
     }
 
     /**
-     * @param  list<array<string, mixed>>  $drawings
-     * @param  array<int, array{first: int, last: int}>  $isoRows
-     * @param  array<int, int>  $imageRows
+     * Joint dikelompokkan per spool, urutan tetap seperti data (sudah urut spool lalu nomor).
+     *
+     * @param  list<array<string, mixed>>  $joints
+     * @return array<string, list<array<string, mixed>>>
      */
-    private function linkImages(Worksheet $sheet, array $drawings, array $isoRows, array $imageRows): void
+    private function bySpool(array $joints): array
     {
-        $column = Coordinate::stringFromColumnIndex(array_search('_image', array_column(self::COLUMNS, 2), true) + 1);
-
-        foreach ($drawings as $iso) {
-            $rows = $isoRows[(int) $iso['id']] ?? null;
-            if (! $rows) {
-                continue;
-            }
-            $target = $imageRows[(int) $iso['id']] ?? null;
-            foreach ([$rows['first']] as $row) {
-                $cell = "{$column}{$row}";
-                if ($target === null) {
-                    $sheet->setCellValue($cell, $iso['has_file'] ? 'CAD' : 'Belum ada');
-                    $sheet->getStyle($cell)->getFont()->getColor()->setRGB('64748B');
-
-                    continue;
-                }
-                $sheet->setCellValue($cell, 'Lihat');
-                $sheet->getCell($cell)->getHyperlink()->setUrl("sheet://'".self::IMAGE_SHEET."'!A{$target}")->setTooltip('Lihat gambar isometrik');
-                $sheet->getStyle($cell)->getFont()->setUnderline(true)->getColor()->setRGB('1D4ED8');
-            }
+        $groups = [];
+        foreach ($joints as $joint) {
+            $groups[trim((string) ($joint['spool_no'] ?? '')) ?: '(No spool)'][] = $joint;
         }
+
+        return $groups;
+    }
+
+    /** Lebar kolom mengikuti isi terpanjang, dibatasi lebar min/maks per kolom. */
+    private function fitColumns(Worksheet $sheet, int $headerRow, int $lastRow): void
+    {
+        foreach (self::COLUMNS as $index => [, $label, , $min, $max]) {
+            $letter = Coordinate::stringFromColumnIndex($index + 1);
+            $longest = mb_strlen($label);
+            for ($row = $headerRow + 1; $row <= $lastRow; $row++) {
+                $longest = max($longest, mb_strlen((string) $sheet->getCell("{$letter}{$row}")->getFormattedValue()));
+            }
+            $sheet->getColumnDimension($letter)->setWidth(max($min, min($max, $longest + 2)));
+        }
+    }
+
+    private function label(?string $value): string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return '';
+        }
+
+        return self::STATUS_LABELS[strtoupper($value)] ?? ($value === strtolower($value) ? ucfirst($value) : $value);
+    }
+
+    private function plural(int $count, string $word): string
+    {
+        return $count.' '.$word.($count === 1 ? '' : 's');
+    }
+
+    private function columnOf(string $key): string
+    {
+        return Coordinate::stringFromColumnIndex(array_search($key, array_column(self::COLUMNS, 2), true) + 1);
     }
 
     private function title(Worksheet $sheet, string $text, string $lastColumn): void
@@ -396,14 +394,6 @@ class ProjectIsoExcelExport
             ->setFitToHeight(0);
         $sheet->getPageMargins()->setLeft(0.3)->setRight(0.3)->setTop(0.5)->setBottom(0.5);
         $sheet->setSelectedCell('A1');
-    }
-
-    private function headerStyle(Worksheet $sheet, string $range): void
-    {
-        $style = $sheet->getStyle($range);
-        $style->getFont()->setBold(true);
-        $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::HEADER_FILL);
-        $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
     }
 
     private function box(Worksheet $sheet, string $range): void

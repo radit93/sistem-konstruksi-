@@ -9,6 +9,7 @@ use App\Models\Joint;
 use App\Models\Project;
 use App\Models\TestPackage;
 use App\Models\User;
+use App\Services\ProjectIsoReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -35,92 +36,117 @@ class ProjectIsoReportTest extends TestCase
 
             // Joint menjadi anak ISO dan membawa riwayatnya: sambungan, welder, inspeksi, test package.
             $welded = collect($isos[$first->drawing_no]['joints'])->firstWhere('joint_no', 'J-01');
-            $this->assertSame('Pipe ↔ Elbow', $welded['connection']);
+            $this->assertSame('Pipe - Elbow', $welded['connection']);
             $this->assertSame(['W-REP', '2026-12-05', 'ACC', 'VT-IR-01'], [$welded['welder'], $welded['weld_date'], $welded['visual_result'], $welded['visual_report']]);
             $this->assertSame('TP-IR-01', $welded['test_package']);
-            $this->assertSame('Pipe ↔ Flange', $isos[$second->drawing_no]['joints'][0]['connection']);
+            $this->assertSame('Pipe - Flange', $isos[$second->drawing_no]['joints'][0]['connection']);
             $this->assertArrayNotHasKey('joints', collect($report)->except('drawings')->all());
         });
     }
 
-    public function test_excel_groups_joints_under_each_iso_with_outline(): void
+    public function test_excel_nests_spools_and_joints_under_each_iso_in_english(): void
     {
         $this->rolledBack(function () {
-            [$project, $first, $second] = $this->makeProject();
+            [$project, $first] = $this->makeProject();
             Storage::fake('public');
-            $image = imagecreatetruecolor(40, 30);
-            ob_start();
-            imagepng($image);
-            Storage::disk('public')->put('drawings/ir-iso-001.png', (string) ob_get_clean());
-            $first->update(['scan_path' => '/storage/drawings/ir-iso-001.png']);
+            Storage::disk('public')->put('drawings/ir-iso-001.pdf', '%PDF-1.4 test');
+            $first->update(['scan_path' => '/storage/drawings/ir-iso-001.pdf']);
 
             $response = $this->get("/api/projects/{$project->id}/iso-report/excel")->assertOk()
                 ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            $this->assertStringContainsString('ISO_Report_', (string) $response->headers->get('Content-Disposition'));
 
             $file = tempnam(sys_get_temp_dir(), 'isorep').'.xlsx';
             file_put_contents($file, $response->getContent());
             $book = IOFactory::load($file);
             unlink($file);
 
-            $this->assertSame(['Laporan ISO', 'Gambar ISO'], $book->getSheetNames());
+            // Satu sheet saja (sheet gambar dihapus), judul bahasa Inggris.
+            $this->assertSame(['ISO Report'], $book->getSheetNames());
             $sheet = $book->getSheet(0);
-
-            // Koordinat riil (getCell/getRowDimension). Temukan baris judul lewat kolom B.
             $header = null;
             for ($r = 1; $r <= $sheet->getHighestRow(); $r++) {
-                if ($sheet->getCell("B{$r}")->getValue() === 'Drawing No') {
+                if ($sheet->getCell("C{$r}")->getValue() === 'Drawing No') {
                     $header = $r;
 
                     break;
                 }
             }
             $this->assertNotNull($header);
+            $headers = [];
+            foreach (range('A', 'H') as $column) {
+                $headers[] = $sheet->getCell("{$column}{$header}")->getValue();
+            }
+            $this->assertSame(['No', 'PDF', 'Drawing No', 'Sheet', 'Line Number', 'Spool', 'Joint No', 'Connection'], $headers);
+            $allHeaders = $sheet->rangeToArray("A{$header}:".$sheet->getHighestColumn().$header)[0];
+            foreach (['Rev', 'Line Service', 'Area', 'Gambar', 'Sambungan'] as $removed) {
+                $this->assertNotContains($removed, $allHeaders);
+            }
 
-            // Kolom A: baris induk ISO bernomor urut (angka tanpa titik), baris anak joint "ISO.urut" (string).
-            $parents = [];
-            $children = [];
+            // Tingkat: ISO (outline 0) > spool (1) > joint (2). Tiap baris menulis lengkap Drawing No dan spool-nya.
+            $levels = [];
             for ($r = $header + 1; $r <= $sheet->getHighestRow(); $r++) {
-                $no = $sheet->getCell("A{$r}")->getValue();
-                if (is_numeric($no) && ! str_contains((string) $no, '.')) {
-                    $parents[] = $r;
-                } elseif (is_string($no) && str_contains($no, '.')) {
-                    $children[] = $r;
-                }
+                $levels[] = [
+                    $sheet->getRowDimension($r)->getOutlineLevel(),
+                    (string) $sheet->getCell("C{$r}")->getValue(),
+                    (string) $sheet->getCell("F{$r}")->getValue(),
+                    (string) $sheet->getCell("G{$r}")->getValue(),
+                    (string) $sheet->getCell("H{$r}")->getValue(),
+                ];
             }
-            $this->assertCount(2, $parents, 'Satu baris induk per isometrik.');
-            $this->assertCount(3, $children, 'Tiap joint menjadi baris anak di bawah ISO-nya.');
+            $this->assertSame([
+                [0, 'IR-ISO-001', '', '', '2 joints · 1 welded'],
+                [1, 'IR-ISO-001', 'SP-01', '', '2 joints'],
+                [2, 'IR-ISO-001', 'SP-01', 'J-01', 'Pipe - Elbow'],
+                [2, 'IR-ISO-001', 'SP-01', 'J-02', 'Pipe - Elbow'],
+                [0, 'IR-ISO-002', '', '', '1 joint · 0 welded'],
+                [1, 'IR-ISO-002', 'SP-01', '', '1 joint'],
+                [2, 'IR-ISO-002', 'SP-01', 'J-01', 'Pipe - Flange'],
+            ], $levels);
+            $this->assertFalse($sheet->getShowSummaryBelow());
+            $this->assertSame('1 of 2', $sheet->getCell('D'.($header + 1))->getValue(), 'Sheet ditulis angka saja.');
 
-            // Baris anak dikelompokkan (outline level 1); induk tidak; ringkasan di atas anak.
-            foreach ($children as $r) {
-                $this->assertSame(1, $sheet->getRowDimension($r)->getOutlineLevel(), "Baris anak {$r} harus outline level 1 (Excel group).");
-            }
-            foreach ($parents as $r) {
-                $this->assertSame(0, $sheet->getRowDimension($r)->getOutlineLevel(), "Baris induk {$r} tidak dikelompokkan.");
-            }
-            $this->assertFalse($sheet->getShowSummaryBelow(), 'Induk (ringkasan) harus di atas anak agar tombol +/- ada di kiri baris ISO.');
+            // Nilai berbahasa Inggris.
+            $row = $header + 3;
+            $columns = array_flip($allHeaders);
+            $value = fn (string $label, int $nth = 0) => $sheet->getCell([array_keys($allHeaders, $label)[$nth] + 1, $row])->getValue();
+            $this->assertSame('Welded', $value('Joint Status'));
+            $this->assertSame('Approved', $value('QC Fit-up'));
+            $this->assertArrayHasKey('Report No', $columns);
 
-            // Baris anak mengulang Drawing No ISO induknya (kolom B) supaya filter per ISO tetap jalan.
-            $closestParent = function (int $r) use ($parents): ?int {
-                $best = null;
-                foreach ($parents as $p) {
-                    if ($p < $r && ($best === null || $p > $best)) {
-                        $best = $p;
-                    }
-                }
+            // PDF: link bertanda tangan di baris ISO yang punya berkas, "-" jika tidak.
+            $link = $sheet->getCell('B'.($header + 1));
+            $this->assertSame('PDF', $link->getValue());
+            $this->assertStringContainsString("/api/drawings/{$first->id}/file/signed?expires=", $link->getHyperlink()->getUrl());
+            $this->assertStringContainsString('signature=', $link->getHyperlink()->getUrl());
+            $this->assertSame('-', $sheet->getCell('B'.($header + 5))->getValue());
 
-                return $best;
-            };
-            foreach ($children as $r) {
-                $this->assertSame($sheet->getCell("B{$closestParent($r)}")->getValue(), $sheet->getCell("B{$r}")->getValue(), "Baris anak {$r} mengulang Drawing No induknya.");
-            }
-
-            // ISO ber-berkas: gambar tertempel + "Lihat" di baris induk; tanpa berkas diberi keterangan.
-            $this->assertCount(1, $book->getSheet(1)->getDrawingCollection());
-            $this->assertSame('Lihat', $sheet->getCell("H{$parents[0]}")->getValue());
-            $this->assertSame('Belum ada', $sheet->getCell("H{$parents[1]}")->getValue());
-
-            // AutoFilter tetap menempel di baris judul.
             $this->assertSame('A'.$header, explode(':', $sheet->getAutoFilter()->getRange())[0]);
+        });
+    }
+
+    public function test_signed_pdf_link_opens_without_login_and_rejects_tampering(): void
+    {
+        $this->rolledBack(function () {
+            [, $first] = $this->makeProject();
+            Storage::fake('public');
+            Storage::disk('public')->put('drawings/ir-iso-001.pdf', '%PDF-1.4 test');
+            $first->update(['scan_path' => '/storage/drawings/ir-iso-001.pdf']);
+            $url = ProjectIsoReport::fileLink('http://localhost', $first->id);
+
+            $this->app['auth']->forgetGuards();
+            $path = substr($url, strlen('http://localhost'));
+            $response = $this->get($path)->assertOk();
+            $this->assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
+
+            $this->get(str_replace("/drawings/{$first->id}/", '/drawings/'.($first->id + 1).'/', $path))->assertForbidden();
+            $this->get("/api/drawings/{$first->id}/file/signed")->assertForbidden();
+
+            // Berkas selain PDF/gambar (mis. HTML) tidak pernah dibuka di browser.
+            Storage::disk('public')->put('drawings/ir-iso-001.html', '<script>alert(1)</script>');
+            $first->update(['scan_path' => '/storage/drawings/ir-iso-001.html']);
+            $html = $this->get(substr(ProjectIsoReport::fileLink('http://localhost', $first->id), strlen('http://localhost')))->assertOk();
+            $this->assertStringStartsWith('attachment', (string) $html->headers->get('Content-Disposition'));
         });
     }
 
@@ -149,7 +175,7 @@ class ProjectIsoReportTest extends TestCase
         $project = Project::create(['name' => 'ISO Report Project', 'job_no' => 'IR'.random_int(1000, 9999)]);
         $eng = Department::query()->where('code', 'ENG')->value('id');
         $cons = Department::query()->where('code', 'CONS')->value('id');
-        $first = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'IR-ISO-001', 'line_no' => 'L-1', 'department_id' => $eng]);
+        $first = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'IR-ISO-001', 'sheet' => 'Sheet 1 of 2', 'line_no' => 'L-1', 'department_id' => $eng]);
         $second = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'IR-ISO-002', 'line_no' => 'L-2', 'department_id' => $eng]);
 
         $joint = fn (Drawing $drawing, int $seq, array $extra) => Joint::create($extra + [

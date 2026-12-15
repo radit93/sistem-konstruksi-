@@ -455,7 +455,7 @@ export function EngineeringTab({
         if (!selectedProjectId || selectedProjectId === 'unassigned') return;
         setIsoReportBusy(true);
         try {
-            const { blob, filename } = await api.fetchFile(`/projects/${selectedProjectId}/iso-report/excel`, `Laporan_ISO_${selectedProjectId}.xlsx`);
+            const { blob, filename } = await api.fetchFile(`/projects/${selectedProjectId}/iso-report/excel`, `ISO_Report_${selectedProjectId}.xlsx`);
             api.saveBlob(blob, filename);
         } catch (err) {
             notify(err.message || 'Gagal membuat laporan Excel project.');

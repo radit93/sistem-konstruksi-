@@ -50,6 +50,9 @@ export const emptyJointRow = () => ({
     collapsed: false,
 });
 
+/** Judul kartu joint: "SP-01 J-01". */
+export const jointTitle = (row) => [row.spool_no, row.joint_no].filter(Boolean).join(' ') || 'Joint baru';
+
 /** Nomor joint bebas berikutnya pada spool tertentu. */
 export const nextJointNo = (rows, spoolNo) => {
     const used = rows.filter((row) => row.spool_no === spoolNo).map((row) => jointSeq(row.joint_no));
@@ -384,8 +387,7 @@ function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, mat
                     onClick={() => update({ collapsed: !row.collapsed })}
                 >
                     <span className="fw-bold text-dark text-nowrap">
-                        Joint {index + 1}
-                        {(row.spool_no || row.joint_no) && <span className="pcm-code ms-2">{[row.spool_no, row.joint_no].filter(Boolean).join(' / ')}</span>}
+                        {jointTitle(row)}
                     </span>
                     {row.collapsed && summary && <span className="pcm-cell-sub text-truncate">{summary}</span>}
                 </button>
@@ -435,9 +437,12 @@ function JointCard({ row, index, rows, setRows, spoolOptions, masterOptions, mat
                                     type="text"
                                     className="form-control pcm-code"
                                     value={row.joint_no}
-                                    disabled={row.joint_locked}
-                                    onChange={(e) => update({ joint_no: e.target.value.toUpperCase() })}
-                                    placeholder="Isi Nomor Joint"
+                                    readOnly
+                                    tabIndex={-1}
+                                    aria-readonly="true"
+                                    style={{ background: 'var(--pcm-canvas)', cursor: 'default' }}
+                                    title="Nomor joint dibuat otomatis per spool"
+                                    placeholder="Pilih Spool dulu"
                                 />
                             </Field>
                         </div>
@@ -519,7 +524,23 @@ export function DrawingJointSheet({ rows, setRows, spoolOptions, materialIndex, 
     const spools = spoolOptions.length ? spoolOptions : ['SP-01'];
     const allCollapsed = rows.length > 0 && rows.every((row) => row.collapsed);
 
-    const addJoint = () => setRows((prev) => [...prev.map((row) => ({ ...row, collapsed: true })), emptyJointRow()]);
+    // Joint baru ikut spool joint terakhir; nomornya = nomor terbesar di spool itu + 1.
+    const addJoint = () => setRows((prev) => {
+        const spool = [...prev].reverse().find((row) => row.spool_no)?.spool_no || spools[0];
+        return [
+            ...prev.map((row) => ({ ...row, collapsed: true })),
+            { ...emptyJointRow(), spool_no: spool, joint_no: nextJointNo(prev, spool) },
+        ];
+    });
+
+    // Joint lama yang punya spool tapi belum bernomor diberi nomor (kolom Joint No terkunci).
+    useEffect(() => {
+        if (!rows.some((row) => row.spool_no && !row.joint_no)) return;
+        setRows((prev) => prev.reduce((done, row) => [
+            ...done,
+            row.spool_no && !row.joint_no ? { ...row, joint_no: nextJointNo([...done, ...prev], row.spool_no) } : row,
+        ], []));
+    }, [rows, setRows]);
 
     return (
         <div className="pcm-form-section mt-4">

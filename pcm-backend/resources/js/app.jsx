@@ -81,6 +81,12 @@ if (typeof document !== 'undefined') {
  * Nama tab dari hash. Hash boleh membawa parameter, mis. link laporan ISO
  * "#engineering?drawing=12"; drawing-nya diingat di sessionStorage sampai dibuka.
  */
+/** Menu sidebar QA-QC: Initial Check dan Post-Weld Test (satu layar QaqcTab per tahap). */
+const QAQC_VIEWS = {
+    qaqc: 'check',
+    qaqc_test: 'test',
+};
+
 function hashTab() {
     const [tab, query = ''] = window.location.hash.replace('#', '').split('?');
     const drawingId = new URLSearchParams(query).get('drawing');
@@ -718,17 +724,18 @@ function App() {
                             }}
                         />
                     )}
-                    {activeTab === 'qaqc' && (
+                    {QAQC_VIEWS[activeTab] && (
                         <QaqcTab
+                            key={activeTab}
+                            view={QAQC_VIEWS[activeTab]}
                             projects={projects}
                             joints={joints}
-                            inspections={inspections}
                             drawings={drawings}
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => reloadWithToast('Laporan QC & Joint Status diperbarui')}
+                            onReload={() => reloadWithToast('Data QA-QC diperbarui')}
                         />
                     )}
                     {activeTab === 'testpackage' && (

@@ -4740,113 +4740,8 @@ input[style*="uppercase"]::placeholder {
 }
 
 /* ==========================================================================
-   QA/QC: Pemeriksaan per ISO dan lembar QC isometrik (2026-12-15, neil)
+   QA/QC: Pilihan OK / Reject dan Setujui / Tolak pada lembar QC tabel
    ========================================================================== */
-.pcm-qc-iso {
-    display: flex;
-    align-items: stretch;
-    gap: .75rem;
-    background: var(--pcm-surface);
-    border: 1px solid var(--pcm-line);
-    border-radius: var(--pcm-radius-card);
-    padding: .75rem;
-    box-shadow: var(--pcm-elev-1);
-    transition: border-color .15s ease, box-shadow .15s ease;
-}
-.pcm-qc-iso:hover { border-color: var(--pcm-primary-line); box-shadow: var(--pcm-elev-2); }
-.pcm-qc-iso__main {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: grid;
-    gap: .25rem;
-    text-align: left;
-    background: none;
-    border: 0;
-    padding: 0 .25rem;
-    color: inherit;
-}
-.pcm-qc-iso__title { font-weight: 700; color: var(--pcm-ink); font-size: 1rem; overflow-wrap: anywhere; }
-.pcm-qc-iso__meta { font-size: .8125rem; color: var(--pcm-muted); }
-.pcm-qc-iso__bar {
-    display: block;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--pcm-line-soft);
-    overflow: hidden;
-    max-width: 22rem;
-}
-.pcm-qc-iso__bar > span { display: block; height: 100%; background: var(--pcm-success); border-radius: inherit; }
-.pcm-qc-iso__counts { display: flex; gap: .5rem; flex-shrink: 0; }
-.pcm-qc-count {
-    display: grid;
-    place-items: center;
-    min-width: 6.5rem;
-    padding: .5rem .75rem;
-    border-radius: var(--pcm-radius-control);
-    border: 1px solid var(--pcm-line);
-    background: var(--pcm-canvas);
-    line-height: 1.15;
-}
-.pcm-qc-count__value { font-size: 1.375rem; font-weight: 800; }
-.pcm-qc-count__label { font-size: .75rem; font-weight: 600; }
-.pcm-qc-count--zero { color: var(--pcm-muted); }
-.pcm-qc-count--warning { background: var(--pcm-warning-soft); border-color: var(--pcm-warning-line); color: var(--pcm-warning-ink); }
-.pcm-qc-count--primary { background: var(--pcm-primary-soft); border-color: var(--pcm-primary-line); color: var(--pcm-primary-dark); }
-.pcm-qc-count:hover { filter: brightness(.97); }
-.pcm-qc-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: .25rem;
-    padding: .25rem;
-    background: var(--pcm-canvas);
-    border: 1px solid var(--pcm-line);
-    border-radius: var(--pcm-radius-control);
-}
-.pcm-qc-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .5rem;
-    border: 0;
-    border-radius: calc(var(--pcm-radius-control) - 2px);
-    background: transparent;
-    padding: .5rem .75rem;
-    font-weight: 700;
-    color: var(--pcm-muted);
-}
-.pcm-qc-tab.is-active { background: var(--pcm-surface); color: var(--pcm-primary); box-shadow: var(--pcm-elev-1); }
-.pcm-qc-tab__count {
-    min-width: 1.5rem;
-    padding: 0 .4rem;
-    border-radius: 999px;
-    background: var(--pcm-line-soft);
-    color: var(--pcm-ink);
-    font-size: .75rem;
-}
-.pcm-qc-tab.is-active .pcm-qc-tab__count { background: var(--pcm-primary); color: #fff; }
-.pcm-qc-card { border-left-width: 4px !important; }
-.pcm-qc-card--warning { border-left-color: var(--pcm-warning-line) !important; }
-.pcm-qc-card--primary { border-left-color: var(--pcm-primary) !important; }
-.pcm-qc-card--success { border-left-color: var(--pcm-success) !important; }
-.pcm-qc-card--danger { border-left-color: var(--pcm-danger) !important; }
-.pcm-qc-material { display: grid; gap: .25rem; color: var(--pcm-body); }
-.pcm-qc-material__tag {
-    display: inline-grid;
-    place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin-right: .5rem;
-    border-radius: 4px;
-    background: var(--pcm-primary-soft);
-    color: var(--pcm-primary-dark);
-    font-size: .6875rem;
-    font-weight: 800;
-}
-.pcm-qc-result { background: var(--pcm-canvas); }
-@media (max-width: 575.98px) {
-    .pcm-qc-iso { flex-direction: column; }
-    .pcm-qc-iso__counts > * { flex: 1 1 0; }
-}
 .pcm-qc-choice { display: flex; gap: .375rem; width: 100%; }
 .pcm-qc-choice__item {
     flex: 1 1 0;
@@ -4857,11 +4752,53 @@ input[style*="uppercase"]::placeholder {
     color: var(--pcm-body);
     font-weight: 700;
     font-size: .8125rem;
-    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+    transition: none;
 }
-.pcm-qc-choice__item:hover:not(:disabled) { border-color: var(--pcm-primary-line); }
+/* Warna pilihan langsung berganti saat diklik: hover hanya untuk tombol yang belum dipilih. */
+.pcm-qc-choice__item:hover:not(:disabled):not(.is-active) { border-color: var(--pcm-primary); background: var(--pcm-primary-soft); }
+.pcm-qc-choice__item:focus { outline: none; box-shadow: none; }
+.pcm-qc-choice__item:focus-visible { outline: 2px solid var(--pcm-primary); outline-offset: 1px; }
 .pcm-qc-choice__item:disabled { opacity: .55; }
-.pcm-qc-choice__item--success.is-active { background: var(--pcm-success); border-color: var(--pcm-success); color: #fff; }
-.pcm-qc-choice__item--danger.is-active { background: var(--pcm-danger); border-color: var(--pcm-danger); color: #fff; }
-.pcm-qc-choice__item--primary.is-active { background: var(--pcm-primary); border-color: var(--pcm-primary); color: #fff; }
-.pcm-qc-tab.is-active { outline: 2px solid var(--pcm-primary-line); }
+.pcm-qc-choice__item--success.is-active { background: var(--pcm-success); border-color: var(--pcm-success); color: var(--pcm-surface); }
+.pcm-qc-choice__item--danger.is-active { background: var(--pcm-danger); border-color: var(--pcm-danger); color: var(--pcm-surface); }
+.pcm-qc-choice__item--primary.is-active { background: var(--pcm-primary); border-color: var(--pcm-primary); color: var(--pcm-surface); }
+
+/* QA/QC lembar Test Setelah Las: kolom Joint tetap terlihat saat tabel digeser ke samping,
+   tiap jenis pemeriksaan (Visual, RT, UT, PT, MT, PMI) dipisah garis grup. */
+.table > :not(caption) > tr > .pcm-qc-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 170px;
+    background-color: var(--pcm-surface);
+    box-shadow: inset -1px 0 0 var(--pcm-line);
+}
+.table > thead > tr > .pcm-qc-sticky { z-index: 3; background-color: var(--pcm-canvas); }
+.pcm-qc-test-table .pcm-qc-group { border-left: 1px solid var(--pcm-line); }
+.pcm-qc-test-table tbody td:nth-child(2n) { border-left: 1px solid var(--pcm-line-soft); }
+
+/* QA/QC: kolom tanggal di lembar QC. Teks dd/mm/yyyy muat utuh, tombol kalender setinggi input
+   (40px, standar input modal) dan tidak tampak terpilih. !important karena aturan umum
+   .pcm-modal input.form-control dan .table .btn juga !important. Form Engineering tidak terpengaruh. */
+.pcm-qc-date .input-group { flex-wrap: nowrap; min-width: 140px; }
+.pcm-modal .pcm-qc-date input.form-control {
+    padding: .375rem .5rem !important;
+    font-size: .8125rem !important;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+}
+.pcm-modal .table .pcm-qc-date .btn {
+    height: 40px !important;
+    width: 40px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border-color: var(--pcm-line);
+    background: var(--pcm-surface);
+    color: var(--pcm-body);
+    box-shadow: none !important;
+}
+.pcm-modal .table .pcm-qc-date .btn:hover:not(:disabled) { border-color: var(--pcm-primary); color: var(--pcm-primary); background: var(--pcm-primary-soft); }
+.pcm-modal .table .pcm-qc-date .btn:focus-visible { outline: 2px solid var(--pcm-primary); outline-offset: 1px; }

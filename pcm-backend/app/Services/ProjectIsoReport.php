@@ -26,7 +26,8 @@ class ProjectIsoReport
         'VISUAL_OK' => 5, 'NDT_OK' => 6, 'TESTED' => 7, 'REINSTATED' => 8,
     ];
 
-    private const NDT_KINDS = ['RT', 'UT', 'PT', 'MT'];
+    /** Jenis pemeriksaan sesudah las yang dipilih QC di lembar QC (PMI ikut, walau bukan NDT murni). */
+    public const NDT_KINDS = ['RT', 'UT', 'PT', 'MT', 'PMI'];
 
     /** Masa berlaku link berkas ISO di laporan Excel (hari). */
     public const FILE_LINK_DAYS = 30;
@@ -56,7 +57,12 @@ class ProjectIsoReport
                 'fitup_ok' => $count('FITUP_OK'),
                 'welded' => $count('WELDED'),
                 'visual_ok' => $count('VISUAL_OK'),
+                'ndt_ok' => $count('NDT_OK'),
                 'tested' => $count('TESTED'),
+                'ndt_required' => $all->where('ndt_required', true)->count(),
+                'fitup_rejected' => $all->where('fitup_qc_status', 'REJECTED')->count(),
+                'repair' => $all->filter(fn (array $row) => filled($row['repair_no']))->count(),
+                'repair_open' => $all->where('repair_status', 'OPEN')->count(),
             ],
         ];
     }
@@ -172,8 +178,20 @@ class ProjectIsoReport
     {
         $date = fn ($value) => $value ? substr((string) $value, 0, 10) : null;
         $visual = $inspections->where('kind', 'VISUAL')->last();
-        $ndt = $inspections->whereIn('kind', self::NDT_KINDS)->last();
         $status = $joint?->status ?? 'PLANNED';
+
+        // Satu joint bisa diperiksa beberapa jenis (mis. UT dan PMI): tiap jenis punya kolom sendiri,
+        // berisi hasil terakhir jenis itu.
+        $ndt = [];
+        foreach (self::NDT_KINDS as $kind) {
+            $last = $inspections->where('kind', $kind)->last();
+            $key = 'ndt_'.strtolower($kind);
+            $ndt += [
+                "{$key}_result" => $last?->result,
+                "{$key}_date" => $date($last?->insp_date),
+                "{$key}_report" => $last?->report_no,
+            ];
+        }
 
         return [
             'joint_id' => $joint?->id,
@@ -188,10 +206,7 @@ class ProjectIsoReport
             'visual_date' => $date($visual?->insp_date),
             'visual_report' => $visual?->report_no,
             'ndt_required' => $joint ? $this->ndtSampling->isRequired($joint, $ndtExtents) : null,
-            'ndt_kind' => $ndt?->kind,
-            'ndt_result' => $ndt?->result,
-            'ndt_date' => $date($ndt?->insp_date),
-            'ndt_report' => $ndt?->report_no,
+        ] + $ndt + [
             'repair_no' => $joint?->repair_no,
             'repair_defect' => $joint?->repair_defect,
             'repair_status' => $joint?->repair_no ? ($joint->repair_status ?: 'OPEN') : null,
@@ -227,7 +242,9 @@ class ProjectIsoReport
             'fitup_ok' => $count('FITUP_OK'),
             'welded' => $count('WELDED'),
             'visual_ok' => $count('VISUAL_OK'),
+            'ndt_ok' => $count('NDT_OK'),
             'tested' => $count('TESTED'),
+            'repair' => $joints->filter(fn (array $row) => filled($row['repair_no']))->count(),
             'link' => self::drawingLink($appUrl, $drawing->id),
             'joints' => $joints->values()->all(),
         ];

@@ -44,6 +44,43 @@ class ProjectIsoReportTest extends TestCase
         });
     }
 
+    public function test_report_keeps_every_post_weld_check_and_qc_totals(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $first] = $this->makeProject();
+            $cons = Department::query()->where('code', 'CONS')->value('id');
+            $joint = Joint::query()->where('project_id', $project->id)->where('drawing_no', $first->drawing_no)->where('seq', 1)->firstOrFail();
+            Inspection::create(['joint_id' => $joint->id, 'kind' => 'UT', 'result' => 'ACC', 'report_no' => 'UT-IR-01', 'insp_date' => '2026-12-07', 'department_id' => $cons]);
+            Inspection::create(['joint_id' => $joint->id, 'kind' => 'PMI', 'result' => 'ACC', 'report_no' => 'PMI-IR-01', 'insp_date' => '2026-12-08', 'department_id' => $cons]);
+            $joint->update(['status' => 'NDT_OK', 'repair_no' => 'R-001', 'repair_status' => 'CLOSED']);
+            Joint::query()->where('project_id', $project->id)->where('seq', 2)->update(['fitup_qc_status' => 'REJECTED']);
+
+            $report = $this->getJson("/api/projects/{$project->id}/iso-report")->assertOk()
+                ->assertJsonPath('totals.ndt_ok', 1)
+                ->assertJsonPath('totals.fitup_rejected', 1)
+                ->assertJsonPath('totals.repair', 1)
+                ->assertJsonPath('totals.repair_open', 0)
+                ->json();
+
+            // UT dan PMI pada joint yang sama tercatat dua-duanya, tidak saling menimpa.
+            $row = collect(collect($report['drawings'])->firstWhere('drawing_no', $first->drawing_no)['joints'])->firstWhere('joint_no', 'J-01');
+            $this->assertSame(['ACC', '2026-12-07', 'UT-IR-01'], [$row['ndt_ut_result'], $row['ndt_ut_date'], $row['ndt_ut_report']]);
+            $this->assertSame(['ACC', '2026-12-08', 'PMI-IR-01'], [$row['ndt_pmi_result'], $row['ndt_pmi_date'], $row['ndt_pmi_report']]);
+            $this->assertNull($row['ndt_rt_result']);
+
+            $response = $this->get("/api/projects/{$project->id}/iso-report/excel")->assertOk();
+            $file = tempnam(sys_get_temp_dir(), 'isorep').'.xlsx';
+            file_put_contents($file, $response->getContent());
+            $sheet = IOFactory::load($file)->getSheet(0);
+            unlink($file);
+            $cells = collect($sheet->toArray(null, false, false))->flatten()->filter()->map(fn ($value) => (string) $value);
+            foreach (['RT', 'UT', 'PT', 'MT', 'PMI', 'UT-IR-01', 'PMI-IR-01'] as $expected) {
+                $this->assertContains($expected, $cells->all());
+            }
+            $this->assertTrue($cells->contains(fn (string $value) => str_contains($value, 'fit-up rejected 1 · repair 1 (open 0)')));
+        });
+    }
+
     public function test_excel_nests_spools_and_joints_under_each_iso_in_english(): void
     {
         $this->rolledBack(function () {

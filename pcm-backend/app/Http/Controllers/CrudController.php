@@ -4432,11 +4432,11 @@ class CrudController extends Controller
             'rows.*.visual.result' => ['required_with:rows.*.visual', 'in:PASS,FAIL'],
             'rows.*.visual.date' => ['required_with:rows.*.visual', 'date'],
             'rows.*.visual.inspector' => ['required_with:rows.*.visual', 'string', 'max:64'],
-            'rows.*.ndt' => ['sometimes', 'array'],
-            'rows.*.ndt.kind' => ['required_with:rows.*.ndt', 'in:'.implode(',', self::QC_NDT_CHOICES)],
-            'rows.*.ndt.result' => ['required_with:rows.*.ndt', 'in:PASS,FAIL'],
-            'rows.*.ndt.date' => ['required_with:rows.*.ndt', 'date'],
-            'rows.*.ndt.inspector' => ['required_with:rows.*.ndt', 'string', 'max:64'],
+            'rows.*.ndt' => ['sometimes', 'array', 'max:'.count(self::QC_NDT_CHOICES)],
+            'rows.*.ndt.*.kind' => ['required', 'distinct', 'in:'.implode(',', self::QC_NDT_CHOICES)],
+            'rows.*.ndt.*.result' => ['required', 'in:PASS,FAIL'],
+            'rows.*.ndt.*.date' => ['required', 'date'],
+            'rows.*.ndt.*.inspector' => ['required', 'string', 'max:64'],
         ], [
             'rows.*.pre.decision.*' => 'Pilih Setujui atau Tolak.',
             'rows.*.pre.inspector.required_with' => 'Pilih Inspector.',
@@ -4444,10 +4444,10 @@ class CrudController extends Controller
             'rows.*.visual.result.*' => 'Pilih hasil Visual: OK atau Reject.',
             'rows.*.visual.date.required_with' => 'Isi tanggal Visual.',
             'rows.*.visual.inspector.required_with' => 'Pilih Inspector Visual.',
-            'rows.*.ndt.kind.*' => 'Pilih jenis NDT.',
-            'rows.*.ndt.result.*' => 'Pilih hasil NDT: OK atau Reject.',
-            'rows.*.ndt.date.required_with' => 'Isi tanggal NDT.',
-            'rows.*.ndt.inspector.required_with' => 'Pilih Inspector NDT.',
+            'rows.*.ndt.*.kind.*' => 'Jenis NDT tidak dikenal atau diisi dua kali.',
+            'rows.*.ndt.*.result.*' => 'Pilih hasil NDT: OK atau Reject.',
+            'rows.*.ndt.*.date.required' => 'Isi tanggal NDT.',
+            'rows.*.ndt.*.inspector.required' => 'Pilih Inspector NDT.',
         ]);
 
         $user = $request->user();
@@ -4467,11 +4467,18 @@ class CrudController extends Controller
                     if (isset($row['pre'])) {
                         $this->applyQcPreWeld($drawing, $joint, $row['pre']);
                     }
-                    foreach (['visual' => 'VISUAL', 'ndt' => null] as $key => $kind) {
-                        if (! isset($row[$key])) {
-                            continue;
-                        }
-                        $entry = $row[$key];
+                    // Visual dulu, lalu tiap jenis NDT; hasil Reject paling akhir agar hasil OK
+                    // jenis lain di baris yang sama tetap tercatat sebelum joint masuk REPAIR.
+                    $ndtEntries = collect($row['ndt'] ?? [])->sortBy(fn (array $entry) => $entry['result'] === 'FAIL' ? 1 : 0)->values();
+                    if ($ndtEntries->where('result', 'FAIL')->count() + (($row['visual']['result'] ?? null) === 'FAIL' ? 1 : 0) > 1) {
+                        throw ValidationException::withMessages(['ndt' => 'Satu joint hanya boleh satu hasil Reject per simpan.']);
+                    }
+                    if (($row['visual']['result'] ?? null) === 'FAIL' && $ndtEntries->isNotEmpty()) {
+                        throw ValidationException::withMessages(['ndt' => 'Visual Reject: NDT diisi setelah joint dilas ulang dan Visual OK.']);
+                    }
+                    $entries = collect(isset($row['visual']) ? [['visual', 'VISUAL', $row['visual']]] : [])
+                        ->merge($ndtEntries->map(fn (array $entry) => ['ndt', $entry['kind'], $entry]));
+                    foreach ($entries as [$key, $kind, $entry]) {
                         try {
                             $this->validateJointMasters(['fitup_inspector' => $entry['inspector']], null);
                         } catch (ValidationException) {
@@ -4481,7 +4488,7 @@ class CrudController extends Controller
                         }
                         $this->createJointInspection([
                             'joint_id' => $joint->id,
-                            'kind' => $kind ?? $entry['kind'],
+                            'kind' => $kind,
                             'result' => $entry['result'],
                             'insp_date' => $entry['date'],
                             'inspector' => $entry['inspector'],
@@ -4596,7 +4603,8 @@ class CrudController extends Controller
         $joints = $this->whereJointOfDrawing($this->scope($request, Joint::query(), 'joints'), $drawing)
             ->with('inspections')
             ->get()
-            ->sortBy([['seq', 'asc'], fn (Joint $a, Joint $b) => strnatcasecmp((string) $a->spool_no, (string) $b->spool_no)])
+            // Urutan sama dengan form isometrik Engineering (jointSheetRows): spool, lalu nomor joint.
+            ->sortBy(fn (Joint $joint) => sprintf('%s|%06d', $joint->spool_no, (int) $joint->seq), SORT_NATURAL)
             ->values();
         $extents = $this->ndtSampling->extentMap($joints->pluck('project_id')->all());
 
@@ -4642,6 +4650,10 @@ class CrudController extends Controller
                 'material_b' => $material('b'),
                 'visual' => $inspection($byDate->where('kind', 'VISUAL')->last()),
                 'ndt' => $inspection($byDate->whereIn('kind', self::QC_NDT_CHOICES)->last()),
+                // Hasil terakhir tiap jenis: kolom RT/UT/PT/MT/PMI di lembar Post-Weld Test.
+                'ndt_tests' => collect(self::QC_NDT_CHOICES)
+                    ->mapWithKeys(fn (string $kind) => [$kind => $inspection($byDate->where('kind', $kind)->last())])
+                    ->all(),
                 'inspection_count' => $joint->inspections->count(),
             ];
         })->all();

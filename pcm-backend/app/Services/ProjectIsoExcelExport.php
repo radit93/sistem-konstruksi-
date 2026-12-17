@@ -73,10 +73,21 @@ class ProjectIsoExcelExport
         ['Visual (VT)', 'Date', 'visual_date', 11, 11],
         ['Visual (VT)', 'Report No', 'visual_report', 10, 22],
         ['NDT', 'Required', 'ndt_required', 8, 9],
-        ['NDT', 'Type', 'ndt_kind', 6, 8],
-        ['NDT', 'Result', 'ndt_result', 7, 9],
-        ['NDT', 'Date', 'ndt_date', 11, 11],
-        ['NDT', 'Report No', 'ndt_report', 10, 22],
+        ['RT', 'Result', 'ndt_rt_result', 7, 9],
+        ['RT', 'Date', 'ndt_rt_date', 11, 11],
+        ['RT', 'Report No', 'ndt_rt_report', 10, 22],
+        ['UT', 'Result', 'ndt_ut_result', 7, 9],
+        ['UT', 'Date', 'ndt_ut_date', 11, 11],
+        ['UT', 'Report No', 'ndt_ut_report', 10, 22],
+        ['PT', 'Result', 'ndt_pt_result', 7, 9],
+        ['PT', 'Date', 'ndt_pt_date', 11, 11],
+        ['PT', 'Report No', 'ndt_pt_report', 10, 22],
+        ['MT', 'Result', 'ndt_mt_result', 7, 9],
+        ['MT', 'Date', 'ndt_mt_date', 11, 11],
+        ['MT', 'Report No', 'ndt_mt_report', 10, 22],
+        ['PMI', 'Result', 'ndt_pmi_result', 7, 9],
+        ['PMI', 'Date', 'ndt_pmi_date', 11, 11],
+        ['PMI', 'Report No', 'ndt_pmi_report', 10, 22],
         ['Repair', 'No', 'repair_no', 7, 10],
         ['Repair', 'Defect', 'repair_defect', 9, 30],
         ['Repair', 'Status', 'repair_status', 8, 10],
@@ -85,7 +96,10 @@ class ProjectIsoExcelExport
         ['Status', 'Joint Status', 'joint_status', 10, 12],
     ];
 
-    private const DATE_KEYS = ['fit_date', 'fitup_inspection_date', 'weld_date', 'visual_date', 'ndt_date'];
+    private const DATE_KEYS = [
+        'fit_date', 'fitup_inspection_date', 'weld_date', 'visual_date',
+        'ndt_rt_date', 'ndt_ut_date', 'ndt_pt_date', 'ndt_mt_date', 'ndt_pmi_date',
+    ];
 
     /** Status joint ditampilkan dalam kata yang mudah dibaca. */
     private const STATUS_LABELS = [
@@ -133,7 +147,8 @@ class ProjectIsoExcelExport
         $info = [
             ['Project', trim(($project->job_no ? $project->job_no.' — ' : '').($project->name ?? ''))],
             ['Export Date', now()->format('d/m/Y H:i')],
-            ['Total', "{$totals['drawings']} ISO · {$totals['joints']} joints · fit-up OK {$totals['fitup_ok']} · welded {$totals['welded']} · visual OK {$totals['visual_ok']} · tested {$totals['tested']}"],
+            ['Total', "{$totals['drawings']} ISO · {$totals['joints']} joints · fit-up OK {$totals['fitup_ok']} · welded {$totals['welded']} · visual OK {$totals['visual_ok']} · NDT OK {$totals['ndt_ok']} · tested {$totals['tested']}"],
+            ['QC', "NDT required {$totals['ndt_required']} · fit-up rejected {$totals['fitup_rejected']} · repair {$totals['repair']} (open {$totals['repair_open']})"],
         ];
         $row = 3;
         foreach ($info as [$label, $value]) {

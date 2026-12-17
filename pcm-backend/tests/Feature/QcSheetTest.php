@@ -76,21 +76,31 @@ class QcSheetTest extends TestCase
             $this->getJson($url)->assertOk()->assertJsonPath('rows.0.stage', 'post');
 
             // NDT sebelum visual ditolak, seluruh simpan batal.
-            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'ndt' => $this->inspection(['kind' => 'MT'])]]])
+            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'ndt' => [$this->inspection(['kind' => 'MT'])]]]])
                 ->assertStatus(422)->assertJsonValidationErrors('rows.0.joint_id');
             $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'visual' => $this->inspection(['inspector' => 'BUKAN-QC'])]]])
                 ->assertStatus(422)->assertJsonValidationErrors('rows.0.visual.inspector');
 
-            // Visual lalu MT dalam satu simpan: nomor laporan otomatis, joint NDT_OK.
+            // Jenis yang sama dua kali dalam satu baris ditolak.
+            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'visual' => $this->inspection(), 'ndt' => [
+                $this->inspection(['kind' => 'MT']), $this->inspection(['kind' => 'MT']),
+            ]]]])->assertStatus(422)->assertJsonValidationErrors('rows.0.ndt.0.kind');
+
+            // Visual, MT, dan PMI dalam satu simpan: tiap jenis punya kolom & nomor laporan sendiri, joint NDT_OK.
             $this->putJson($url, ['rows' => [[
                 'joint_id' => $joint->id,
                 'visual' => $this->inspection(),
-                'ndt' => $this->inspection(['kind' => 'MT', 'date' => '2026-12-13']),
+                'ndt' => [
+                    $this->inspection(['kind' => 'PMI', 'date' => '2026-12-14']),
+                    $this->inspection(['kind' => 'MT', 'date' => '2026-12-13']),
+                ],
             ]]])->assertOk()
                 ->assertJsonPath('rows.0.stage', 'done')
                 ->assertJsonPath('rows.0.visual.result', 'PASS')
-                ->assertJsonPath('rows.0.ndt.kind', 'MT')
-                ->assertJsonPath('rows.0.ndt.inspector', 'QC-SHEET');
+                ->assertJsonPath('rows.0.ndt_tests.MT.date', '2026-12-13')
+                ->assertJsonPath('rows.0.ndt_tests.MT.inspector', 'QC-SHEET')
+                ->assertJsonPath('rows.0.ndt_tests.PMI.result', 'PASS')
+                ->assertJsonPath('rows.0.ndt_tests.RT', null);
             $joint->refresh();
             $this->assertSame('NDT_OK', $joint->status);
             $this->assertStringContainsString('-J03-MT-01', (string) $joint->inspections()->where('kind', 'MT')->value('report_no'));
@@ -110,6 +120,41 @@ class QcSheetTest extends TestCase
             ]]])->assertOk()->assertJsonPath('rows.0.stage', 'repair');
             $this->assertSame('REPAIR', $joint->fresh()->status);
         });
+    }
+
+    public function test_qc_sheet_rows_follow_the_engineering_form_order(): void
+    {
+        $this->rolledBack(function () {
+            [$drawing] = $this->makeJoint();
+            $this->putJson("/api/drawings/{$drawing->id}/joint-sheet", ['joints' => [
+                $this->sheetJoint(['spool_no' => 'SP-02', 'joint_no' => 'J-01']),
+                $this->sheetJoint(['spool_no' => 'SP-01', 'joint_no' => 'J-02']),
+                $this->sheetJoint(['spool_no' => 'SP-01', 'joint_no' => 'J-03']),
+            ]])->assertOk();
+            $formOrder = collect($this->getJson("/api/drawings/{$drawing->id}/joint-sheet")->assertOk()->json())
+                ->map(fn (array $row) => $row['spool_no'].' '.$row['joint_no'])->all();
+
+            $this->actAs('qaqc');
+            $qcOrder = collect($this->getJson("/api/drawings/{$drawing->id}/qc-sheet")->assertOk()->json('rows'))
+                ->map(fn (array $row) => $row['spool_no'].' '.$row['joint_no'])->all();
+
+            $this->assertSame(['SP-01 J-02', 'SP-01 J-03', 'SP-02 J-01'], $formOrder);
+            $this->assertSame($formOrder, $qcOrder);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function sheetJoint(array $extra = []): array
+    {
+        return array_merge([
+            'spool_no' => 'SP-01', 'joint_no' => 'J-03', 'location' => 'Shop', 'joint_type' => 'BW',
+            'mat_a_item' => 'Pipe', 'mat_a_spec' => 'ASTM A106 Gr. B', 'mat_a_size' => '4"', 'mat_a_sch' => '40',
+            'mat_b_item' => 'Flange', 'mat_b_spec' => 'ASTM A105', 'mat_b_size' => '4"', 'mat_b_sch' => '40', 'mat_b_class' => 'Class 150',
+            'size' => '4"', 'dia_inch' => 4,
+        ], $extra);
     }
 
     /**
@@ -151,12 +196,7 @@ class QcSheetTest extends TestCase
         ]);
 
         $this->actAs('engineer');
-        $this->putJson("/api/drawings/{$drawing->id}/joint-sheet", ['joints' => [[
-            'spool_no' => 'SP-01', 'joint_no' => 'J-03', 'location' => 'Shop', 'joint_type' => 'BW',
-            'mat_a_item' => 'Pipe', 'mat_a_spec' => 'ASTM A106 Gr. B', 'mat_a_size' => '4"', 'mat_a_sch' => '40',
-            'mat_b_item' => 'Flange', 'mat_b_spec' => 'ASTM A105', 'mat_b_size' => '4"', 'mat_b_sch' => '40', 'mat_b_class' => 'Class 150',
-            'size' => '4"', 'dia_inch' => 4,
-        ]]])->assertOk();
+        $this->putJson("/api/drawings/{$drawing->id}/joint-sheet", ['joints' => [$this->sheetJoint()]])->assertOk();
 
         return [$drawing, Joint::query()->where('drawing_no', $drawing->drawing_no)->sole()];
     }

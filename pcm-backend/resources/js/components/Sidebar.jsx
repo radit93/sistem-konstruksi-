@@ -36,6 +36,7 @@ export const OPERATIONAL_MENU_IDS = [
     'construction_fill',
     'qaqc_project_list',
     'qaqc',
+    'qaqc_test',
     'testpackage',
     'hse',
     'hse_project_list',
@@ -84,7 +85,7 @@ export const DEPARTMENT_MENUS = {
         'report'
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
-    QAQC: ['qaqc_project_list', 'qaqc', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
+    QAQC: ['qaqc_project_list', 'qaqc', 'qaqc_test', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
     HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
@@ -138,10 +139,17 @@ export const ROLE_SIDEBAR_MENUS = [
     },
     {
         id: 'qaqc',
-        label: 'QA-QC Inspection',
+        label: 'Initial Check',
         perm: 'inspection.view',
         group: 'QA-QC Inspection',
-        desc: 'Inspeksi Visual & NDT'
+        desc: 'Cek joint Engineer: Welder Stamp, Welding Type, Welding Method'
+    },
+    {
+        id: 'qaqc_test',
+        label: 'Post-Weld Test',
+        perm: 'inspection.view',
+        group: 'QA-QC Inspection',
+        desc: 'Visual, RT, UT, PT, MT & PMI: date dan result'
     },
     {
         id: 'testpackage',

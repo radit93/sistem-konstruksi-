@@ -168,6 +168,9 @@ const emptyDrawingForm = () => ({
     status: 'active'
 });
 
+/** "Sheet 1 of 5" ditulis ringkas "1 of 5", sama dengan kolom Sheet di Excel Laporan Project. */
+const sheetLabel = (sheet) => String(sheet || '').replace(/^\s*sheet\s*/i, '').trim();
+
 export function EngineeringTab({
     currentSection = 'engineering',
     drawings = [],
@@ -1413,14 +1416,17 @@ export function EngineeringTab({
                             <table className="table table-hover align-middle pcm-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th scope="col" className="text-center" style={{ width: canEdit ? '50%' : '60%' }}>
+                                        <th scope="col" className="text-center" style={{ width: canEdit ? '42%' : '50%' }}>
                                             <span className="pcm-th-title">Drawing Number</span>
                                         </th>
-                                        <th scope="col" className="text-center" style={{ width: canEdit ? '25%' : '40%' }}>
+                                        <th scope="col" className="text-center" style={{ width: canEdit ? '16%' : '20%' }}>
+                                            <span className="pcm-th-title">Sheet</span>
+                                        </th>
+                                        <th scope="col" className="text-center" style={{ width: canEdit ? '21%' : '30%' }}>
                                             <span className="pcm-th-title">File PDF</span>
                                         </th>
                                         {canEdit && (
-                                            <th scope="col" className="text-center" style={{ width: '25%' }}>
+                                            <th scope="col" className="text-center" style={{ width: '21%' }}>
                                                 <span className="pcm-th-title">Aksi</span>
                                             </th>
                                         )}
@@ -1429,7 +1435,7 @@ export function EngineeringTab({
                                 <tbody>
                                     {activeFolderDrawings.length === 0 ? (
                                         <tr>
-                                            <td colSpan={canEdit ? 3 : 2} className="py-5 text-center">
+                                            <td colSpan={canEdit ? 4 : 3} className="py-5 text-center">
                                                 <div className="pcm-state border-0 bg-transparent py-4">
                                                     <span className="pcm-state__icon"><IconFile size="lg" /></span>
                                                     <p className="pcm-state__title">Belum ada drawing di project ini</p>
@@ -1459,6 +1465,13 @@ export function EngineeringTab({
                                                                 {projectMap[d.project_id]?.name || (d.project_id ? `Project #${d.project_id}` : 'Unassigned')}
                                                             </span>
                                                         </div>
+                                                    )}
+                                                </td>
+                                                <td className="text-center">
+                                                    {sheetLabel(d.sheet) ? (
+                                                        <span className="fw-semibold text-nowrap" style={{ color: '#0f172a' }}>{sheetLabel(d.sheet)}</span>
+                                                    ) : (
+                                                        <span className="pcm-cell-sub" title="Sheet belum diisi di form drawing">-</span>
                                                     )}
                                                 </td>
                                                 <td className="text-center" onClick={(e) => e.stopPropagation()}>

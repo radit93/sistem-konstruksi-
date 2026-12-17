@@ -1449,6 +1449,9 @@ class CrudController extends Controller
                 $this->syncFitupSpecsToBom($created);
                 $this->ensureDrawingMasters($created, $newMasters);
             }
+            if (in_array($res, ['joints', 'welding-maps'], true)) {
+                $this->syncDrawingTotalsByIds($this->drawingIdsOfJointRecord($created));
+            }
 
             return $created;
         });
@@ -1614,12 +1617,14 @@ class CrudController extends Controller
                 }
 
                 $payload = $this->assignRepairNumber($obj, $payload);
+                $drawingsBefore = $this->drawingIdsOfJointRecord($obj);
 
                 try {
                     $obj->update($payload);
                 } catch (QueryException $exception) {
                     $this->throwDuplicateException($exception);
                 }
+                $this->syncDrawingTotalsByIds([...$drawingsBefore, ...$this->drawingIdsOfJointRecord($obj)]);
 
                 return $obj->fresh()->load('inspections');
             });
@@ -1877,6 +1882,7 @@ class CrudController extends Controller
 
                 if ($res === 'welding-maps') {
                     $this->syncWeldingMapToJoint($obj->fresh(), $before);
+                    $this->syncDrawingTotalsByIds([...$this->drawingIdsOfJointRecord($before), ...$this->drawingIdsOfJointRecord($obj)]);
                 } elseif ($res === 'drawings') {
                     $this->renameDrawingReferences($before, $obj);
                     $this->ensureDrawingMasters($obj, $newMasters);
@@ -1884,6 +1890,7 @@ class CrudController extends Controller
                     if (isset($data['fitup_specs'])) {
                         $this->syncFitupSpecsToBom($obj->fresh());
                     }
+                    $this->syncDrawingTotals($obj->fresh());
                 }
             });
         } catch (QueryException $exception) {
@@ -2585,6 +2592,64 @@ class CrudController extends Controller
         ])->save();
     }
 
+    /**
+     * Hitung ulang total semua drawing dari joint nyata. Dipakai migrasi pembersihan
+     * angka estimasi lama (drawing yang form isometriknya belum pernah disimpan ulang).
+     */
+    public function syncAllDrawingTotals(): void
+    {
+        Drawing::query()->orderBy('id')->each(fn (Drawing $drawing) => $this->syncDrawingTotals($drawing));
+    }
+
+    /**
+     * Joint atau welding map berubah di luar form isometrik (Fabrication, Welding Map, hapus):
+     * total spool/joint/dia-inch drawing pemiliknya dihitung ulang dari data nyata, supaya
+     * Engineering, QA-QC, dan laporan project menampilkan angka yang sama.
+     *
+     * @param  list<int>  $drawingIds
+     */
+    private function syncDrawingTotalsByIds(array $drawingIds): void
+    {
+        $ids = array_values(array_unique(array_filter($drawingIds)));
+        if ($ids === []) {
+            return;
+        }
+
+        Drawing::query()->whereIn('id', $ids)->get()
+            ->each(fn (Drawing $drawing) => $this->syncDrawingTotals($drawing));
+    }
+
+    /**
+     * Drawing pemilik joint atau welding map: lewat drawing_id, atau nomor drawing dalam project
+     * (joint lama tanpa project mengikuti semua drawing bernomor sama).
+     *
+     * @return list<int>
+     */
+    private function drawingIdsOfJointRecord(Model $record): array
+    {
+        if ($record instanceof WeldingMap) {
+            if ($record->drawing_id) {
+                return [(int) $record->drawing_id];
+            }
+            [$drawingNo, $projectId] = [$record->iso_drawing_no, $record->project_id];
+        } elseif ($record instanceof Joint) {
+            [$drawingNo, $projectId] = [$record->drawing_no, $record->project_id];
+        } else {
+            return [];
+        }
+
+        if (blank($drawingNo)) {
+            return [];
+        }
+
+        return Drawing::query()
+            ->where('drawing_no', $drawingNo)
+            ->when($projectId, fn (Builder $query) => $query->where('project_id', $projectId))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
     /** Item material Flange dan Valve punya Class (master flange_class) di samping Schedule. */
     public static function hasClassItem(?string $item): bool
     {
@@ -3228,8 +3293,10 @@ class CrudController extends Controller
 
         if ($res === 'welding-maps') {
             DB::transaction(function () use ($obj) {
+                $drawingIds = $this->drawingIdsOfJointRecord($obj);
                 $this->deleteJointOfWeldingMap($obj);
                 $obj->delete();
+                $this->syncDrawingTotalsByIds($drawingIds);
             });
 
             return response()->json(['message' => 'OK']);
@@ -3316,6 +3383,16 @@ class CrudController extends Controller
             }
 
             $obj->joints()->detach();
+        }
+
+        if ($res === 'joints') {
+            DB::transaction(function () use ($obj) {
+                $drawingIds = $this->drawingIdsOfJointRecord($obj);
+                $obj->delete();
+                $this->syncDrawingTotalsByIds($drawingIds);
+            });
+
+            return response()->json(['message' => 'OK']);
         }
 
         $obj->delete();

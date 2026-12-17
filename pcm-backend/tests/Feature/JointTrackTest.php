@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\CrudController;
 use App\Models\BillOfMaterial;
 use App\Models\Department;
 use App\Models\Drawing;
@@ -203,6 +204,31 @@ class JointTrackTest extends TestCase
             ])->assertCreated()->json();
 
             $this->assertSame('6"-P-1001-A1A', $created['line_no']);
+        });
+    }
+
+    public function test_drawing_joint_total_follows_real_joints_not_the_old_estimate(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $drawing->update(['total_joints' => 50, 'total_spools' => 9]);
+            $pipe = $this->makeBomRow($drawing);
+            $this->actAs('fabrication');
+
+            $created = $this->postJson('/api/joints', [
+                'project_id' => $drawing->project_id, 'drawing_no' => $drawing->drawing_no, 'spool_no' => 'SP-01',
+                'seq' => 1, 'erection_type' => 'FILL_WELD', 'bom_a_id' => $pipe->id, 'bom_b_id' => $pipe->id,
+            ])->assertCreated()->json();
+            $this->assertSame([1, 1], [$drawing->fresh()->total_joints, $drawing->fresh()->total_spools]);
+
+            $this->actAs('superadmin');
+            $this->deleteJson("/api/joints/{$created['id']}")->assertOk();
+            $this->assertSame(0, $drawing->fresh()->total_joints);
+
+            // Migrasi pembersihan: drawing lama dengan estimasi dihitung ulang dari joint nyata.
+            $drawing->update(['total_joints' => 131]);
+            app(CrudController::class)->syncAllDrawingTotals();
+            $this->assertSame(0, $drawing->fresh()->total_joints);
         });
     }
 

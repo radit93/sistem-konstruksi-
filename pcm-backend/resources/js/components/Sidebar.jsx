@@ -38,6 +38,7 @@ export const OPERATIONAL_MENU_IDS = [
     'qaqc',
     'qaqc_test',
     'qaqc_welders',
+    'qaqc_inspectors',
     'testpackage',
     'hse',
     'hse_project_list',
@@ -86,7 +87,7 @@ export const DEPARTMENT_MENUS = {
         'report'
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
-    QAQC: ['qaqc_project_list', 'qaqc', 'qaqc_test', 'qaqc_welders', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
+    QAQC: ['qaqc_project_list', 'qaqc', 'qaqc_test', 'qaqc_welders', 'qaqc_inspectors', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
     HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
@@ -158,6 +159,13 @@ export const ROLE_SIDEBAR_MENUS = [
         perm: 'inspection.view',
         group: 'QA-QC Inspection',
         desc: 'Welder yang sudah terdaftar dan pendaftaran welder baru'
+    },
+    {
+        id: 'qaqc_inspectors',
+        label: 'Inspector List',
+        perm: 'inspection.view',
+        group: 'QA-QC Inspection',
+        desc: 'Inspector QC yang sudah terdaftar dan pendaftaran inspector baru'
     },
     {
         id: 'testpackage',

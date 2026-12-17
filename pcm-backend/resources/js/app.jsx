@@ -16,7 +16,7 @@ import { MaterialTab } from './components/MaterialTab';
 import { FieldErectionTab } from './components/FieldErectionTab';
 import { ConstructionLayout } from './components/ConstructionLayout';
 import { QaqcTab } from './components/QaqcTab';
-import { QcWelderList } from './components/qaqc/QcWelderList';
+import { QcPeopleList } from './components/qaqc/QcPeopleList';
 import { TestPackageTab } from './components/TestPackageTab';
 import { HseTab } from './components/HseTab';
 import { AdminTab } from './components/AdminTab';
@@ -725,7 +725,8 @@ function App() {
                             }}
                         />
                     )}
-                    {activeTab === 'qaqc_welders' && <QcWelderList user={user} />}
+                    {activeTab === 'qaqc_welders' && <QcPeopleList key="welder" user={user} category="welder" />}
+                    {activeTab === 'qaqc_inspectors' && <QcPeopleList key="qc_inspector" user={user} category="qc_inspector" />}
                     {QAQC_VIEWS[activeTab] && (
                         <QaqcTab
                             key={activeTab}

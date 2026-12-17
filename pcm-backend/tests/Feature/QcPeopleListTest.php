@@ -8,12 +8,13 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * QA/QC mendaftarkan welder baru sendiri lewat POST /api/system-parameters.
+ * QA/QC mendaftarkan welder dan Inspector QC baru sendiri lewat
+ * POST /api/system-parameters (menu Welder List dan Inspector List).
  * Mengubah, menghapus, dan kategori lain tetap milik admin.
  */
-class QcWelderListTest extends TestCase
+class QcPeopleListTest extends TestCase
 {
-    public function test_qaqc_registers_a_new_welder(): void
+    public function test_qaqc_registers_a_new_welder_and_inspector(): void
     {
         $this->rolledBack(function () {
             $this->actAs('qaqc');
@@ -22,7 +23,12 @@ class QcWelderListTest extends TestCase
                 'category' => 'welder', 'name' => 'W-QA9', 'description' => 'Budi, SMAW 6G', 'is_active' => true,
             ])->assertCreated()->assertJsonPath('name', 'W-QA9');
 
-            $this->getJson('/api/system-parameters')->assertOk()->assertJsonFragment(['name' => 'W-QA9']);
+            $this->postJson('/api/system-parameters', ['category' => 'qc_inspector', 'name' => 'Inspector QA9'])
+                ->assertCreated()->assertJsonPath('category', 'qc_inspector');
+
+            $this->getJson('/api/system-parameters')->assertOk()
+                ->assertJsonFragment(['name' => 'W-QA9'])
+                ->assertJsonFragment(['name' => 'Inspector QA9']);
         });
     }
 
@@ -42,15 +48,19 @@ class QcWelderListTest extends TestCase
         });
     }
 
-    public function test_duplicate_welder_stamp_is_rejected(): void
+    public function test_duplicate_welder_or_inspector_is_rejected(): void
     {
         $this->rolledBack(function () {
             SystemParameter::create(['category' => 'welder', 'name' => 'W-QA5', 'is_active' => true]);
             $other = SystemParameter::create(['category' => 'welder', 'name' => 'W-QA6', 'is_active' => true]);
 
+            SystemParameter::create(['category' => 'qc_inspector', 'name' => 'Inspector QA5', 'is_active' => true]);
+
             $this->actAs('qaqc');
             $this->postJson('/api/system-parameters', ['category' => 'welder', 'name' => ' w-qa5 '])
                 ->assertStatus(422)->assertJsonValidationErrors('name');
+            $this->postJson('/api/system-parameters', ['category' => 'qc_inspector', 'name' => 'inspector qa5'])
+                ->assertStatus(422)->assertJsonPath('errors.name.0', 'Inspector QC ini sudah terdaftar.');
 
             $this->actAs('superadmin');
             $this->putJson("/api/system-parameters/{$other->id}", ['category' => 'welder', 'name' => 'W-QA5'])

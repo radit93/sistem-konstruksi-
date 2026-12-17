@@ -460,11 +460,15 @@ class CrudController extends Controller
             return;
         }
 
-        // QA/QC boleh mendaftarkan welder baru; ubah, hapus, dan kategori lain tetap milik admin.
+        // QA/QC boleh mendaftarkan welder dan Inspector QC baru; ubah, hapus, dan kategori lain tetap milik admin.
         if ($res === 'system-parameters' && $action === 'create'
             && ! $user->hasPermission($permission)
             && $user->hasPermission('inspection.write')) {
-            abort_unless($request->input('category') === 'welder', 403, 'QA/QC hanya boleh menambah Welder.');
+            abort_unless(
+                in_array($request->input('category'), self::QC_PEOPLE_CATEGORIES, true),
+                403,
+                'QA/QC hanya boleh menambah Welder dan Inspector QC.'
+            );
 
             return;
         }
@@ -475,6 +479,13 @@ class CrudController extends Controller
             'Akses ditolak: butuh izin '.$permission
         );
     }
+
+    /**
+     * Master orang yang boleh didaftarkan QA/QC sendiri (Welder List dan Inspector List).
+     *
+     * @var list<string>
+     */
+    private const QC_PEOPLE_CATEGORIES = ['welder', 'qc_inspector'];
 
     private function checkRead(Request $request, string $res): void
     {
@@ -5040,7 +5051,7 @@ class CrudController extends Controller
                 'inspection_date' => ['nullable', 'date'],
                 'report_no' => ['nullable', 'string', 'max:64'],
             ]),
-            'system-parameters' => $this->validateWelderStampUnique($request, $id),
+            'system-parameters' => $this->validateQcPeopleUnique($request, $id),
             'projects' => $request->validate([
                 'job_no' => ['nullable', 'string', 'max:255'],
                 'name' => [$required, 'string', 'max:255'],
@@ -5430,21 +5441,15 @@ class CrudController extends Controller
     }
 
     /**
-     * Lokasi simpan (Workshop Sendiri / Sub Con / In Site) dan area simpan
-     * yang terdaftar untuk lokasi tersebut di Admin > Master Parameter.
-     *
-     * @return array<string, array<int, mixed>>
+     * Stamp welder dan nama Inspector QC tidak boleh dobel (tanpa beda huruf
+     * besar/kecil), supaya riwayat satu orang tidak terpecah ke dua nama.
      */
-    /**
-     * Stamp welder tidak boleh dobel (tanpa beda huruf besar/kecil), supaya
-     * riwayat las satu orang tidak terpecah ke dua nama.
-     */
-    private function validateWelderStampUnique(Request $request, ?int $id): void
+    private function validateQcPeopleUnique(Request $request, ?int $id): void
     {
         $category = $request->input('category')
             ?? ($id ? SystemParameter::query()->whereKey($id)->value('category') : null);
 
-        if ($category !== 'welder') {
+        if (! in_array($category, self::QC_PEOPLE_CATEGORIES, true)) {
             return;
         }
 
@@ -5452,10 +5457,16 @@ class CrudController extends Controller
             'name' => [$id ? 'sometimes' : 'required', 'string', 'max:128',
                 Rule::unique('system_parameters', 'name')->where('category', $category)->ignore($id)],
         ], [
-            'name.unique' => 'Stamp welder ini sudah terdaftar.',
+            'name.unique' => $category === 'welder' ? 'Stamp welder ini sudah terdaftar.' : 'Inspector QC ini sudah terdaftar.',
         ]);
     }
 
+    /**
+     * Lokasi simpan (Workshop Sendiri / Sub Con / In Site) dan area simpan
+     * yang terdaftar untuk lokasi tersebut di Admin > Master Parameter.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     private function storageLocationRules(string $site, string $areaField, bool $required): array
     {
         $presence = $required ? 'required' : 'sometimes';

@@ -460,6 +460,15 @@ class CrudController extends Controller
             return;
         }
 
+        // QA/QC boleh mendaftarkan welder baru; ubah, hapus, dan kategori lain tetap milik admin.
+        if ($res === 'system-parameters' && $action === 'create'
+            && ! $user->hasPermission($permission)
+            && $user->hasPermission('inspection.write')) {
+            abort_unless($request->input('category') === 'welder', 403, 'QA/QC hanya boleh menambah Welder.');
+
+            return;
+        }
+
         abort_unless(
             $user->hasPermission($permission),
             403,
@@ -5031,6 +5040,7 @@ class CrudController extends Controller
                 'inspection_date' => ['nullable', 'date'],
                 'report_no' => ['nullable', 'string', 'max:64'],
             ]),
+            'system-parameters' => $this->validateWelderStampUnique($request, $id),
             'projects' => $request->validate([
                 'job_no' => ['nullable', 'string', 'max:255'],
                 'name' => [$required, 'string', 'max:255'],
@@ -5425,6 +5435,27 @@ class CrudController extends Controller
      *
      * @return array<string, array<int, mixed>>
      */
+    /**
+     * Stamp welder tidak boleh dobel (tanpa beda huruf besar/kecil), supaya
+     * riwayat las satu orang tidak terpecah ke dua nama.
+     */
+    private function validateWelderStampUnique(Request $request, ?int $id): void
+    {
+        $category = $request->input('category')
+            ?? ($id ? SystemParameter::query()->whereKey($id)->value('category') : null);
+
+        if ($category !== 'welder') {
+            return;
+        }
+
+        $request->validate([
+            'name' => [$id ? 'sometimes' : 'required', 'string', 'max:128',
+                Rule::unique('system_parameters', 'name')->where('category', $category)->ignore($id)],
+        ], [
+            'name.unique' => 'Stamp welder ini sudah terdaftar.',
+        ]);
+    }
+
     private function storageLocationRules(string $site, string $areaField, bool $required): array
     {
         $presence = $required ? 'required' : 'sometimes';

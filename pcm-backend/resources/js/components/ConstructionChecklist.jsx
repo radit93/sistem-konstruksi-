@@ -242,6 +242,11 @@ export const JOINT_MASTER_CATEGORIES = {
 
 let jointMasterCache = null;
 
+/** Dipanggil setelah Master Parameter disimpan supaya pilihan baru langsung muncul. */
+export function clearJointMasterCache() {
+    jointMasterCache = null;
+}
+
 export async function loadJointMasters() {
     if (jointMasterCache) {
         return jointMasterCache;

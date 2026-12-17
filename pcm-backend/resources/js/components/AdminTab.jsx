@@ -3,6 +3,7 @@ import { api } from '../api';
 import { confirmDelete } from '../confirm';
 import { PcmSelect } from './SearchSelect';
 import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
+import { clearJointMasterCache } from './ConstructionChecklist';
 
 const SECTIONS = ['project', 'users', 'roles', 'access', 'departments', 'parameters'];
 
@@ -267,6 +268,7 @@ export function AdminTab({ section, user, onReload, onToast }) {
                 };
                 if (record) await api.put(`/system-parameters/${record.id}`, body);
                 else await api.post('/system-parameters', body);
+                clearJointMasterCache();
                 return done(record ? 'Parameter diperbarui' : 'Parameter dibuat');
             }
         } catch (err) {
@@ -278,6 +280,7 @@ export function AdminTab({ section, user, onReload, onToast }) {
         if (!(await confirmDelete(message))) return;
         try {
             await api.del(path);
+            if (path.startsWith('/system-parameters/')) clearJointMasterCache();
             if (onToast) onToast('Data dihapus');
             load();
             if (onReload) onReload();

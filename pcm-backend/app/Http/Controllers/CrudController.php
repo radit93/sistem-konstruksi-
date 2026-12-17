@@ -460,14 +460,27 @@ class CrudController extends Controller
             return;
         }
 
-        // QA/QC boleh mendaftarkan welder dan Inspector QC baru; ubah, hapus, dan kategori lain tetap milik admin.
+        // QA/QC boleh mendaftarkan filler (Material Standard Consumable) baru; ubah, hapus, dan kategori lain tetap milik Engineer.
+        if ($res === 'material-standards' && $action === 'create'
+            && ! $user->hasPermission($permission)
+            && $user->hasPermission('inspection.write')) {
+            abort_unless(
+                strcasecmp((string) $request->input('category'), self::FILLER_CATEGORY) === 0,
+                403,
+                'QA/QC hanya boleh menambah Filler Material (Consumable).'
+            );
+
+            return;
+        }
+
+        // QA/QC boleh mendaftarkan welder, Inspector QC, dan WPS baru; ubah, hapus, dan kategori lain tetap milik admin.
         if ($res === 'system-parameters' && $action === 'create'
             && ! $user->hasPermission($permission)
             && $user->hasPermission('inspection.write')) {
             abort_unless(
-                in_array($request->input('category'), self::QC_PEOPLE_CATEGORIES, true),
+                in_array($request->input('category'), self::QC_ADDABLE_MASTER_CATEGORIES, true),
                 403,
-                'QA/QC hanya boleh menambah Welder dan Inspector QC.'
+                'QA/QC hanya boleh menambah Welder, Inspector QC, dan WPS.'
             );
 
             return;
@@ -481,11 +494,17 @@ class CrudController extends Controller
     }
 
     /**
-     * Master orang yang boleh didaftarkan QA/QC sendiri (Welder List dan Inspector List).
+     * Master yang boleh didaftarkan QA/QC sendiri (Welder List, Inspector List, WPS List).
      *
      * @var list<string>
      */
-    private const QC_PEOPLE_CATEGORIES = ['welder', 'qc_inspector'];
+    private const QC_ADDABLE_MASTER_CATEGORIES = ['welder', 'qc_inspector', 'wps'];
+
+    /** Kategori Material Standard untuk filler las; dipakai Filler List QA/QC dan pilihan Filler Material joint. */
+    private const FILLER_CATEGORY = 'Consumable';
+
+    /** @var list<string> */
+    private const FILLER_MATERIAL_GROUPS = ['Carbon Steel', 'Stainless Steel', 'Alloy Steel', 'Duplex Steel', 'Structural Steel'];
 
     private function checkRead(Request $request, string $res): void
     {
@@ -893,6 +912,10 @@ class CrudController extends Controller
 
         $data = $request->all();
         $this->validateResourceInput($request, $res, $data);
+
+        if ($res === 'material-standards' && ! $request->user()->hasPermission('drawing.write')) {
+            $data = $this->fillerPayloadFromQc($data);
+        }
 
         $newMasters = [];
         if ($res === 'drawings') {
@@ -5051,7 +5074,8 @@ class CrudController extends Controller
                 'inspection_date' => ['nullable', 'date'],
                 'report_no' => ['nullable', 'string', 'max:64'],
             ]),
-            'system-parameters' => $this->validateQcPeopleUnique($request, $id),
+            'system-parameters' => $this->validateQcMasterInput($request, $id),
+            'material-standards' => $this->validateFillerInput($request, $id),
             'projects' => $request->validate([
                 'job_no' => ['nullable', 'string', 'max:255'],
                 'name' => [$required, 'string', 'max:255'],
@@ -5441,23 +5465,94 @@ class CrudController extends Controller
     }
 
     /**
-     * Stamp welder dan nama Inspector QC tidak boleh dobel (tanpa beda huruf
-     * besar/kecil), supaya riwayat satu orang tidak terpecah ke dua nama.
+     * Filler (Material Standard Consumable): kode unik di seluruh Material
+     * Standard (sesuai index DB), spesifikasi dan material group wajib.
      */
-    private function validateQcPeopleUnique(Request $request, ?int $id): void
+    private function validateFillerInput(Request $request, ?int $id): void
+    {
+        $category = $request->input('category')
+            ?? ($id ? MaterialStandard::query()->whereKey($id)->value('category') : null);
+
+        if (strcasecmp((string) $category, self::FILLER_CATEGORY) !== 0) {
+            return;
+        }
+
+        $required = $id === null ? 'required' : 'sometimes';
+        $request->validate([
+            'code' => [$required, 'string', 'max:64', Rule::unique('material_standards', 'code')->ignore($id)],
+            'specification' => [$required, 'string', 'max:255'],
+            'material_group' => [$required, Rule::in(self::FILLER_MATERIAL_GROUPS)],
+            'size_range' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ], [
+            'code.unique' => 'Kode filler ini sudah terdaftar.',
+            'material_group.in' => 'Material Group tidak dikenal.',
+        ]);
+    }
+
+    /**
+     * Filler dari QA/QC disimpan dengan pola yang sama dengan data AWS bawaan:
+     * kategori Consumable, sumber AWS, rating/class N/A. Field lain diabaikan.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function fillerPayloadFromQc(array $data): array
+    {
+        return array_intersect_key($data, array_flip(['code', 'specification', 'material_group', 'size_range', 'description']))
+            + ['category' => self::FILLER_CATEGORY, 'source' => 'AWS', 'rating' => 'N/A', 'class' => 'N/A', 'is_interim' => false];
+    }
+
+    /**
+     * Welder, Inspector QC, dan No. WPS tidak boleh dobel per kategori (tanpa
+     * beda huruf besar/kecil), supaya riwayat tidak terpecah ke dua nama.
+     * WPS juga divalidasi mengikuti form standar (details).
+     */
+    private function validateQcMasterInput(Request $request, ?int $id): void
     {
         $category = $request->input('category')
             ?? ($id ? SystemParameter::query()->whereKey($id)->value('category') : null);
 
-        if (! in_array($category, self::QC_PEOPLE_CATEGORIES, true)) {
+        if (! in_array($category, self::QC_ADDABLE_MASTER_CATEGORIES, true)) {
             return;
         }
 
-        $request->validate([
+        $rules = [
             'name' => [$id ? 'sometimes' : 'required', 'string', 'max:128',
                 Rule::unique('system_parameters', 'name')->where('category', $category)->ignore($id)],
-        ], [
-            'name.unique' => $category === 'welder' ? 'Stamp welder ini sudah terdaftar.' : 'Inspector QC ini sudah terdaftar.',
+        ];
+
+        if ($category === 'wps') {
+            // QA/QC wajib memakai form standar; admin boleh menambah WPS lama tanpa detail.
+            $detailsRequired = $id === null && ! $request->user()->hasPermission('project.create');
+            $rules += [
+                'details' => [$detailsRequired ? 'required' : 'nullable', 'array'],
+                'details.revision' => ['nullable', 'string', 'max:16'],
+                'details.process' => ['required_with:details', 'string', Rule::exists('system_parameters', 'name')
+                    ->where('category', 'welding_process')->where('is_active', true)],
+                'details.pqr_no' => ['nullable', 'string', 'max:64'],
+                'details.p_no' => ['nullable', 'string', 'max:64'],
+                'details.filler' => ['nullable', 'string', 'max:128'],
+                'details.thickness_min' => ['nullable', 'numeric', 'min:0', 'max:999'],
+                'details.thickness_max' => ['nullable', 'numeric', 'min:0', 'max:999',
+                    ...($request->filled('details.thickness_min') ? ['gte:details.thickness_min'] : [])],
+                'details.position' => ['nullable', Rule::in(SystemParameter::WPS_POSITIONS)],
+                'details.preheat_min_c' => ['nullable', 'numeric', 'min:0', 'max:999'],
+                'details.pwht' => ['nullable', 'boolean'],
+            ];
+        }
+
+        $request->validate($rules, [
+            'name.unique' => match ($category) {
+                'welder' => 'Stamp welder ini sudah terdaftar.',
+                'wps' => 'Nomor WPS ini sudah terdaftar.',
+                default => 'Inspector QC ini sudah terdaftar.',
+            },
+            'details.required' => 'Isi form WPS: Proses Las wajib diisi.',
+            'details.process.required_with' => 'Pilih Proses Las.',
+            'details.process.exists' => 'Proses Las tidak terdaftar di master.',
+            'details.thickness_max.gte' => 'Tebal maksimum tidak boleh lebih kecil dari tebal minimum.',
+            'details.position.in' => 'Posisi Las tidak dikenal.',
         ]);
     }
 

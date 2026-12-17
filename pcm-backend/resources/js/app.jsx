@@ -16,7 +16,7 @@ import { MaterialTab } from './components/MaterialTab';
 import { FieldErectionTab } from './components/FieldErectionTab';
 import { ConstructionLayout } from './components/ConstructionLayout';
 import { QaqcTab } from './components/QaqcTab';
-import { QcPeopleList } from './components/qaqc/QcPeopleList';
+import { QcMasterList } from './components/qaqc/QcMasterList';
 import { TestPackageTab } from './components/TestPackageTab';
 import { HseTab } from './components/HseTab';
 import { AdminTab } from './components/AdminTab';
@@ -83,6 +83,14 @@ if (typeof document !== 'undefined') {
  * "#engineering?drawing=12"; drawing-nya diingat di sessionStorage sampai dibuka.
  */
 /** Menu sidebar QA-QC: Initial Check dan Post-Weld Test (satu layar QaqcTab per tahap). */
+/** Menu daftar master QA/QC -> konfigurasi daftar di QcMasterList. */
+const QC_MASTER_LISTS = {
+    qaqc_welders: 'welder',
+    qaqc_inspectors: 'qc_inspector',
+    qaqc_wps: 'wps',
+    qaqc_fillers: 'filler',
+};
+
 const QAQC_VIEWS = {
     qaqc: 'check',
     qaqc_test: 'test',
@@ -725,8 +733,9 @@ function App() {
                             }}
                         />
                     )}
-                    {activeTab === 'qaqc_welders' && <QcPeopleList key="welder" user={user} category="welder" />}
-                    {activeTab === 'qaqc_inspectors' && <QcPeopleList key="qc_inspector" user={user} category="qc_inspector" />}
+                    {QC_MASTER_LISTS[activeTab] && (
+                        <QcMasterList key={activeTab} user={user} list={QC_MASTER_LISTS[activeTab]} />
+                    )}
                     {QAQC_VIEWS[activeTab] && (
                         <QaqcTab
                             key={activeTab}

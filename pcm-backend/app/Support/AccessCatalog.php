@@ -60,7 +60,7 @@ class AccessCatalog
             ['stock.view',        'material',     'Lihat Material Control',         30],
             ['stock.write',       'material',     'Ubah Material Control',          31],
             ['material_inspection.view',  'material', 'Lihat Inspeksi Material',       32],
-            ['material_inspection.write', 'qaqc',     'Ubah Inspeksi Material',        33],
+            ['material_inspection.write', 'material', 'Ubah Inspeksi Material',        33],
             ['stock.opening',     'material',     'Input Stok Awal (Opening)',      34],
 
             ['joint.view',        'fabrication', 'Lihat Joint',                    40],
@@ -148,7 +148,8 @@ class AccessCatalog
             'material' => [
                 'dashboard.view',
                 'stock.view', 'stock.write',
-                'material_inspection.view',
+                // 2026-12-17: inspeksi material dikerjakan Material sendiri (dulu QA/QC).
+                'material_inspection.view', 'material_inspection.write',
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',
@@ -170,9 +171,8 @@ class AccessCatalog
                 'dashboard.view',
                 'joint.view', 'joint.cross',
                 'inspection.view', 'inspection.write',
-                // D-11 (a): QA/QC ikut memantau kesiapan test package, hanya baca.
-                'testpackage.view',
-                'material_inspection.view', 'material_inspection.write',
+                // 2026-12-17: menu Test Package dan Material Inspection dihapus dari QA/QC
+                // (menggantikan D-11 (a)); inspeksi material pindah ke role Material.
                 'milestone.view', 'milestone.write',
                 'report.view',
                 'hse.hazard.report', 'hse.hazard.respond',

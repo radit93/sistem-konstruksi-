@@ -154,7 +154,7 @@ class QcNdtSamplingTest extends TestCase
         });
     }
 
-    public function test_qaqc_reads_test_packages_but_cannot_change_them(): void
+    public function test_qaqc_no_longer_has_the_test_package_menu_or_write_access(): void
     {
         $this->rolledBack(function () {
             $project = $this->makeProject();
@@ -163,13 +163,10 @@ class QcNdtSamplingTest extends TestCase
             $this->actAs('testpackage');
             $pkg = $this->makePackage($project, [$joint->id]);
 
-            // D-11 (a): QA/QC memantau paket uji, hanya baca. Izin menu harus ada
-            // di akun (bukan hanya jalur baca API lewat inspection.view).
+            // 2026-12-17: menu Test Package dihapus dari QA/QC (menggantikan D-11 (a)).
             $qaqc = $this->actAs('qaqc');
-            $this->assertContains('testpackage.view', $qaqc->permissionCodes());
+            $this->assertNotContains('testpackage.view', $qaqc->permissionCodes());
             $this->assertNotContains('testpackage.write', $qaqc->permissionCodes());
-            $this->assertContains($pkg, collect($this->getJson('/api/test-packages')->assertOk()->json())->pluck('id')->all());
-            $this->getJson("/api/test-packages/{$pkg}")->assertOk();
             $this->postJson('/api/test-packages', ['project_id' => $project->id, 'system_name' => 'QC'])->assertForbidden();
             $this->putJson("/api/test-packages/{$pkg}", ['status' => 'READY_FOR_TEST'])->assertForbidden();
         });

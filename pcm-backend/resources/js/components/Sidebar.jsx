@@ -37,8 +37,6 @@ export const OPERATIONAL_MENU_IDS = [
     'qaqc_project_list',
     'qaqc',
     'qaqc_test',
-    'qaqc_welders',
-    'qaqc_inspectors',
     'testpackage',
     'hse',
     'hse_project_list',
@@ -87,7 +85,7 @@ export const DEPARTMENT_MENUS = {
         'report'
     ],
     CONS: ['construction_project_list', 'construction', 'construction_fill', 'erection', 'report'],
-    QAQC: ['qaqc_project_list', 'qaqc', 'qaqc_test', 'qaqc_welders', 'qaqc_inspectors', 'testpackage', 'mat_inspection', 'material_standard', 'master_pipe', 'report'],
+    QAQC: ['qaqc_project_list', 'qaqc', 'qaqc_test', 'material_standard', 'master_pipe', 'report'],
     HSE: ['hse_project_list', 'hse_log', 'hse_permit', 'hse_hazard', 'hse_tbm', 'hse_manhours', 'hse_report', 'report']
 };
 
@@ -102,12 +100,19 @@ export function passesOwnerScope(menu, user, permissions = []) {
 }
 
 const QC_GROUP = 'QA-QC Inspection';
+
+/**
+ * Daftar master yang bisa ditambah QA/QC. Superadmin melihatnya di menu admin
+ * (grup Master QA/QC) tanpa memilih departemen; bukan menu operasional.
+ */
+const QC_MASTER_MENU_IDS = ['qaqc_welders', 'qaqc_inspectors', 'qaqc_wps', 'qaqc_fillers'];
 const REFERENCE_MENU_IDS = ['material_standard', 'master_pipe'];
 
 /**
  * Susunan sidebar untuk departemen QA/QC (role qaqc dan testpackage):
- * Global Dashboard, grup QA/QC (Project List, QA-QC Inspection, Test Package,
- * Material Inspection), Referensi (standar material), lalu menu lintas
+ * Global Dashboard, grup QA/QC (Project List, Initial Check, Post-Weld Test,
+ * daftar master; Test Package hanya untuk role testpackage), Referensi
+ * (standar material), lalu menu lintas
  * departemen (HSE, milestone, laporan). Role lain tidak berubah.
  */
 export function arrangeQaqcMenus(menus, allow) {
@@ -117,11 +122,10 @@ export function arrangeQaqcMenus(menus, allow) {
 
     const head = menus.filter((m) => m.id === 'overview');
     const qc = menus.filter((m) => m.group === QC_GROUP);
-    const inspection = menus.filter((m) => m.id === 'mat_inspection').map((m) => ({ ...m, group: QC_GROUP }));
     const references = menus.filter((m) => REFERENCE_MENU_IDS.includes(m.id)).map((m) => ({ ...m, group: 'Referensi' }));
-    const placed = new Set([...head, ...qc, ...inspection, ...references].map((m) => m.id));
+    const placed = new Set([...head, ...qc, ...references].map((m) => m.id));
 
-    return [...head, ...qc, ...inspection, ...references, ...menus.filter((m) => !placed.has(m.id))];
+    return [...head, ...qc, ...references, ...menus.filter((m) => !placed.has(m.id))];
 }
 
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
@@ -166,6 +170,20 @@ export const ROLE_SIDEBAR_MENUS = [
         perm: 'inspection.view',
         group: 'QA-QC Inspection',
         desc: 'Inspector QC yang sudah terdaftar dan pendaftaran inspector baru'
+    },
+    {
+        id: 'qaqc_wps',
+        label: 'WPS List',
+        perm: 'inspection.view',
+        group: 'QA-QC Inspection',
+        desc: 'Welding Procedure Specification terdaftar dan pendaftaran WPS baru'
+    },
+    {
+        id: 'qaqc_fillers',
+        label: 'Filler List',
+        perm: 'inspection.view',
+        group: 'QA-QC Inspection',
+        desc: 'Filler material (Consumable) untuk joint dan kebutuhan Material'
     },
     {
         id: 'testpackage',
@@ -292,7 +310,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Material Inspection',
         perm: 'material_inspection.view',
         group: 'Material Control',
-        desc: 'Hold Point Verifikasi QC, Visual, Dimensi, MTC'
+        desc: 'Verifikasi Visual, Dimensi, MTC sebelum material masuk stok'
     },
     {
         id: 'mat_storing',
@@ -545,13 +563,14 @@ export function Sidebar({
     // Untuk superadmin: susun menu utama dan administrasi secara ringkas.
     // Dropdown departemen ditaruh langsung di dalam menu sidebar, tepat di bawah Departments.
     if (user?.is_superadmin) {
-        const adminOrder = ['overview', 'project', 'users', 'roles', 'access', 'departments', 'parameters'];
+        const adminOrder = ['overview', 'project', 'users', 'roles', 'access', 'departments', 'parameters', ...QC_MASTER_MENU_IDS];
         const department = departments.find((d) => d.id === Number(departmentFilter));
         const deptModules = department ? DEPARTMENT_MENUS[department.code] || [] : [];
 
         const baseMenus = adminOrder
             .map((id) => ROLE_SIDEBAR_MENUS.find((m) => m.id === id))
             .filter(Boolean)
+            .map((menu) => (QC_MASTER_MENU_IDS.includes(menu.id) ? { ...menu, group: 'Master QA/QC' } : menu))
             .map(filterMenuChildren);
 
         /* DEPARTMENT_MENUS boleh berisi id anak (mis. hse_log). Resolusi

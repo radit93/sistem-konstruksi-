@@ -921,21 +921,22 @@ class PcmContractTest extends TestCase
 
             $this->assertSame('REQUESTED', $receiving->fresh()->status);
 
-            // Material owns receiving/storing/issuing, but QC owns the result.
+            // 2026-12-17: Material menginspeksi sendiri; QA/QC tidak lagi memegang hasil inspeksi material.
+            // Sanctum caches the resolved user per test process; clear it before
+            // switching role so the next token is actually evaluated.
+            $this->app['auth']->forgetGuards();
             $this->postJson('/api/material-inspections', [
                 'material_receiving_id' => $receiving->id,
                 'report_no' => $materialReport,
                 'inspection_date' => '2026-10-20',
-                'inspector_name' => 'Material User',
+                'inspector_name' => 'QA/QC User',
                 'item_name' => 'Flow Pipe',
                 'heat_no' => $heat,
                 'result' => 'ACCEPTED',
-            ], ['Authorization' => "Bearer {$mat}"])->assertForbidden();
+            ], ['Authorization' => "Bearer {$this->token('qaqc')}"])->assertForbidden();
 
-            // Sanctum caches the resolved user per test process; clear it before
-            // switching role so the next token is actually evaluated.
             $this->app['auth']->forgetGuards();
-            $qc = $this->token('qaqc');
+            $qc = $this->token('material');
 
             $insp = $this->postJson('/api/material-inspections', [
                 'material_receiving_id' => $receiving->id,
@@ -1178,7 +1179,7 @@ class PcmContractTest extends TestCase
             $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], ['Authorization' => "Bearer {$mat}"])->assertOk();
 
             $this->app['auth']->forgetGuards();
-            $qc = $this->token('qaqc');
+            $qc = $this->token('material');
             $inspection = [
                 'material_receiving_id' => $receiving->id, 'report_no' => "MIR-QTY-{$suffix}",
                 'inspection_date' => '2026-11-20', 'inspector_name' => 'QC Inspector', 'item_name' => 'Qty Pipe',
@@ -1208,7 +1209,7 @@ class PcmContractTest extends TestCase
 
             // Re-saving the inspection keeps the returned qty in stock.
             $this->app['auth']->forgetGuards();
-            $qc = $this->token('qaqc');
+            $qc = $this->token('material');
             $this->putJson("/api/material-inspections/{$inspectionId}", ['notes' => 'Catatan revisi'], ['Authorization' => "Bearer {$qc}"])->assertOk();
             $this->assertSame(14.0, (float) $stock->fresh()->stock_in);
             $this->assertSame(10.0, (float) $stock->fresh()->balance);
@@ -1268,7 +1269,7 @@ class PcmContractTest extends TestCase
 
             $this->postJson("/api/material-receivings/{$receiving->id}/request-inspection", [], $auth)->assertOk();
             $this->app['auth']->forgetGuards();
-            $qc = $this->token('qaqc');
+            $qc = $this->token('material');
             $this->postJson('/api/material-inspections', [
                 'material_receiving_id' => $receiving->id, 'report_no' => "MIR-MST-{$suffix}", 'inspection_date' => '2026-11-20',
                 'inspector_name' => 'QC Inspector', 'item_name' => 'Master Pipe', 'heat_no' => "HT-MST-{$suffix}",
@@ -1444,7 +1445,7 @@ class PcmContractTest extends TestCase
             )->assertOk();
 
             $this->app['auth']->forgetGuards();
-            $qc = $this->token('qaqc');
+            $qc = $this->token('material');
 
             $insp = $this->postJson('/api/material-inspections', [
                 'material_receiving_id' => $receiving->id,
@@ -3554,7 +3555,7 @@ class PcmContractTest extends TestCase
                 'storage_type' => 'OPEN_YARD', 'storage_site' => 'WORKSHOP', 'storage_location' => 'Flow Yard', 'status' => 'REQUESTED',
                 'department_id' => Department::query()->where('code', 'MAT')->value('id'),
             ]);
-            $this->actAs('qaqc');
+            $this->actAs('material');
             $inspect = fn (array $data) => $this->postJson('/api/material-inspections', $data + [
                 'material_receiving_id' => $receiving->id, 'inspection_date' => '2026-12-02',
             ])->assertCreated()->json();

@@ -104,6 +104,11 @@ export const jointStatusOptions = (joint) => {
  */
 let fillerMaterialCache = null;
 
+/** Dipanggil setelah Filler List QA/QC menambah filler supaya pilihan baru langsung muncul. */
+export function clearFillerMaterialCache() {
+    fillerMaterialCache = null;
+}
+
 export async function loadFillerMaterials() {
     if (fillerMaterialCache) {
         return fillerMaterialCache;

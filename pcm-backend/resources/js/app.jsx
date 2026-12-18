@@ -13,8 +13,7 @@ import { LoginModal } from './components/LoginModal';
 import { OverviewTab } from './components/OverviewTab';
 import { EngineeringTab } from './components/EngineeringTab';
 import { MaterialTab } from './components/MaterialTab';
-import { FieldErectionTab } from './components/FieldErectionTab';
-import { ConstructionLayout } from './components/ConstructionLayout';
+import { FabricationWorkspace } from './components/construction/FabricationWorkspace';
 import { QaqcTab } from './components/QaqcTab';
 import { QcMasterList } from './components/qaqc/QcMasterList';
 import { TestPackageTab } from './components/TestPackageTab';
@@ -675,7 +674,8 @@ function App() {
                         />
                     )}
                     {activeTab === 'construction_fill' && (
-                        <FieldErectionTab
+                        <FabricationWorkspace
+                            mode="fill"
                             projects={projects}
                             joints={joints}
                             drawings={drawings}
@@ -683,12 +683,12 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            allowedWorkTypes={['FILL_WELD']}
-                            onReload={() => reloadWithToast('Status Fabrication Fill diperbarui')}
+                            onReload={() => reloadWithToast('Data Fabrication Fill diperbarui')}
                         />
                     )}
                     {activeTab === 'erection' && (
-                        <FieldErectionTab
+                        <FabricationWorkspace
+                            mode="erection"
                             projects={projects}
                             joints={joints}
                             drawings={drawings}
@@ -696,8 +696,7 @@ function App() {
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            allowedWorkTypes={['ASSEMBLY', 'BOLTED']}
-                            onReload={() => reloadWithToast('Status Field Erection diperbarui')}
+                            onReload={() => reloadWithToast('Data Field Erection diperbarui')}
                         />
                     )}
                     {activeTab === 'construction_project_list' && (
@@ -712,14 +711,16 @@ function App() {
                         />
                     )}
                     {activeTab === 'construction' && (
-                        <ConstructionLayout
+                        <FabricationWorkspace
+                            mode="shop"
                             projects={projects}
                             joints={joints}
+                            drawings={drawings}
                             user={user}
                             activeProjectId={activeProjectId}
                             onSetActiveProject={handleSetActiveProject}
                             onSelectTab={setActiveTab}
-                            onReload={() => reloadWithToast('Status Fabrication diperbarui')}
+                            onReload={() => reloadWithToast('Data Fabrication Shop diperbarui')}
                         />
                     )}
                     {activeTab === 'qaqc_project_list' && (

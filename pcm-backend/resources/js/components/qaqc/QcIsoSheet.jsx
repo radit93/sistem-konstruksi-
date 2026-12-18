@@ -10,7 +10,7 @@ import { QC_PAGE_SIZE, TablePagination } from './QcLayout';
 /**
  * Lembar QC satu isometrik, satu tahap per menu:
  * - check (Initial Check): QC mengecek tiap joint milik Engineer:
- *   Welder Stamp, Welding Type, Welding Method, Date, Result (Setujui / Tolak).
+ *   Welder Stamp, Welding Type, Welding Method, WPS, Date, Result (Setujui / Tolak).
  * - test (Post-Weld Test): Visual Date & Result, lalu RT / UT / PT / MT / PMI
  *   masing-masing Date & Result (satu joint bisa beberapa jenis sekaligus).
  * Inspector QC dipilih sekali di atas lembar (otomatis, tanpa kolom, bila master hanya berisi satu). Joint disimpan sekaligus lewat
@@ -73,6 +73,7 @@ const initialDraft = (row) => ({
         welder: row.welder || '',
         joint_type: row.joint_type || '',
         welding_process: row.welding_process || '',
+        wps: row.wps || '',
         date: localDate(),
         note: '',
     },
@@ -239,15 +240,16 @@ export function QcIsoSheet({ drawing, stage = 'check', canEdit, user = null, onC
     };
 
     const checkTable = () => (
-        <table className="table align-middle pcm-table mb-0" style={{ minWidth: '1060px' }}>
+        <table className="table align-middle pcm-table mb-0" style={{ minWidth: '1100px' }}>
             <thead>
                 <tr>
-                    <th scope="col" className="pcm-qc-sticky" style={{ width: '150px' }}><span className="pcm-th-title">Joint</span></th>
-                    <th scope="col" style={{ width: '170px' }}><span className="pcm-th-title">Welder Stamp</span></th>
-                    <th scope="col" style={{ width: '170px' }}><span className="pcm-th-title">Welding Type</span></th>
-                    <th scope="col" style={{ width: '190px' }}><span className="pcm-th-title">Welding Method</span></th>
+                    <th scope="col" className="pcm-qc-sticky" style={{ width: '140px' }}><span className="pcm-th-title">Joint</span></th>
+                    <th scope="col" style={{ width: '150px' }}><span className="pcm-th-title">Welder Stamp</span></th>
+                    <th scope="col" style={{ width: '150px' }}><span className="pcm-th-title">Welding Type</span></th>
+                    <th scope="col" style={{ width: '165px' }}><span className="pcm-th-title">Welding Method</span></th>
+                    <th scope="col" style={{ width: '155px' }}><span className="pcm-th-title">WPS</span></th>
                     <th scope="col" style={{ width: '178px', minWidth: '178px' }}><span className="pcm-th-title">Date</span></th>
-                    <th scope="col" style={{ width: '200px' }}><span className="pcm-th-title">Result</span></th>
+                    <th scope="col" style={{ width: '170px' }}><span className="pcm-th-title">Result</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -282,6 +284,11 @@ export function QcIsoSheet({ drawing, stage = 'check', canEdit, user = null, onC
                                 {editable ? (
                                     <SearchSelect inputId={id('method')} value={pre.welding_process ?? ''} onChange={(val) => setPre({ welding_process: val || '' })} options={options('welding_process')} placeholder={bolted ? '-' : 'Welding Method'} ariaLabel="Welding Method" disabled={bolted} emptyText="Belum ada Method" />
                                 ) : readText(row.welding_process)}
+                            </td>
+                            <td>
+                                {editable ? (
+                                    <SearchSelect inputId={id('wps')} value={pre.wps ?? ''} onChange={(val) => setPre({ wps: val || '' })} options={options('wps')} placeholder={bolted ? '-' : 'Pilih WPS'} ariaLabel="WPS" disabled={bolted} emptyText="Belum ada WPS" />
+                                ) : readText(row.wps)}
                             </td>
                             <td>
                                 {editable ? (

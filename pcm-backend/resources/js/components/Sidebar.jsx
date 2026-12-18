@@ -128,6 +128,24 @@ export function arrangeQaqcMenus(menus, allow) {
     return [...head, ...qc, ...references, ...menus.filter((m) => !placed.has(m.id))];
 }
 
+/**
+ * Susunan sidebar untuk role Fabrication (pelaksana joint tanpa izin
+ * Engineering, Material, atau QA/QC): Global Dashboard, grup Fabrication,
+ * Referensi (standar material), lalu menu lintas departemen. Sama dengan
+ * pola QA/QC: menu kerja di atas, referensi di bawahnya.
+ */
+export function arrangeFabricationMenus(menus, allow) {
+    const isFabricationRole = allow('joint.write') && !allow('drawing.view') && !allow('stock.view') && !allow('inspection.view');
+    if (!isFabricationRole) return menus;
+
+    const head = menus.filter((m) => m.id === 'overview');
+    const work = menus.filter((m) => m.group === 'Fabrication');
+    const references = menus.filter((m) => REFERENCE_MENU_IDS.includes(m.id)).map((m) => ({ ...m, group: 'Referensi' }));
+    const placed = new Set([...head, ...work, ...references].map((m) => m.id));
+
+    return [...head, ...work, ...references, ...menus.filter((m) => !placed.has(m.id))];
+}
+
 // Satu menu = satu layar. Visibilitas ditentukan izin dari database.
 export const ROLE_SIDEBAR_MENUS = [
     {
@@ -148,7 +166,7 @@ export const ROLE_SIDEBAR_MENUS = [
         label: 'Initial Check',
         perm: 'inspection.view',
         group: 'QA-QC Inspection',
-        desc: 'Cek joint Engineer: Welder Stamp, Welding Type, Welding Method'
+        desc: 'Cek joint Engineer: Welder Stamp, Welding Type, Welding Method, WPS'
     },
     {
         id: 'qaqc_test',
@@ -361,7 +379,7 @@ export const ROLE_SIDEBAR_MENUS = [
         perm: 'joint.view',
         group: 'Fabrication',
         ownerPerm: 'joint.write',
-        desc: 'Fabrikasi spool, fit-up QC, dan repair tracking per project'
+        desc: 'Pengelasan joint shop per isometrik setelah Initial Check QA/QC'
     },
     {
         id: 'construction_fill',
@@ -554,11 +572,11 @@ export function Sidebar({
         return { ...menu, children };
     };
 
-    let displayedMenus = arrangeQaqcMenus(ROLE_SIDEBAR_MENUS
+    let displayedMenus = arrangeFabricationMenus(arrangeQaqcMenus(ROLE_SIDEBAR_MENUS
         .filter((menu) => (menu.anyOf ? menu.anyOf.some(allow) : allow(menu.perm)))
         .filter((menu) => passesOwnerScope(menu, user, permissions))
         .map(filterMenuChildren)
-        .filter((menu) => !Array.isArray(menu.children) || menu.children.length > 0), allow);
+        .filter((menu) => !Array.isArray(menu.children) || menu.children.length > 0), allow), allow);
 
     // Untuk superadmin: susun menu utama dan administrasi secara ringkas.
     // Dropdown departemen ditaruh langsung di dalam menu sidebar, tepat di bawah Departments.

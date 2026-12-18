@@ -1,11 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ProjectPageHead, SectionHeader } from '../ui/PageLayout';
-import { PcmSelect } from '../SearchSelect';
+import React, { useEffect, useRef } from 'react';
 
 /**
  * Potongan UI bersama layar Fabrication (Fabrication Shop, Fabrication
- * Fill, Field Erection). Mengikuti acuan Engineering: chip status, modal
- * yang bisa ditutup lewat tombol, Esc, dan klik backdrop (STAGE.md bagian 5).
+ * Fill, Field Erection): chip status, alasan repair, dan modal yang bisa
+ * ditutup lewat tombol, Esc, dan klik backdrop (STAGE.md bagian 5).
  */
 
 /** Warna status hanya untuk status mutu sungguhan; tahap kerja tetap netral. */
@@ -107,113 +105,6 @@ export function RepairReasonPanel({ joint, formatDate = (value) => value || '-' 
     );
 }
 
-/**
- * Filter per isometrik (drawing_no) untuk layar Fabrication. Pilihan diambil
- * dari joint yang memang ada di layar ini, lengkap dengan jumlah joint-nya.
- * Mengembalikan joint yang sudah tersaring supaya tabel, kartu ringkasan, dan
- * export CSV memakai data yang sama.
- */
-export function useIsoFilter(items) {
-    const [iso, setIso] = useState('');
-
-    const options = useMemo(() => {
-        const counts = new Map();
-        (items || []).forEach((joint) => {
-            const key = joint.drawing_no || '';
-            if (key) counts.set(key, (counts.get(key) || 0) + 1);
-        });
-        return [...counts.entries()]
-            .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-            .map(([value, count]) => ({ value, count }));
-    }, [items]);
-
-    // Isometrik yang sudah tidak ada (mis. setelah reload) kembali ke "semua".
-    const active = options.some((option) => option.value === iso) ? iso : '';
-
-    const scoped = useMemo(
-        () => (active ? (items || []).filter((joint) => joint.drawing_no === active) : (items || [])),
-        [items, active]
-    );
-
-    return { iso: active, setIso, options, scoped };
-}
-
-export function IsoFilter({ iso, setIso, options, total }) {
-    return (
-        <PcmSelect
-            className="pcm-jointbar__iso"
-            value={iso}
-            onChange={(e) => setIso(e.target.value)}
-            ariaLabel="Filter ISO drawing"
-        >
-            <option value="">All ISO ({total})</option>
-            {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                    {option.value} ({option.count})
-                </option>
-            ))}
-        </PcmSelect>
-    );
-}
-
-function IconSearch() {
-    return (
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-            <circle cx="11" cy="11" r="8" />
-            <path d="M21 21l-4.35-4.35" />
-        </svg>
-    );
-}
-
-/**
- * Toolbar seragam untuk Fabrication Shop, Fabrication Fill, dan Field
- * Erection: cari, filter isometrik, dan jumlah joint. Ukuran kontrol tetap
- * (tinggi 40px, dropdown 17rem) seperti toolbar Welding Map Engineering,
- * jadi tidak bergeser saat pilihan atau angka berubah.
- */
-export function JointToolbar({ search, setSearch, searchLabel, isoFilter, total, shown }) {
-    return (
-        <div className="pcm-toolbar pcm-jointbar mb-3">
-            <div className="pcm-search pcm-jointbar__search">
-                <span className="pcm-search__icon"><IconSearch /></span>
-                <input
-                    type="search"
-                    className="form-control form-control-sm pcm-filter-input"
-                    placeholder="Cari drawing, line, spool, seq, welder, atau komponen"
-                    aria-label={searchLabel}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                />
-            </div>
-            <IsoFilter {...isoFilter} total={total} />
-            <span className="pcm-count pcm-jointbar__count" aria-live="polite">
-                <strong>{shown}</strong> / {total} joint
-            </span>
-        </div>
-    );
-}
-
-/**
- * Kepala halaman Fabrication, pola sama dengan HSE: kartu project navy, lalu
- * judul seksi dengan tombol aksi di kanan.
- */
-export function ConstructionPageHeader({ title, description, project, actions = null }) {
-    return (
-        <>
-            <ProjectPageHead
-                module="Fabrication"
-                section={title}
-                project={project}
-                note="Data joint terkunci ke project ini. Ganti lewat Project List."
-            />
-            <SectionHeader title={title} description={description}>
-                {actions}
-            </SectionHeader>
-        </>
-    );
-}
-
 // Modal yang sedang terbuka, urut dari bawah ke atas. Esc hanya menutup modal
 // paling atas.
 const openModals = [];
@@ -245,7 +136,7 @@ function useEscapeToClose(onClose) {
  * Modal form joint. Dipasang hanya saat terbuka; tutup lewat tombol,
  * Esc, atau klik backdrop.
  */
-export function JointModal({ title, subtitle, error, onClose, onSubmit, submitting, submitLabel, submitDisabled = false, children }) {
+export function JointModal({ title, subtitle, error, onClose, onSubmit, submitting = false, submitLabel = 'Simpan', submitDisabled = false, footer = null, children }) {
     useEscapeToClose(onClose);
 
     return (
@@ -272,10 +163,15 @@ export function JointModal({ title, subtitle, error, onClose, onSubmit, submitti
                         {children}
                     </div>
                     <div className="modal-footer">
-                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Batal</button>
-                        <button type="submit" disabled={submitting || submitDisabled} className="btn btn-primary btn-sm">
-                            {submitting ? 'Menyimpan...' : submitLabel}
-                        </button>
+                        {footer || (
+                            <>
+                                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={submitting}>Batal</button>
+                                <button type="submit" disabled={submitting || submitDisabled} className="btn btn-primary btn-sm">
+                                    {submitting && <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />}
+                                    {submitLabel}
+                                </button>
+                            </>
+                        )}
                     </div>
                 </form>
             </div>

@@ -26,7 +26,7 @@ export const qcStageOf = (joint) => {
 /** "Sheet 1 of 5" ditulis ringkas "1 of 5", sama dengan tabel Isometric Drawing Engineering dan Excel. */
 const sheetLabel = (sheet) => String(sheet || '').replace(/^\s*sheet\s*/i, '').trim();
 
-function ProgressBar({ value, total, label, tone = 'primary' }) {
+export function ProgressBar({ value, total, label, tone = 'primary' }) {
     const pct = total > 0 ? Math.round((value / total) * 100) : 0;
     return (
         <div

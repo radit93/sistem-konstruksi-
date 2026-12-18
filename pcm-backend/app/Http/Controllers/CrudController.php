@@ -4468,6 +4468,7 @@ class CrudController extends Controller
             'rows.*.pre.joint_type' => ['nullable', 'in:'.implode(',', self::QC_JOINT_TYPES)],
             'rows.*.pre.welder' => ['nullable', 'string', 'max:64'],
             'rows.*.pre.welding_process' => ['nullable', 'string', 'max:64'],
+            'rows.*.pre.wps' => ['nullable', 'string', 'max:64'],
             'rows.*.pre.inspector' => ['required_with:rows.*.pre', 'string', 'max:64'],
             'rows.*.pre.date' => ['required_with:rows.*.pre', 'date'],
             'rows.*.pre.note' => ['nullable', 'string', 'max:255'],
@@ -4576,6 +4577,11 @@ class CrudController extends Controller
             'welder' => ($pre['welder'] ?? null) ?: null,
             'welding_process' => ($pre['welding_process'] ?? null) ?: null,
         ];
+        // WPS milik QA/QC sejak Fabrication hanya membaca (2026-12-17); klien lama yang
+        // tidak mengirim kunci ini tidak mengosongkan WPS yang sudah ada.
+        if (array_key_exists('wps', $pre)) {
+            $welding['wps'] = $isBolted ? null : (($pre['wps'] ?? null) ?: null);
+        }
         if ($approved && ! $isBolted) {
             $missing = array_filter([
                 'pre.welder' => $welding['welder'] ? null : 'Pilih Welder Stamp.',
@@ -4681,6 +4687,7 @@ class CrudController extends Controller
                 'joint_type' => $joint->joint_type,
                 'welder' => $joint->welder,
                 'welding_process' => $joint->welding_process,
+                'wps' => $joint->wps,
                 'fit_date' => $date($joint->fit_date),
                 'weld_date' => $date($joint->weld_date),
                 'fitup_qc_status' => $joint->fitup_qc_status,

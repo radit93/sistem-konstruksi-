@@ -65,6 +65,31 @@ class QcSheetTest extends TestCase
         });
     }
 
+    public function test_qc_sets_the_wps_in_initial_check(): void
+    {
+        $this->rolledBack(function () {
+            [$drawing, $joint] = $this->makeJoint();
+            SystemParameter::create(['category' => 'wps', 'code' => 'WPS-QC1', 'name' => 'WPS-QC1', 'is_active' => true]);
+            $joint->update(['wps' => 'WPS-LAMA']);
+            $this->actAs('qaqc');
+            $url = "/api/drawings/{$drawing->id}/qc-sheet";
+
+            // WPS harus terdaftar di WPS List.
+            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'pre' => $this->pre(['wps' => 'WPS-ASAL'])]]])
+                ->assertStatus(422)->assertJsonValidationErrors('rows.0.pre.wps');
+
+            // Tanpa kunci wps (klien lama), WPS yang sudah ada tidak dikosongkan.
+            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'pre' => $this->pre(['decision' => 'REJECTED', 'note' => 'Bevel'])]]])
+                ->assertOk()->assertJsonPath('rows.0.wps', 'WPS-LAMA');
+
+            $this->putJson($url, ['rows' => [['joint_id' => $joint->id, 'pre' => $this->pre(['wps' => 'WPS-QC1'])]]])
+                ->assertOk()
+                ->assertJsonPath('rows.0.stage', 'weld')
+                ->assertJsonPath('rows.0.wps', 'WPS-QC1');
+            $this->assertSame('WPS-QC1', $joint->fresh()->wps);
+        });
+    }
+
     public function test_qc_records_visual_and_ndt_after_welding(): void
     {
         $this->rolledBack(function () {

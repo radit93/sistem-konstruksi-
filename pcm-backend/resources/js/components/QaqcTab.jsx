@@ -21,7 +21,7 @@ const STATUS_RANK = {
 
 /** Field joint yang dikirim balik lembar QC; ditempel ke daftar joint supaya progres langsung berubah. */
 const QC_PATCH_FIELDS = [
-    'status', 'joint_type', 'welder', 'welding_process', 'fit_date', 'weld_date', 'fitup_qc_status',
+    'status', 'joint_type', 'welder', 'welding_process', 'wps', 'fit_date', 'weld_date', 'fitup_qc_status',
     'fitup_qc_note', 'fitup_inspector', 'fitup_inspection_date', 'ndt_required', 'repair_no',
 ];
 

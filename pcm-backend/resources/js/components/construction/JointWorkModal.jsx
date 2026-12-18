@@ -35,8 +35,8 @@ const formFromJoint = (joint) => FAB_FIELDS.reduce((acc, field) => {
 
 function ReadValue({ label, value, mono = true }) {
     return (
-        <div className="col-6 col-md-4">
-            <div className="pcm-cell-sub mb-1">{label}</div>
+        <div className="col-6 col-md-4 col-lg-2">
+            <div className="pcm-cell-sub small">{label}</div>
             <div className={`fw-semibold text-truncate${mono ? ' pcm-code' : ''}`} style={{ color: 'var(--pcm-ink)' }} title={value || undefined}>{value || '-'}</div>
         </div>
     );
@@ -142,8 +142,8 @@ export function JointWorkModal({ joint, masters, modeTitle, onClose, onSaved }) 
             <RepairReasonPanel joint={joint} formatDate={formatDateId} />
 
             <div className="pcm-form-section">
-                <span className="pcm-form-section__title">DATA DARI QA/QC</span>
-                <div className="row g-3">
+                <span className="pcm-form-section__title" title="Diisi QA/QC lewat Initial Check, hanya bisa dibaca">DATA DARI QA/QC</span>
+                <div className="row g-2">
                     {!bolted && <ReadValue label="Welder Stamp" value={joint.welder} />}
                     {!bolted && <ReadValue label="Welding Method" value={joint.welding_process} />}
                     {!bolted && <ReadValue label="WPS" value={joint.wps} />}
@@ -156,7 +156,6 @@ export function JointWorkModal({ joint, masters, modeTitle, onClose, onSaved }) 
                         Checklist fit-up: {checks.map(([field, label]) => `${label} ${joint[field]}`).join(' · ')}
                     </div>
                 )}
-                <small className="pcm-cell-sub d-block mt-2">Diubah oleh QA/QC lewat Initial Check.</small>
             </div>
 
             {bolted ? (
@@ -170,12 +169,12 @@ export function JointWorkModal({ joint, masters, modeTitle, onClose, onSaved }) 
                 <div className="pcm-form-section mt-3">
                     <span className="pcm-form-section__title">PENGELASAN</span>
                     <div className="row g-3">
-                        <div className="col-12 col-md-6">
+                        <div className="col-12 col-md-6 col-lg-3">
                             <Field label="Tanggal Pengelasan" htmlFor="fab-weld-date" required={stage === 'ready'}>
                                 <DateField id="fab-weld-date" label="Tanggal Pengelasan" value={form.weld_date} onChange={set('weld_date')} min={toDateInput(joint.fit_date) || undefined} />
                             </Field>
                         </div>
-                        <div className="col-12 col-md-6">
+                        <div className="col-12 col-md-6 col-lg-3">
                             <Field label="Filler Material" htmlFor="fab-filler">
                                 <PcmSelect id="fab-filler" value={form.filler_material} onChange={set('filler_material')} ariaLabel="Filler Material" emptyText="Belum ada Filler di Filler List QA/QC">
                                     <option value="">Pilih Filler Material</option>
@@ -183,14 +182,14 @@ export function JointWorkModal({ joint, masters, modeTitle, onClose, onSaved }) 
                                 </PcmSelect>
                             </Field>
                         </div>
-                        <div className="col-6">
+                        <div className="col-6 col-lg-3">
                             <Field label="Preheat (°C)" htmlFor="fab-preheat">
-                                <input id="fab-preheat" type="text" inputMode="decimal" className="form-control" placeholder="Isi Suhu Preheat" value={form.preheat} onChange={set('preheat')} />
+                                <input id="fab-preheat" type="text" inputMode="decimal" className="form-control" placeholder="Isi Preheat" value={form.preheat} onChange={set('preheat')} />
                             </Field>
                         </div>
-                        <div className="col-6">
-                            <Field label="Suhu Interpass (°C)" htmlFor="fab-interpass">
-                                <input id="fab-interpass" type="text" inputMode="decimal" className="form-control" placeholder="Isi Suhu Interpass" value={form.interpass_temperature} onChange={set('interpass_temperature')} />
+                        <div className="col-6 col-lg-3">
+                            <Field label="Interpass (°C)" htmlFor="fab-interpass">
+                                <input id="fab-interpass" type="text" inputMode="decimal" className="form-control" placeholder="Isi Interpass" value={form.interpass_temperature} onChange={set('interpass_temperature')} />
                             </Field>
                         </div>
                         <div className="col-12">

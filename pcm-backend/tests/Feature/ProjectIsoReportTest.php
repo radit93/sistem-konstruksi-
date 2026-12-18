@@ -187,6 +187,33 @@ class ProjectIsoReportTest extends TestCase
         });
     }
 
+    public function test_fabrication_downloads_report_with_its_welding_data(): void
+    {
+        $this->rolledBack(function () {
+            [$project, $first] = $this->makeProject();
+            Joint::query()->where('project_id', $project->id)->where('drawing_no', $first->drawing_no)->where('seq', 1)->update([
+                'shop_field' => 'Field', 'erection_type' => 'FILL_WELD', 'filler_material' => 'ER70S-IR',
+                'preheat' => '100', 'interpass_temperature' => '250', 'construction_remarks' => 'Las ulang root IR',
+            ]);
+
+            $this->actAs('fabrication');
+            $row = collect(collect($this->getJson("/api/projects/{$project->id}/iso-report")->assertOk()->json('drawings'))
+                ->firstWhere('drawing_no', $first->drawing_no)['joints'])->firstWhere('joint_no', 'J-01');
+            $this->assertSame(['Fill Weld', 'ER70S-IR', '100', '250', 'Las ulang root IR'], [
+                $row['work_type'], $row['filler_material'], (string) $row['preheat'], (string) $row['interpass_temperature'], $row['construction_remarks'],
+            ]);
+
+            $response = $this->get("/api/projects/{$project->id}/iso-report/excel")->assertOk();
+            $file = tempnam(sys_get_temp_dir(), 'isorep').'.xlsx';
+            file_put_contents($file, $response->getContent());
+            $cells = collect(IOFactory::load($file)->getSheet(0)->toArray(null, false, false))->flatten()->filter()->map(fn ($value) => (string) $value);
+            unlink($file);
+            foreach (['Work Type', 'Filler', 'Fabrication Remarks', 'Fill Weld', 'ER70S-IR', 'Las ulang root IR'] as $expected) {
+                $this->assertContains($expected, $cells->all());
+            }
+        });
+    }
+
     public function test_report_requires_drawing_read_access(): void
     {
         $this->rolledBack(function () {

@@ -149,7 +149,7 @@ export function JointModal({ title, subtitle, error, onClose, onSubmit, submitti
                 if (event.target === event.currentTarget) onClose();
             }}
         >
-            <div className="modal-dialog modal-lg modal-dialog-centered">
+            <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <form className="modal-content" onSubmit={onSubmit}>
                     <div className="modal-header">
                         <div>

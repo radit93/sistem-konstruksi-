@@ -51,6 +51,7 @@ class ProjectIsoExcelExport
         ['Joint', 'Joint No', 'joint_no', 8, 10],
         ['Joint', 'Connection', 'connection', 18, 32],
         ['Joint', 'Shop / Field', 'location', 7, 9],
+        ['Joint', 'Work Type', 'work_type', 8, 12],
         ['Joint', 'Type', 'joint_type', 6, 9],
         ['Joint', 'Dia (inch)', 'dia_inch', 7, 9],
         ['Material A', 'Item', 'mat_a_item', 9, 20],
@@ -69,6 +70,10 @@ class ProjectIsoExcelExport
         ['Fit-up', 'QC Check Date', 'fitup_inspection_date', 11, 11],
         ['Welding', 'Welder', 'welder', 8, 14],
         ['Welding', 'Welding Date', 'weld_date', 11, 11],
+        ['Welding', 'Filler', 'filler_material', 8, 16],
+        ['Welding', 'Preheat (°C)', 'preheat', 8, 10],
+        ['Welding', 'Interpass (°C)', 'interpass_temperature', 9, 11],
+        ['Welding', 'Fabrication Remarks', 'construction_remarks', 12, 36],
         ['Visual (VT)', 'Result', 'visual_result', 7, 9],
         ['Visual (VT)', 'Date', 'visual_date', 11, 11],
         ['Visual (VT)', 'Report No', 'visual_report', 10, 22],
@@ -90,6 +95,8 @@ class ProjectIsoExcelExport
         ['PMI', 'Report No', 'ndt_pmi_report', 10, 22],
         ['Repair', 'No', 'repair_no', 7, 10],
         ['Repair', 'Defect', 'repair_defect', 9, 30],
+        ['Repair', 'Method', 'repair_method', 8, 20],
+        ['Repair', 'Date', 'repair_date', 11, 11],
         ['Repair', 'Status', 'repair_status', 8, 10],
         ['Test Package', 'No', 'test_package', 8, 18],
         ['Test Package', 'Status', 'test_package_status', 8, 14],
@@ -98,7 +105,7 @@ class ProjectIsoExcelExport
 
     private const DATE_KEYS = [
         'fit_date', 'fitup_inspection_date', 'weld_date', 'visual_date',
-        'ndt_rt_date', 'ndt_ut_date', 'ndt_pt_date', 'ndt_mt_date', 'ndt_pmi_date',
+        'ndt_rt_date', 'ndt_ut_date', 'ndt_pt_date', 'ndt_mt_date', 'ndt_pmi_date', 'repair_date',
     ];
 
     /** Status joint ditampilkan dalam kata yang mudah dibaca. */

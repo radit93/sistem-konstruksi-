@@ -29,6 +29,9 @@ class ProjectIsoReport
     /** Jenis pemeriksaan sesudah las yang dipilih QC di lembar QC (PMI ikut, walau bukan NDT murni). */
     public const NDT_KINDS = ['RT', 'UT', 'PT', 'MT', 'PMI'];
 
+    /** Jenis pekerjaan joint lapangan (sama dengan menu Fabrication Fill / Field Erection). */
+    public const WORK_TYPES = ['FILL_WELD' => 'Fill Weld', 'ASSEMBLY' => 'Assembly', 'BOLTED' => 'Bolted'];
+
     /** Masa berlaku link berkas ISO di laporan Excel (hari). */
     public const FILE_LINK_DAYS = 30;
 
@@ -200,8 +203,13 @@ class ProjectIsoReport
             'fitup_qc_status' => $joint?->fitup_qc_status ?? ($this->rankOf($status) >= self::STATUS_RANK['FITUP_OK'] ? 'APPROVED' : null),
             'fitup_inspector' => $joint?->fitup_inspector,
             'fitup_inspection_date' => $date($joint?->fitup_inspection_date),
+            'work_type' => self::WORK_TYPES[$joint?->erection_type] ?? null,
             'welder' => $joint?->welder,
             'weld_date' => $date($joint?->weld_date),
+            'filler_material' => $joint?->filler_material,
+            'preheat' => $joint?->preheat,
+            'interpass_temperature' => $joint?->interpass_temperature,
+            'construction_remarks' => $joint?->construction_remarks,
             'visual_result' => $visual?->result,
             'visual_date' => $date($visual?->insp_date),
             'visual_report' => $visual?->report_no,
@@ -209,6 +217,8 @@ class ProjectIsoReport
         ] + $ndt + [
             'repair_no' => $joint?->repair_no,
             'repair_defect' => $joint?->repair_defect,
+            'repair_method' => $joint?->repair_method,
+            'repair_date' => $date($joint?->repair_date),
             'repair_status' => $joint?->repair_no ? ($joint->repair_status ?: 'OPEN') : null,
             'test_package' => $joint ? $joint->testPackages->pluck('pkg_no')->filter()->implode(', ') : '',
             'test_package_status' => $joint ? $joint->testPackages->pluck('status')->filter()->implode(', ') : '',

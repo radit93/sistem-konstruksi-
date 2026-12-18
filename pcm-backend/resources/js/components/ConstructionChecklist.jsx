@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { localDate, toDateInput } from '../dates';
 import { PcmSelect } from './SearchSelect';
 
 /**
- * Data joint bersama: format spec/size, export CSV Fabrication, dan master
+ * Data joint bersama: format spec/size dan master
  * (Welder, WPS, Proses Las, Inspector QC, Filler) yang dipakai Fabrication,
  * QA/QC, dan Admin.
  */
@@ -31,37 +30,6 @@ export const formatJointSpec = (j) => {
     if (size) parts.push(size);
     return parts.join(' · ');
 };
-
-export const repairStatusOf = (joint) => {
-    if (!joint?.repair_no) return '';
-    return joint.repair_status || 'OPEN';
-};
-
-/** Isi CSV unduhan data Fabrication (Shop / Fill / Field Erection). */
-export const constructionExportRows = (items, title = 'Data Fabrication') => {
-    const header = ['Drawing No', 'Line No', 'Spool No', 'Seq', 'Komponen', 'Spec & Size', 'Welder', 'WPS', 'Tgl Fit-up', 'Tgl Weld', 'Status', 'No. Repair', 'Status Repair', 'Defect', 'Metode Repair', 'Welder Repair', 'Tgl Repair'];
-    const body = (items || []).map(j => ([
-        j.drawing_no || '', j.line_no || '', j.spool_no || '', j.seq || '',
-        `${j.item_a || ''} -> ${j.item_b || ''}`.trim(), formatJointSpec(j),
-        j.welder || '', j.wps || '', toDateInput(j.fit_date), toDateInput(j.weld_date), j.status || '',
-        j.repair_no || '', j.repair_no ? repairStatusOf(j) : '',
-        j.repair_defect || '', j.repair_method || '', j.repair_welder || '', toDateInput(j.repair_date)
-    ]));
-    const stamp = localDate();
-    const lines = [`${title}; diekspor ${stamp}`, header.join(','), ...body.map(row => row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(','))];
-    return lines.join('\n');
-};
-
-export function downloadConstructionCsv(items, filename, title) {
-    const csv = constructionExportRows(items, title);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
-}
 
 /**
  * Filler material diambil dari master Material Standard kategori Consumable

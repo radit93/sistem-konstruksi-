@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { ProjectGuard } from '../ProjectGuard';
 import { QcEngineeringHeader, QcPrimaryButton, QcSearch } from '../qaqc/QcLayout';
-import { downloadConstructionCsv, useJointMasters } from '../ConstructionChecklist';
+import { useJointMasters } from '../ConstructionChecklist';
 import { FabricationIsoList } from './FabricationIsoList';
 import { FabricationJointTable } from './FabricationJointTable';
 import { JointWorkModal } from './JointWorkModal';
@@ -27,6 +28,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
     const [editing, setEditing] = useState(null);
     const [adding, setAdding] = useState(false);
     const [patches, setPatches] = useState({});
+    const [reportBusy, setReportBusy] = useState(false);
 
     // Ganti menu atau project: kembali ke daftar ISO.
     useEffect(() => {
@@ -102,14 +104,30 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
         setView('joints');
     };
 
-    const exportButton = (rows) => (
+    /** Laporan project per ISO: Excel yang sama dengan Engineering dan QA/QC, termasuk isian Fabrication. */
+    const downloadReport = async () => {
+        setReportBusy(true);
+        try {
+            const { blob, filename } = await api.fetchFile(`/projects/${activeProjectId}/iso-report/excel`, `ISO_Report_${activeProjectId}.xlsx`);
+            api.saveBlob(blob, filename);
+        } catch (err) {
+            notify(err.message || 'Gagal membuat laporan Excel project.');
+        } finally {
+            setReportBusy(false);
+        }
+    };
+
+    const reportButton = (
         <button
             type="button"
-            className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap"
-            onClick={() => downloadConstructionCsv(rows, config.csv, `Data ${config.title}`)}
-            disabled={rows.length === 0}
+            className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-2"
+            onClick={downloadReport}
+            disabled={reportBusy}
+            aria-busy={reportBusy}
+            title="Unduh laporan ISO project ke Excel (Engineering, QA-QC, dan Fabrication)"
         >
-            Export CSV
+            {reportBusy && <span className="spinner-border spinner-border-sm" aria-hidden="true" />}
+            {reportBusy ? 'Membuat Excel...' : 'Laporan Project'}
         </button>
     );
     const addButton = canAdd && <QcPrimaryButton onClick={() => setAdding(true)}>+ Tambah Joint</QcPrimaryButton>;
@@ -136,7 +154,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                         <button type="button" className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap" onClick={() => openIso(null)}>
                             Semua Joint
                         </button>
-                        {exportButton(modeJoints)}
+                        {reportButton}
                         {addButton}
                     </div>
                     <FabricationIsoList items={isoItems} onOpen={openIso} />
@@ -152,9 +170,9 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                     onEdit={setEditing}
                     onBack={() => setView('iso')}
                     emptyText={config.emptyText}
-                    renderActions={(rows) => (
+                    renderActions={() => (
                         <>
-                            {exportButton(rows)}
+                            {reportButton}
                             {addButton}
                         </>
                     )}

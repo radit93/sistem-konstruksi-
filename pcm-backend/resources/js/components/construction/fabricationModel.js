@@ -23,7 +23,6 @@ export const FAB_MODES = {
     shop: {
         title: 'Fabrication Shop',
         badge: 'FABRICATION SHOP',
-        csv: 'fabrication-shop.csv',
         workTypes: [],
         includes: (joint) => isShop(joint),
         emptyText: 'Belum ada joint shop weld. Joint dibuat otomatis dari Welding Map Engineering.',
@@ -31,7 +30,6 @@ export const FAB_MODES = {
     fill: {
         title: 'Fabrication Fill',
         badge: 'FABRICATION FILL',
-        csv: 'fabrication-fill.csv',
         workTypes: ['FILL_WELD'],
         includes: (joint) => isField(joint) && joint.erection_type === 'FILL_WELD',
         emptyText: 'Belum ada joint fill weld. Tambahkan lewat tombol Tambah Joint.',
@@ -39,7 +37,6 @@ export const FAB_MODES = {
     erection: {
         title: 'Field Erection',
         badge: 'FIELD ERECTION',
-        csv: 'field-erection.csv',
         workTypes: ['ASSEMBLY', 'BOLTED'],
         includes: (joint) => isField(joint) && ['ASSEMBLY', 'BOLTED'].includes(joint.erection_type),
         emptyText: 'Belum ada joint assembly atau bolted. Tambahkan lewat tombol Tambah Joint.',

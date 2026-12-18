@@ -34,12 +34,13 @@ const naturalSort = (a, b) => a.localeCompare(b, undefined, { numeric: true });
  *   isoLabels: Record<string, { title: string, option: string, sub: string, drawingId: number|null }>,
  *   canEdit: boolean,
  *   onOpen: (joint: object) => void,
+ *   onEdit: (joint: object) => void,
  *   onBack: () => void,
  *   renderActions: (filtered: object[]) => React.ReactNode,
  *   emptyText: string,
  * }} props
  */
-export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, canEdit, onOpen, onBack, renderActions, emptyText }) {
+export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, canEdit, onOpen, onEdit, onBack, renderActions, emptyText }) {
     const [spool, setSpool] = useState('');
     const [stage, setStage] = useState('');
     const [search, setSearch] = useState('');
@@ -175,7 +176,7 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, can
                                         <td className="text-center text-nowrap pcm-action-cell" onClick={(event) => event.stopPropagation()}>
                                             <ActionGroup>
                                                 {canEdit && !locked ? (
-                                                    <EditAction onClick={() => onOpen(joint)} title="Isi data pengelasan dan repair" />
+                                                    <EditAction onClick={() => onEdit(joint)} title="Isi data pengelasan dan repair" />
                                                 ) : (
                                                     <span className="pcm-cell-sub" title={locked ? 'Menunggu Initial Check QA/QC' : undefined}>-</span>
                                                 )}

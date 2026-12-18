@@ -7,6 +7,7 @@ import { useJointMasters } from '../ConstructionChecklist';
 import { FabricationIsoList } from './FabricationIsoList';
 import { FabricationJointTable } from './FabricationJointTable';
 import { JointWorkModal } from './JointWorkModal';
+import { JointDetailModal } from './JointDetailModal';
 import { AddFieldJointModal } from './AddFieldJointModal';
 import { drawingKey, emptyFabStats, fabStageOf, fabStats, FAB_MODES, sheetLabel } from './fabricationModel';
 import { jointDrawingResolver } from '../drawingRef';
@@ -26,6 +27,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
     const [view, setView] = useState('iso'); // 'iso' | 'joints'
     const [iso, setIso] = useState('');
     const [isoSearch, setIsoSearch] = useState('');
+    const [viewing, setViewing] = useState(null);
     const [editing, setEditing] = useState(null);
     const [adding, setAdding] = useState(false);
     const [patches, setPatches] = useState({});
@@ -91,6 +93,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
             title: drawing.drawing_no,
             option: sheet ? `${drawing.drawing_no} · ${sheet}` : drawing.drawing_no,
             sub: [drawing.line_no, sheet ? `Sheet ${sheet}` : null].filter(Boolean).join(' · '),
+            sheet: sheet ? `Sheet ${sheet}` : '',
             drawingId: drawing.unregistered ? null : drawing.id,
         }];
     })), [isoItems]);
@@ -180,7 +183,8 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                     onIsoChange={setIso}
                     isoLabels={isoLabels}
                     canEdit={canEdit}
-                    onOpen={setEditing}
+                    onOpen={setViewing}
+                    onEdit={setEditing}
                     onBack={() => setView('iso')}
                     emptyText={config.emptyText}
                     renderActions={() => (
@@ -192,17 +196,29 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                 />
             )}
 
+            {viewing && !editing && (
+                <JointDetailModal
+                    joint={viewing}
+                    isoText={isoLabels[viewing.iso_key]?.title || viewing.drawing_no}
+                    sheetText={isoLabels[viewing.iso_key]?.sheet || ''}
+                    modeTitle={config.title}
+                    canWork={canEdit && fabStageOf(viewing) !== 'qc'}
+                    onWork={() => setEditing(viewing)}
+                    onClose={() => setViewing(null)}
+                />
+            )}
+
             {editing && (
                 <JointWorkModal
                     joint={editing}
                     masters={masters}
                     modeTitle={config.title}
                     isoText={isoLabels[editing.iso_key]?.option || editing.drawing_no}
-                    readOnly={!canEdit || fabStageOf(editing) === 'qc'}
                     onClose={() => setEditing(null)}
                     onSaved={(updated) => {
                         if (updated) setPatches((prev) => ({ ...prev, [updated.id]: updated }));
                         setEditing(null);
+                        setViewing(null);
                         onReload?.();
                     }}
                 />

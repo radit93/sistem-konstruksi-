@@ -5,20 +5,11 @@ import { PcmSelect } from '../SearchSelect';
 import { DateField } from '../engineering/DrawingJointSheet';
 import { loadFillerMaterials, MasterSelect } from '../ConstructionChecklist';
 import { JointModal, RepairReasonPanel } from './jointUi';
-import { erectionTypeLabel, fabStageChip, fabStageOf, isBoltedJoint, jointLabel } from './fabricationModel';
-import { formatJointSpec } from '../ConstructionChecklist';
+import { erectionTypeLabel, fabStageOf, isBoltedJoint, jointLabel } from './fabricationModel';
 
 /** Kolom yang diisi Fabrication. Kolom lain (welder, WPS, fit-up) milik QA/QC. */
 const FAB_FIELDS = ['weld_date', 'filler_material', 'preheat', 'interpass_temperature', 'construction_remarks',
     'repair_status', 'repair_method', 'repair_welder', 'repair_date', 'repair_remarks'];
-
-const FITUP_CHECKS = [
-    ['fitup_alignment', 'Alignment'],
-    ['fitup_root_gap', 'Root Gap'],
-    ['fitup_bevel', 'Bevel'],
-    ['fitup_hi_low', 'Hi-Lo'],
-    ['fitup_tack_weld', 'Tack Weld'],
-];
 
 const REPAIR_METHOD_OPTIONS = ['Grinding', 'Weld Build-up', 'Cut & Re-weld'];
 
@@ -34,9 +25,9 @@ const formFromJoint = (joint) => FAB_FIELDS.reduce((acc, field) => {
     return acc;
 }, {});
 
-function ReadValue({ label, value, mono = true, wide = false, className = '' }) {
+function ReadValue({ label, value, mono = true }) {
     return (
-        <div className={className || (wide ? 'col-12 col-lg-6' : 'col-6 col-md-4 col-lg-2')}>
+        <div className="col-6 col-md-4">
             <div className="pcm-cell-sub small">{label}</div>
             <div className={`fw-semibold text-truncate${mono ? ' pcm-code' : ''}`} style={{ color: 'var(--pcm-ink)' }} title={value || undefined}>{value || '-'}</div>
         </div>
@@ -52,16 +43,12 @@ function Field({ label, htmlFor, required = false, children }) {
     );
 }
 
-const withUnit = (value, unit) => (value === null || value === undefined || value === '' ? '' : `${value} ${unit}`);
-
 /**
- * Popup satu joint untuk Fabrication: detail joint dan form kerjanya sekaligus.
- * Data dari QA/QC (welder, WPS, proses las, fit-up) hanya dibaca; Fabrication
- * mengisi pengelasan dan repair, lalu menekan "Selesai Las" untuk menaikkan
- * status ke WELDED. readOnly: joint belum lolos Initial Check atau user tanpa
- * hak ubah, popup hanya menampilkan detail.
+ * Form kerja satu joint untuk Fabrication (dibuka dari detail joint atau ikon
+ * ubah). Data QA/QC hanya ditampilkan ringkas; Fabrication mengisi pengelasan
+ * dan repair, lalu menekan "Selesai Las" untuk menaikkan status ke WELDED.
  */
-export function JointWorkModal({ joint, masters, modeTitle, isoText = '', readOnly = false, onClose, onSaved }) {
+export function JointWorkModal({ joint, masters, modeTitle, isoText = '', onClose, onSaved }) {
     const [form, setForm] = useState(() => formFromJoint(joint));
     const [fillers, setFillers] = useState([]);
     const [saving, setSaving] = useState('');
@@ -81,7 +68,6 @@ export function JointWorkModal({ joint, masters, modeTitle, isoText = '', readOn
     const cutOut = joint.repair_status === 'CUT_OUT';
     const showRepair = inRepair || Boolean(joint.repair_no);
     const canFinish = !bolted && (joint.allowed_transitions || []).includes('WELDED');
-    const checks = FITUP_CHECKS.filter(([field]) => joint[field]);
     const failDefect = defectLabel(joint.repair_defect);
     const set = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event?.target ? event.target.value : event }));
     const fillerChoices = form.filler_material && !fillers.includes(form.filler_material) ? [form.filler_material, ...fillers] : fillers;
@@ -121,17 +107,14 @@ export function JointWorkModal({ joint, masters, modeTitle, isoText = '', readOn
     };
 
     const spinner = <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />;
-    const [stageTone, stageText] = fabStageChip(joint);
-    const footer = readOnly ? (
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Tutup</button>
-    ) : (
+    const footer = (
         <>
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={Boolean(saving)}>Batal</button>
-            <button type="submit" className={`btn btn-sm ${canFinish ? 'btn-outline-primary' : 'btn-primary'}`} disabled={Boolean(saving)}>
+            <button type="button" className="btn btn-outline-secondary btn-sm fw-bold px-3 py-1.5" onClick={onClose} disabled={Boolean(saving)}>Batal</button>
+            <button type="submit" className={`btn btn-sm fw-bold px-3 py-1.5 ${canFinish ? 'btn-outline-primary' : 'btn-primary'}`} disabled={Boolean(saving)}>
                 {saving === 'save' && spinner}Simpan
             </button>
             {canFinish && (
-                <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(saving)} onClick={() => save(true)}>
+                <button type="button" className="btn btn-primary btn-sm fw-bold px-3 py-1.5" disabled={Boolean(saving)} onClick={() => save(true)}>
                     {saving === 'finish' && spinner}{inRepair ? 'Simpan & Selesai Las Ulang' : 'Simpan & Selesai Las'}
                 </button>
             )}
@@ -140,66 +123,20 @@ export function JointWorkModal({ joint, masters, modeTitle, isoText = '', readOn
 
     return (
         <JointModal
-            title={`${jointLabel(joint)} · ${modeTitle}`}
-            subtitle={[isoText || joint.drawing_no, joint.line_no, joint.erection_type && joint.erection_type !== 'SHOP_WELD' ? erectionTypeLabel(joint.erection_type) : null].filter(Boolean).join(' · ')}
+            title={`${bolted ? 'Isi Pemasangan' : (inRepair ? 'Isi Repair' : 'Isi Pengelasan')}: ${jointLabel(joint)}`}
+            subtitle={[modeTitle, isoText || joint.drawing_no, joint.erection_type && joint.erection_type !== 'SHOP_WELD' ? erectionTypeLabel(joint.erection_type) : null].filter(Boolean).join(' · ')}
             error={error}
             onClose={onClose}
-            onSubmit={(event) => { event.preventDefault(); if (!readOnly) save(false); }}
+            onSubmit={(event) => { event.preventDefault(); save(false); }}
             footer={footer}
         >
-            {readOnly && stage === 'qc' && (
-                <div className="alert alert-secondary py-2 small mb-3" role="status">
-                    Joint ini menunggu Initial Check QA/QC. Data pengelasan baru bisa diisi setelah disetujui.
-                </div>
-            )}
             <RepairReasonPanel joint={joint} formatDate={formatDateId} />
 
-            <div className="pcm-form-section">
-                <span className="pcm-form-section__title">JOINT</span>
-                <div className="row g-2 align-items-end">
-                    <ReadValue label="ISO" value={isoText || joint.drawing_no} className="col-12 col-md-8 col-lg-3" />
-                    <ReadValue label="Komponen" value={`${joint.item_a || '-'} \u2192 ${joint.item_b || '-'}`} mono={false} />
-                    <ReadValue label="Spec / Size" value={formatJointSpec(joint)} mono={false} />
-                    <ReadValue label="Type" value={bolted ? 'Bolted' : joint.joint_type} className="col-6 col-md-4 col-lg-1" />
-                    {joint.erection_type && joint.erection_type !== 'SHOP_WELD'
-                        ? <ReadValue label="Jenis Pekerjaan" value={erectionTypeLabel(joint.erection_type)} mono={false} />
-                        : <ReadValue label="Line" value={joint.line_no} />}
-                    <div className="col-6 col-md-4 col-lg-2">
-                        <div className="pcm-cell-sub small">Tahap</div>
-                        <span className={`pcm-chip pcm-chip--${stageTone}`}>{stageText}</span>
-                    </div>
-                </div>
+            <div className="pcm-spec pcm-cell-sub mb-3">
+                Data QA/QC: Welder <span className="pcm-code text-dark">{joint.welder || '-'}</span> · WPS <span className="pcm-code text-dark">{joint.wps || '-'}</span> · Method <span className="pcm-code text-dark">{joint.welding_process || '-'}</span> · Fit-up {joint.fit_date ? formatDateId(joint.fit_date) : '-'}
             </div>
 
-            <div className="pcm-form-section">
-                <span className="pcm-form-section__title" title="Diisi QA/QC lewat Initial Check, hanya bisa dibaca">DATA DARI QA/QC</span>
-                <div className="row g-2">
-                    {!bolted && <ReadValue label="Welder Stamp" value={joint.welder} />}
-                    {!bolted && <ReadValue label="Welding Method" value={joint.welding_process} />}
-                    {!bolted && <ReadValue label="WPS" value={joint.wps} />}
-                    <ReadValue label="Welding Type" value={bolted ? 'Bolted' : joint.joint_type} />
-                    <ReadValue label="Inspector QC" value={joint.fitup_inspector} />
-                    <ReadValue label="Tanggal Fit-up" value={joint.fit_date ? formatDateId(joint.fit_date) : ''} />
-                </div>
-                {checks.length > 0 && (
-                    <div className="pcm-cell-sub mt-3">
-                        Checklist fit-up: {checks.map(([field, label]) => `${label} ${joint[field]}`).join(' · ')}
-                    </div>
-                )}
-            </div>
-
-            {readOnly ? (
-                <div className="pcm-form-section mt-3">
-                    <span className="pcm-form-section__title">{bolted ? 'PEMASANGAN' : 'PENGELASAN'}</span>
-                    <div className="row g-2">
-                        {!bolted && <ReadValue label="Tanggal Pengelasan" value={joint.weld_date ? formatDateId(joint.weld_date) : ''} />}
-                        {!bolted && <ReadValue label="Filler Material" value={joint.filler_material} />}
-                        {!bolted && <ReadValue label="Preheat" value={withUnit(joint.preheat, '\u00b0C')} />}
-                        {!bolted && <ReadValue label="Interpass" value={withUnit(joint.interpass_temperature, '\u00b0C')} />}
-                        <ReadValue label="Remarks Fabrication" value={joint.construction_remarks} mono={false} wide={!bolted} />
-                    </div>
-                </div>
-            ) : bolted ? (
+            {bolted ? (
                 <div className="pcm-form-section mt-3">
                     <span className="pcm-form-section__title">PEMASANGAN</span>
                     <Field label="Remarks Fabrication" htmlFor="fab-remarks">
@@ -242,21 +179,7 @@ export function JointWorkModal({ joint, masters, modeTitle, isoText = '', readOn
                 </div>
             )}
 
-            {showRepair && readOnly && (
-                <div className="pcm-form-section mt-3">
-                    <span className="pcm-form-section__title">REPAIR</span>
-                    <div className="row g-2">
-                        <ReadValue label="No. Repair" value={joint.repair_no} />
-                        <ReadValue label="Jenis Defect (QA/QC)" value={failDefect} mono={false} />
-                        <ReadValue label="Status Repair" value={joint.repair_status || 'OPEN'} />
-                        <ReadValue label="Metode Perbaikan" value={joint.repair_method} mono={false} />
-                        <ReadValue label="Welder Repair" value={joint.repair_welder} />
-                        <ReadValue label="Tanggal Repair" value={joint.repair_date ? formatDateId(joint.repair_date) : ''} />
-                    </div>
-                </div>
-            )}
-
-            {showRepair && !readOnly && (
+            {showRepair && (
                 <div className="pcm-form-section mt-3">
                     <span className="pcm-form-section__title">REPAIR</span>
                     <div className="row g-3">

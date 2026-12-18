@@ -109,7 +109,7 @@ export function RepairReasonPanel({ joint, formatDate = (value) => value || '-' 
 // paling atas.
 const openModals = [];
 
-function useEscapeToClose(onClose) {
+export function useEscapeToClose(onClose) {
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
 

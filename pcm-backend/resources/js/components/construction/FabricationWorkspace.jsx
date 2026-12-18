@@ -179,9 +179,8 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                     iso={iso}
                     onIsoChange={setIso}
                     isoLabels={isoLabels}
-                    showWorkType={mode === 'erection'}
                     canEdit={canEdit}
-                    onEdit={setEditing}
+                    onOpen={setEditing}
                     onBack={() => setView('iso')}
                     emptyText={config.emptyText}
                     renderActions={() => (
@@ -198,6 +197,8 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                     joint={editing}
                     masters={masters}
                     modeTitle={config.title}
+                    isoText={isoLabels[editing.iso_key]?.option || editing.drawing_no}
+                    readOnly={!canEdit || fabStageOf(editing) === 'qc'}
                     onClose={() => setEditing(null)}
                     onSaved={(updated) => {
                         if (updated) setPatches((prev) => ({ ...prev, [updated.id]: updated }));

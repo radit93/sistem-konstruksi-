@@ -149,20 +149,21 @@ export function JointModal({ title, subtitle, error, onClose, onSubmit, submitti
                 if (event.target === event.currentTarget) onClose();
             }}
         >
-            <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-                <form className="modal-content" onSubmit={onSubmit}>
-                    <div className="modal-header">
-                        <div>
-                            <h5 className="modal-title fw-bold text-dark mb-0">{title}</h5>
-                            {subtitle && <p className="pcm-modal__sub mb-0">{subtitle}</p>}
+            {/* Ukuran dan gaya sama dengan popup joint/ISO Engineering dan QA/QC. */}
+            <div className="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable" style={{ maxWidth: '1140px', width: '92vw' }}>
+                <form className="modal-content border-0" onSubmit={onSubmit}>
+                    <div className="modal-header py-3 px-4">
+                        <div className="min-w-0">
+                            <h2 className="h4 fw-bold text-dark mb-0">{title}</h2>
+                            {subtitle && <p className="pcm-modal__sub mb-0 text-truncate">{subtitle}</p>}
                         </div>
                         <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose}></button>
                     </div>
-                    <div className="modal-body">
+                    <div className="modal-body p-4">
                         {error && <div role="alert" className="alert alert-danger py-2 small">{error}</div>}
                         {children}
                     </div>
-                    <div className="modal-footer">
+                    <div className="modal-footer d-flex justify-content-end gap-2">
                         {footer || (
                             <>
                                 <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={submitting}>Batal</button>

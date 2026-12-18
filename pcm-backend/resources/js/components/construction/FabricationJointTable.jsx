@@ -2,12 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PcmSelect } from '../SearchSelect';
 import { QC_PAGE_SIZE, QcSearch, TablePagination } from '../qaqc/QcLayout';
 import { ActionGroup, EditAction } from '../ActionIcons';
-import { formatJointSpec } from '../ConstructionChecklist';
-import { RepairChip } from './jointUi';
-import { formatDateId as fmt } from '../../dates';
 import {
     compareJoints,
-    erectionTypeLabel,
     fabStageChip,
     fabStageOf,
     FAB_STAGE_FILTERS,
@@ -24,92 +20,30 @@ const countBy = (items, keyOf) => items.reduce((map, item) => {
 
 const naturalSort = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
-/** Satu pasang label dan nilai pada panel detail joint. */
-function DetailItem({ label, children, wide = false }) {
-    return (
-        <div className={wide ? 'col-12 col-xl-4' : 'col-6 col-md-4 col-xl-2'}>
-            <div className="pcm-cell-sub small lh-sm">{label}</div>
-            <div className="fw-semibold small text-break" style={{ color: 'var(--pcm-ink)' }}>{children ?? '-'}</div>
-        </div>
-    );
-}
-
-/** Satu kelompok detail: judul kecil lalu nilai-nilainya dalam satu baris grid. */
-function DetailGroup({ title, children }) {
-    return (
-        <div>
-            <div className="pcm-cell-sub small fw-bold text-uppercase mb-1" style={{ letterSpacing: '.04em' }}>{title}</div>
-            <div className="row g-2">{children}</div>
-        </div>
-    );
-}
-
-const orDash = (value) => (value === null || value === undefined || value === '' ? '-' : value);
-const withUnit = (value, unit) => (value === null || value === undefined || value === '' ? '-' : `${value} ${unit}`);
-
-/** Detail lengkap satu joint, dibuka dengan mengklik barisnya. */
-function JointDetail({ joint, showWorkType, isoText }) {
-    const bolted = isBoltedJoint(joint);
-    return (
-        <div className="d-grid gap-2">
-            <DetailGroup title="Joint">
-                <DetailItem label="ISO">{orDash(isoText)}</DetailItem>
-                <DetailItem label="Komponen">{`${joint.item_a || '-'} \u2192 ${joint.item_b || '-'}`}</DetailItem>
-                <DetailItem label="Spec / Size">{orDash(formatJointSpec(joint))}</DetailItem>
-                <DetailItem label="Type">{bolted ? 'Bolted' : orDash(joint.joint_type)}</DetailItem>
-                {showWorkType && <DetailItem label="Jenis Pekerjaan">{erectionTypeLabel(joint.erection_type)}</DetailItem>}
-            </DetailGroup>
-            <DetailGroup title="Data QA/QC">
-                <DetailItem label="Welder">{bolted ? 'Tanpa las' : orDash(joint.welder)}</DetailItem>
-                <DetailItem label="WPS">{orDash(joint.wps)}</DetailItem>
-                <DetailItem label="Welding Method">{orDash(joint.welding_process || joint.method)}</DetailItem>
-                <DetailItem label="Inspector QC">{orDash(joint.fitup_inspector)}</DetailItem>
-                <DetailItem label="Tanggal Fit-up">{fmt(joint.fit_date)}</DetailItem>
-            </DetailGroup>
-            <DetailGroup title={bolted ? 'Pemasangan' : 'Pengelasan'}>
-                {!bolted && <DetailItem label="Tanggal Pengelasan">{fmt(joint.weld_date)}</DetailItem>}
-                {!bolted && <DetailItem label="Filler Material">{orDash(joint.filler_material)}</DetailItem>}
-                {!bolted && <DetailItem label="Preheat">{withUnit(joint.preheat, '\u00b0C')}</DetailItem>}
-                {!bolted && <DetailItem label="Interpass">{withUnit(joint.interpass_temperature, '\u00b0C')}</DetailItem>}
-                <DetailItem label="Remarks Fabrication" wide={!bolted}>{orDash(joint.construction_remarks)}</DetailItem>
-            </DetailGroup>
-            {joint.repair_no && (
-                <DetailGroup title="Repair">
-                    <DetailItem label="Status"><RepairChip joint={joint} /></DetailItem>
-                    <DetailItem label="Metode Repair">{orDash(joint.repair_method)}</DetailItem>
-                    <DetailItem label="Tanggal Repair">{fmt(joint.repair_date)}</DetailItem>
-                    <DetailItem label="Welder Repair">{orDash(joint.repair_welder)}</DetailItem>
-                </DetailGroup>
-            )}
-        </div>
-    );
-}
 
 /**
  * Daftar joint Fabrication dengan filter ISO, Spool, Tahap, dan pencarian,
  * lalu pagination 15 baris seperti tabel QA/QC. Tabel ringkas satu baris per joint;
- * klik baris untuk membuka detailnya. Joint yang belum disetujui QA/QC tampil,
- * tetapi tidak bisa diubah.
+ * klik baris untuk membuka popup detail + edit. Joint yang belum disetujui QA/QC
+ * tampil dan bisa dilihat, tetapi tidak bisa diubah.
  *
  * @param {{
  *   joints: object[],
  *   iso: string,
  *   onIsoChange: (iso: string) => void,
  *   isoLabels: Record<string, { title: string, option: string, sub: string, drawingId: number|null }>,
- *   showWorkType: boolean,
  *   canEdit: boolean,
- *   onEdit: (joint: object) => void,
+ *   onOpen: (joint: object) => void,
  *   onBack: () => void,
  *   renderActions: (filtered: object[]) => React.ReactNode,
  *   emptyText: string,
  * }} props
  */
-export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, showWorkType, canEdit, onEdit, onBack, renderActions, emptyText }) {
+export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, canEdit, onOpen, onBack, renderActions, emptyText }) {
     const [spool, setSpool] = useState('');
     const [stage, setStage] = useState('');
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
-    const [openId, setOpenId] = useState(null);
     const columnCount = iso ? 5 : 6;
 
     const sorted = useMemo(() => [...joints].sort(compareJoints), [joints]);
@@ -219,50 +153,35 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
                             {pageRows.map((joint) => {
                                 const [tone, text] = fabStageChip(joint);
                                 const locked = fabStageOf(joint) === 'qc';
-                                const open = openId === joint.id;
-                                const toggle = () => setOpenId(open ? null : joint.id);
                                 return (
-                                    <React.Fragment key={joint.id}>
-                                        <tr className={open ? 'table-active' : undefined} style={{ cursor: 'pointer' }} onClick={toggle}>
-                                            <td className="ps-3 text-nowrap">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-link p-0 fw-bold pcm-code text-decoration-none d-inline-flex align-items-center gap-2"
-                                                    style={{ color: 'var(--pcm-ink)' }}
-                                                    aria-expanded={open}
-                                                    aria-label={`${open ? 'Tutup' : 'Lihat'} detail joint ${jointLabel(joint)}`}
-                                                    onClick={(event) => { event.stopPropagation(); toggle(); }}
-                                                >
-                                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>
-                                                        <polyline points="9 6 15 12 9 18" />
-                                                    </svg>
-                                                    {jointLabel(joint)}
-                                                </button>
-                                            </td>
-                                            {!iso && <td className="pcm-code text-nowrap text-truncate" style={{ maxWidth: '14rem' }} title={isoOptionLabel(joint.iso_key)}>{isoOptionLabel(joint.iso_key) || '-'}</td>}
-                                            <td className="text-nowrap text-truncate" style={{ maxWidth: '16rem' }} title={`${joint.item_a || '-'} ke ${joint.item_b || '-'}`}>
-                                                {joint.item_a || '-'} &rarr; {joint.item_b || '-'}
-                                            </td>
-                                            <td className="pcm-code text-nowrap">{isBoltedJoint(joint) ? <span className="pcm-cell-sub">Tanpa las</span> : (joint.welder || '-')}</td>
-                                            <td className="text-center text-nowrap"><span className={`pcm-chip pcm-chip--${tone}`}>{text}</span></td>
-                                            <td className="text-center text-nowrap pcm-action-cell" onClick={(event) => event.stopPropagation()}>
-                                                <ActionGroup>
-                                                    {canEdit && !locked ? (
-                                                        <EditAction onClick={() => onEdit(joint)} title="Isi data pengelasan dan repair" />
-                                                    ) : (
-                                                        <span className="pcm-cell-sub" title={locked ? 'Menunggu Initial Check QA/QC' : undefined}>-</span>
-                                                    )}
-                                                </ActionGroup>
-                                            </td>
-                                        </tr>
-                                        {open && (
-                                            <tr>
-                                                <td colSpan={columnCount} className="px-3 py-3" style={{ background: 'var(--pcm-surface-2, #f8fafc)' }}>
-                                                    <JointDetail joint={joint} showWorkType={showWorkType} isoText={isoOptionLabel(joint.iso_key) || joint.drawing_no} />
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </React.Fragment>
+                                    <tr key={joint.id} className="pcm-row-link" style={{ cursor: 'pointer' }} onClick={() => onOpen(joint)} title="Klik untuk melihat detail joint">
+                                        <td className="ps-3 text-nowrap">
+                                            <button
+                                                type="button"
+                                                className="btn btn-link p-0 fw-bold pcm-code text-decoration-none"
+                                                style={{ color: 'var(--pcm-ink)' }}
+                                                aria-label={`Lihat detail joint ${jointLabel(joint)}`}
+                                                onClick={(event) => { event.stopPropagation(); onOpen(joint); }}
+                                            >
+                                                {jointLabel(joint)}
+                                            </button>
+                                        </td>
+                                        {!iso && <td className="pcm-code text-nowrap text-truncate" style={{ maxWidth: '14rem' }} title={isoOptionLabel(joint.iso_key)}>{isoOptionLabel(joint.iso_key) || '-'}</td>}
+                                        <td className="text-nowrap text-truncate" style={{ maxWidth: '16rem' }} title={`${joint.item_a || '-'} ke ${joint.item_b || '-'}`}>
+                                            {joint.item_a || '-'} &rarr; {joint.item_b || '-'}
+                                        </td>
+                                        <td className="pcm-code text-nowrap">{isBoltedJoint(joint) ? <span className="pcm-cell-sub">Tanpa las</span> : (joint.welder || '-')}</td>
+                                        <td className="text-center text-nowrap"><span className={`pcm-chip pcm-chip--${tone}`}>{text}</span></td>
+                                        <td className="text-center text-nowrap pcm-action-cell" onClick={(event) => event.stopPropagation()}>
+                                            <ActionGroup>
+                                                {canEdit && !locked ? (
+                                                    <EditAction onClick={() => onOpen(joint)} title="Isi data pengelasan dan repair" />
+                                                ) : (
+                                                    <span className="pcm-cell-sub" title={locked ? 'Menunggu Initial Check QA/QC' : undefined}>-</span>
+                                                )}
+                                            </ActionGroup>
+                                        </td>
+                                    </tr>
                                 );
                             })}
                             {pageRows.length === 0 && (

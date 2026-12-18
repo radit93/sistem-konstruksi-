@@ -3,6 +3,7 @@ import { api, notify } from '../api';
 import { can } from '../auth';
 import { QcEngineeringHeader, QcSearch } from './qaqc/QcLayout';
 import { ProjectGuard } from './ProjectGuard';
+import { jointDrawingResolver } from './drawingRef';
 import { QcIsoList } from './qaqc/QcIsoList';
 import { QcIsoSheet } from './qaqc/QcIsoSheet';
 
@@ -114,8 +115,8 @@ export function QaqcTab({
     // Aturan hitung sama dengan Engineering dan Laporan Project (ProjectIsoReport): hanya joint
     // yang isometriknya ada di project, status dibandingkan menurut urutan tahap.
     const qcStats = useMemo(() => {
-        const isoNos = new Set(projectDrawings.map(d => String(d.drawing_no || '').toLowerCase()));
-        const withIso = projectJoints.filter(j => isoNos.has(String(j.drawing_no || '').toLowerCase()));
+        const drawingOf = jointDrawingResolver(projectDrawings);
+        const withIso = projectJoints.filter(j => drawingOf(j));
         const reached = (status) => withIso.filter(j => (STATUS_RANK[(j.status || '').toUpperCase()] ?? 0) >= STATUS_RANK[status]).length;
         return {
             drawings: projectDrawings.length,

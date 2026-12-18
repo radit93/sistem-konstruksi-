@@ -9,6 +9,7 @@ import { PcmSelect } from '../SearchSelect';
 import { defaultProjectId, projectJobNo, scopeRows } from '../engineering/projectScope';
 import { backdropProps, useModalDismiss } from './useModalDismiss';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
+import { drawingLabel } from '../drawingRef';
 
 export function MaterialIssuingSection({
     user,
@@ -636,7 +637,7 @@ export function MaterialIssuingSection({
                                                 <option value="">-- Pilih drawing / isometrik --</option>
                                                 {drawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawingLabel(drawing)} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>

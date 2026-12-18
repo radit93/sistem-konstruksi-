@@ -7,6 +7,7 @@ import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
+import { drawingLabel } from '../drawingRef';
 
 /* Palet warna solid master komponen perpipaan standar industri (R-01, R-29) */
 export const getComponentBadgeStyle = (compType) => {
@@ -993,7 +994,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                             <option value="">-- Pilih Drawing --</option>
                                             {drawings.map((d) => (
                                                 <option key={d.id} value={d.id}>
-                                                    {d.drawing_no} ({d.line_no || 'Tanpa Line'} - {d.size_range || 'Size N/A'})
+                                                    {drawingLabel(d)} ({d.line_no || 'Tanpa Line'} - {d.size_range || 'Size N/A'})
                                                 </option>
                                             ))}
                                         </PcmSelect>
@@ -1057,7 +1058,7 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                                 <option value="">Tanpa drawing</option>
                                                 {bomDrawingOptions.map((drawing) => (
                                                     <option key={drawing.id} value={drawing.id}>
-                                                        {drawing.drawing_no} - {drawing.line_no || drawing.title || 'Tanpa line'}
+                                                        {drawingLabel(drawing)} - {drawing.line_no || drawing.title || 'Tanpa line'}
                                                     </option>
                                                 ))}
                                             </PcmSelect>

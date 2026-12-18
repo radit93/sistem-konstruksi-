@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Joint extends Model
 {
     protected $fillable = [
-        'project_id', 'drawing_no', 'line_no', 'spool_no', 'seq', 'item_a', 'spec_a', 'item_b', 'spec_b',
+        'project_id', 'drawing_id', 'drawing_no', 'line_no', 'spool_no', 'seq', 'item_a', 'spec_a', 'item_b', 'spec_b',
         'size_in', 'shop_field', 'joint_type', 'erection_type', 'method', 'wps', 'welder', 'fit_date', 'weld_date',
         'visual', 'status', 'department_id',
         // Checklist konstruksi (fit-up QC & parameter pengelasan)
@@ -20,7 +20,7 @@ class Joint extends Model
     ];
 
     /** Kolom turunan untuk unique index; bukan data yang dibaca layar. */
-    protected $hidden = ['spool_key'];
+    protected $hidden = ['spool_key', 'drawing_ref'];
 
     /*
      * ndt_selected dan ndt_reason sengaja tidak ada di $fillable: hanya
@@ -33,6 +33,11 @@ class Joint extends Model
     public function project()
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function drawing()
+    {
+        return $this->belongsTo(Drawing::class);
     }
 
     public function inspections()

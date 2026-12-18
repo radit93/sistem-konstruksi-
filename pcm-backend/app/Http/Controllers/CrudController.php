@@ -919,7 +919,7 @@ class CrudController extends Controller
 
         $newMasters = [];
         if ($res === 'drawings') {
-            $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']));
+            $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']), $data['sheet'] ?? null);
             $newMasters = $this->pendingDrawingMasters($request, $data);
         }
 
@@ -993,6 +993,7 @@ class CrudController extends Controller
         }
 
         if ($res === 'welding-maps') {
+            $data = $this->withWeldingMapDrawing($data);
             $this->assertWeldingMapJointAvailable($data);
         }
 
@@ -1536,7 +1537,8 @@ class CrudController extends Controller
             $drawingNo = trim((string) ($data['drawing_no'] ?? $obj->drawing_no));
 
             if ($projectId && $drawingNo !== '') {
-                $this->assertDrawingUnique($projectId, $drawingNo, $id);
+                $sheet = array_key_exists('sheet', $data) ? $data['sheet'] : $obj->sheet;
+                $this->assertDrawingUnique($projectId, $drawingNo, $sheet, $id);
             }
         }
 
@@ -1860,6 +1862,10 @@ class CrudController extends Controller
         }
 
         if ($res === 'welding-maps') {
+            if (array_key_exists('iso_drawing_no', $data) && ! array_key_exists('drawing_id', $data)
+                && (string) $data['iso_drawing_no'] !== (string) $obj->iso_drawing_no) {
+                $data = $this->withWeldingMapDrawing($data + ['project_id' => $obj->project_id]);
+            }
             $this->assertWeldingMapJointAvailable($data, $obj);
         }
 
@@ -2676,6 +2682,9 @@ class CrudController extends Controller
             }
             [$drawingNo, $projectId] = [$record->iso_drawing_no, $record->project_id];
         } elseif ($record instanceof Joint) {
+            if ($record->drawing_id) {
+                return [(int) $record->drawing_id];
+            }
             [$drawingNo, $projectId] = [$record->drawing_no, $record->project_id];
         } else {
             return [];
@@ -3483,16 +3492,23 @@ class CrudController extends Controller
     private function whereJointOfDrawing(Builder $query, Drawing $drawing, ?string $drawingNo = null): Builder
     {
         $drawingNo ??= (string) $drawing->drawing_no;
-        $usedElsewhere = Drawing::query()
+        $others = Drawing::query()
             ->where('drawing_no', $drawingNo)
             ->whereKeyNot($drawing->id)
-            ->exists();
+            ->get(['id', 'project_id']);
+        $usedElsewhere = $others->isNotEmpty();
+        // Joint tanpa drawing_id (data lama) hanya diakui bila nomornya tidak dipakai
+        // sheet lain di project yang sama; kalau dipakai, joint itu tidak bisa ditebak sheet-nya.
+        $sharedInProject = $others->contains(fn (Drawing $other) => (int) $other->project_id === (int) $drawing->project_id);
 
-        return $query
-            ->where('joints.drawing_no', $drawingNo)
-            ->where(fn (Builder $inner) => $inner
-                ->where('joints.project_id', $drawing->project_id)
-                ->when(! $usedElsewhere, fn (Builder $legacy) => $legacy->orWhereNull('joints.project_id')));
+        return $query->where(fn (Builder $owned) => $owned
+            ->where('joints.drawing_id', $drawing->id)
+            ->when(! $sharedInProject, fn (Builder $withLegacy) => $withLegacy->orWhere(fn (Builder $legacy) => $legacy
+                ->whereNull('joints.drawing_id')
+                ->where('joints.drawing_no', $drawingNo)
+                ->where(fn (Builder $inner) => $inner
+                    ->where('joints.project_id', $drawing->project_id)
+                    ->when(! $usedElsewhere, fn (Builder $noProject) => $noProject->orWhereNull('joints.project_id'))))));
     }
 
     /**
@@ -3692,10 +3708,11 @@ class CrudController extends Controller
             ]);
         }
 
-        $drawing = Drawing::query()
-            ->where('project_id', $joint->project_id)
-            ->where('drawing_no', $joint->drawing_no)
-            ->first()
+        $drawing = ($joint->drawing_id ? Drawing::query()->find($joint->drawing_id) : null)
+            ?? Drawing::query()
+                ->where('project_id', $joint->project_id)
+                ->where('drawing_no', $joint->drawing_no)
+                ->first()
             ?? Drawing::query()->where('drawing_no', $joint->drawing_no)->first();
 
         $project = $drawing?->project;
@@ -4123,6 +4140,20 @@ class CrudController extends Controller
             }
         }
 
+        // drawing_id menunjuk sheet tertentu; nomor drawing diambil darinya.
+        $chosenDrawing = null;
+        $drawingIdProvided = ! empty($data['drawing_id']);
+        if ($drawingIdProvided) {
+            $chosenDrawing = Drawing::query()->find((int) $data['drawing_id']);
+            if (! $chosenDrawing) {
+                throw ValidationException::withMessages([
+                    'drawing_id' => 'Drawing isometric tidak ditemukan.',
+                ]);
+            }
+            $data['drawing_no'] = $chosenDrawing->drawing_no;
+        }
+        unset($data['drawing_id']);
+
         $drawingNo = trim((string) ($data['drawing_no'] ?? $joint?->drawing_no ?? ''));
         if ($drawingNo === '') {
             throw ValidationException::withMessages([
@@ -4147,7 +4178,8 @@ class CrudController extends Controller
         // menimpa project joint secara diam-diam.
         $resolvedDrawing = null;
         if ($joint === null || $drawingProvided || $projectProvided) {
-            $drawingQuery = Drawing::query()->where('drawing_no', $drawingNo);
+            $drawingQuery = Drawing::query()->where('drawing_no', $drawingNo)
+                ->when($drawingIdProvided, fn (Builder $query) => $query->whereKey((int) $chosenDrawing->id));
 
             if ($projectProvided) {
                 $drawingQuery->where('project_id', (int) $data['project_id']);
@@ -4168,12 +4200,20 @@ class CrudController extends Controller
             }
 
             if ($drawings->count() > 1) {
-                throw ValidationException::withMessages([
-                    'project_id' => "Drawing {$drawingNo} terdaftar di beberapa project; pilih project terlebih dahulu.",
-                ]);
+                $oneProject = $drawings->pluck('project_id')->unique()->count() === 1;
+                // Joint lama yang sudah menunjuk salah satu sheet tetap di sheet itu.
+                $keep = $oneProject && $joint?->drawing_id ? $drawings->firstWhere('id', $joint->drawing_id) : null;
+
+                if (! $keep) {
+                    throw ValidationException::withMessages($oneProject
+                        ? ['drawing_id' => "Drawing {$drawingNo} punya beberapa sheet; pilih sheet-nya."]
+                        : ['project_id' => "Drawing {$drawingNo} terdaftar di beberapa project; pilih project terlebih dahulu."]);
+                }
+                $drawings = collect([$keep]);
             }
 
             $data['project_id'] = (int) $drawings->first()->project_id;
+            $data['drawing_id'] = (int) $drawings->first()->id;
             $resolvedDrawing = $drawings->first();
 
             // Joint baru mengikuti line di register drawing, bukan ketikan bebas.
@@ -4188,7 +4228,7 @@ class CrudController extends Controller
         $data = $this->applyJointBomMaterials(
             $data,
             $joint,
-            $resolvedDrawing ?? Drawing::query()
+            $resolvedDrawing ?? ($joint?->drawing_id ? Drawing::query()->find($joint->drawing_id) : null) ?? Drawing::query()
                 ->where('drawing_no', $drawingNo)
                 ->where('project_id', $joint?->project_id)
                 ->first(),
@@ -4199,7 +4239,7 @@ class CrudController extends Controller
         unset($data['repair_cycle']);
 
         // Seq unik per project + drawing + spool (dijaga juga oleh unique index
-        // joints_identity_unique). Diperiksa setiap kali salah satunya berubah.
+        // joints_identity_sheet_unique). Diperiksa setiap kali salah satunya berubah.
         $identityTouched = array_key_exists('seq', $data)
             || array_key_exists('spool_no', $data)
             || $drawingProvided
@@ -4209,8 +4249,10 @@ class CrudController extends Controller
             if ($seq !== null && $seq !== '') {
                 $spool = $data['spool_no'] ?? $joint?->spool_no;
                 $projectIdForSeq = $data['project_id'] ?? $joint?->project_id;
+                $drawingIdForSeq = $data['drawing_id'] ?? $joint?->drawing_id;
                 $duplicate = Joint::query()
                     ->where('drawing_no', $drawingNo)
+                    ->when($drawingIdForSeq, fn (Builder $query) => $query->where('drawing_id', $drawingIdForSeq))
                     ->when($projectIdForSeq, fn (Builder $query) => $query->where('project_id', $projectIdForSeq))
                     ->where('seq', (int) $seq)
                     ->when(
@@ -5014,6 +5056,7 @@ class CrudController extends Controller
             ]),
             'joints' => $request->validate([
                 'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+                'drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
                 'drawing_no' => [$required, 'string', 'max:128'],
                 'spool_no' => ['nullable', 'string', 'max:64'],
                 'seq' => ['nullable', 'integer', 'min:1'],
@@ -5168,17 +5211,25 @@ class CrudController extends Controller
         }
     }
 
-    private function assertDrawingUnique(int $projectId, string $drawingNo, ?int $ignoreId = null): void
+    /**
+     * Nomor drawing boleh sama dalam satu project asal sheet-nya berbeda
+     * (dijaga juga oleh unique index drawings_project_drawing_sheet_unique).
+     */
+    private function assertDrawingUnique(int $projectId, string $drawingNo, ?string $sheet, ?int $ignoreId = null): void
     {
+        $sheetKey = Drawing::sheetKey($sheet);
         $exists = Drawing::query()
             ->where('project_id', $projectId)
             ->where('drawing_no', $drawingNo)
+            ->where('sheet_key', $sheetKey)
             ->when($ignoreId, fn (Builder $query) => $query->whereKeyNot($ignoreId))
             ->exists();
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'drawing_no' => "Drawing {$drawingNo} sudah terdaftar pada project ini.",
+                'drawing_no' => $sheetKey === ''
+                    ? "Drawing {$drawingNo} sudah terdaftar pada project ini. Isi Sheet yang berbeda (mis. 2 of 2) untuk sheet lain."
+                    : "Drawing {$drawingNo} Sheet {$sheetKey} sudah terdaftar pada project ini.",
             ]);
         }
     }
@@ -5201,9 +5252,14 @@ class CrudController extends Controller
     private function throwDuplicateException(QueryException $exception): never
     {
         if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
-            if (str_contains($exception->getMessage(), 'joints_identity_unique')) {
+            if (str_contains($exception->getMessage(), 'joints_identity_sheet_unique')) {
                 throw ValidationException::withMessages([
-                    'seq' => 'Joint dengan drawing, spool, dan nomor yang sama sudah terdaftar pada project ini.',
+                    'seq' => 'Joint dengan drawing, sheet, spool, dan nomor yang sama sudah terdaftar pada project ini.',
+                ]);
+            }
+            if (str_contains($exception->getMessage(), 'drawings_project_drawing_sheet_unique')) {
+                throw ValidationException::withMessages([
+                    'drawing_no' => 'Drawing dengan nomor dan sheet yang sama sudah terdaftar pada project ini.',
                 ]);
             }
 
@@ -5229,6 +5285,47 @@ class CrudController extends Controller
         return $projectId ? (int) $projectId : null;
     }
 
+    /**
+     * Welding map menunjuk drawing lewat ID. Bila hanya nomor drawing yang dikirim,
+     * ID dicari dari nomor itu; nomor yang dipakai beberapa sheet wajib memilih sheet.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withWeldingMapDrawing(array $data): array
+    {
+        if (! empty($data['drawing_id'])) {
+            $drawing = Drawing::query()->find((int) $data['drawing_id']);
+            if ($drawing) {
+                $data['iso_drawing_no'] = $drawing->drawing_no;
+                $data['project_id'] = $data['project_id'] ?? $drawing->project_id;
+            }
+
+            return $data;
+        }
+
+        $drawingNo = trim((string) ($data['iso_drawing_no'] ?? ''));
+        if ($drawingNo === '') {
+            return $data;
+        }
+
+        $drawings = Drawing::query()
+            ->where('drawing_no', $drawingNo)
+            ->when(! empty($data['project_id']), fn (Builder $query) => $query->where('project_id', (int) $data['project_id']))
+            ->get(['id', 'project_id']);
+
+        if ($drawings->count() > 1 && $drawings->pluck('project_id')->unique()->count() === 1) {
+            throw ValidationException::withMessages([
+                'drawing_id' => "Drawing {$drawingNo} punya beberapa sheet; pilih sheet-nya.",
+            ]);
+        }
+        if ($drawings->count() === 1) {
+            $data['drawing_id'] = $drawings->first()->id;
+        }
+
+        return $data;
+    }
+
     private function jointOfWeldingMap(WeldingMap $map): ?Joint
     {
         $seq = $this->weldingMapSeq($map->joint_no);
@@ -5244,6 +5341,11 @@ class CrudController extends Controller
             ->where('spool_no', $map->spool_no)
             ->where('seq', $seq)
             ->where(fn (Builder $query) => $query->where('project_id', $projectId)->orWhereNull('project_id'))
+            // Sheet lain dengan nomor drawing sama punya joint sendiri.
+            ->when($map->drawing_id, fn (Builder $query) => $query->where(fn (Builder $sheet) => $sheet
+                ->where('drawing_id', $map->drawing_id)
+                ->orWhereNull('drawing_id')))
+            ->orderByRaw('drawing_id IS NULL')
             ->orderByRaw('project_id IS NULL')
             ->first();
     }
@@ -5256,6 +5358,7 @@ class CrudController extends Controller
         return WeldingMap::query()
             ->where('project_id', $map->project_id)
             ->where('iso_drawing_no', $map->iso_drawing_no)
+            ->when($map->drawing_id, fn (Builder $query) => $query->where('drawing_id', $map->drawing_id))
             ->where('spool_no', $map->spool_no)
             ->when($map->id, fn (Builder $query) => $query->whereKeyNot($map->id))
             ->pluck('joint_no')
@@ -5318,6 +5421,7 @@ class CrudController extends Controller
         $shopField = $map->location ?: 'Shop';
         $attributes = [
             'project_id' => $this->weldingMapProjectId($map),
+            'drawing_id' => $map->drawing_id,
             'drawing_no' => $map->iso_drawing_no,
             'spool_no' => $map->spool_no,
             'seq' => $seq,

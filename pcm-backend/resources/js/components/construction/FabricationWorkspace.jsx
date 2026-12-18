@@ -8,7 +8,8 @@ import { FabricationIsoList } from './FabricationIsoList';
 import { FabricationJointTable } from './FabricationJointTable';
 import { JointWorkModal } from './JointWorkModal';
 import { AddFieldJointModal } from './AddFieldJointModal';
-import { drawingKey, emptyFabStats, fabStageOf, fabStats, FAB_MODES } from './fabricationModel';
+import { drawingKey, emptyFabStats, fabStageOf, fabStats, FAB_MODES, sheetLabel } from './fabricationModel';
+import { jointDrawingResolver } from '../drawingRef';
 
 /**
  * Layar kerja Fabrication (Shop, Fill, Field Erection), pola sama dengan
@@ -53,39 +54,52 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
     const projectJoints = useMemo(() => joints
         .filter((joint) => String(joint.project_id || '') === String(activeProjectId))
         .map((joint) => (patches[joint.id] ? { ...joint, ...patches[joint.id] } : joint)), [joints, activeProjectId, patches]);
-    const modeJoints = useMemo(() => projectJoints.filter(config.includes), [projectJoints, config]);
+    // Kunci ISO tiap joint: "d:<id drawing>" (nomor drawing bisa dipakai beberapa sheet),
+    // atau "n:<nomor>" untuk joint yang drawing-nya belum terdaftar di Engineering.
+    const drawingOf = useMemo(() => jointDrawingResolver(projectDrawings), [projectDrawings]);
+    const modeJoints = useMemo(() => projectJoints.filter(config.includes).map((joint) => {
+        const drawing = drawingOf(joint);
+        return { ...joint, iso_key: drawing ? `d:${drawing.id}` : `n:${drawingKey(joint.drawing_no)}` };
+    }), [projectJoints, config, drawingOf]);
     const stats = useMemo(() => fabStats(modeJoints), [modeJoints]);
-
-    const isoLabels = useMemo(() => Object.fromEntries(projectDrawings.map((drawing) => [
-        drawingKey(drawing.drawing_no),
-        [drawing.line_no, drawing.sheet ? `Sheet ${String(drawing.sheet).replace(/^\s*sheet\s*/i, '')}` : null].filter(Boolean).join(' · ') || drawing.drawing_no,
-    ])), [projectDrawings]);
 
     const isoItems = useMemo(() => {
         const byIso = {};
         modeJoints.forEach((joint) => {
-            const key = drawingKey(joint.drawing_no);
-            const bucket = byIso[key] || (byIso[key] = emptyFabStats());
+            const bucket = byIso[joint.iso_key] || (byIso[joint.iso_key] = emptyFabStats());
             bucket.total += 1;
             bucket[fabStageOf(joint)] += 1;
         });
         // Joint yang nomor isometriknya belum ada di register Engineering tetap tampil
         // (ditandai), supaya tidak ada joint yang hanya bisa dibuka lewat Semua Joint.
-        const registered = new Set(projectDrawings.map((drawing) => drawingKey(drawing.drawing_no)));
         const unregistered = [];
+        const seen = new Set();
         modeJoints.forEach((joint) => {
-            const key = drawingKey(joint.drawing_no);
-            if (key && !registered.has(key)) {
-                registered.add(key);
-                unregistered.push({ id: `iso-${key}`, drawing_no: joint.drawing_no, line_no: joint.line_no, sheet: '', unregistered: true });
+            if (joint.iso_key.startsWith('n:') && !seen.has(joint.iso_key)) {
+                seen.add(joint.iso_key);
+                unregistered.push({ id: `iso-${joint.iso_key}`, iso_key: joint.iso_key, drawing_no: joint.drawing_no, line_no: joint.line_no, sheet: '', unregistered: true });
             }
         });
+        return [...projectDrawings.map((drawing) => ({ ...drawing, iso_key: `d:${drawing.id}` })), ...unregistered]
+            .map((drawing) => ({ drawing, ...(byIso[drawing.iso_key] || emptyFabStats()) }));
+    }, [modeJoints, projectDrawings]);
+
+    /** Judul dan keterangan tiap kunci ISO, untuk filter dan breadcrumb daftar joint. */
+    const isoLabels = useMemo(() => Object.fromEntries(isoItems.map(({ drawing }) => {
+        const sheet = sheetLabel(drawing.sheet);
+        return [drawing.iso_key, {
+            title: drawing.drawing_no,
+            option: sheet ? `${drawing.drawing_no} · ${sheet}` : drawing.drawing_no,
+            sub: [drawing.line_no, sheet ? `Sheet ${sheet}` : null].filter(Boolean).join(' · '),
+            drawingId: drawing.unregistered ? null : drawing.id,
+        }];
+    })), [isoItems]);
+
+    const visibleIsoItems = useMemo(() => {
         const query = isoSearch.trim().toLowerCase();
-        return [...projectDrawings, ...unregistered]
-            .filter((drawing) => !query || [drawing.drawing_no, drawing.line_no, drawing.title]
-                .some((value) => String(value || '').toLowerCase().includes(query)))
-            .map((drawing) => ({ drawing, ...(byIso[drawingKey(drawing.drawing_no)] || emptyFabStats()) }));
-    }, [modeJoints, projectDrawings, isoSearch]);
+        return isoItems.filter(({ drawing }) => !query || [drawing.drawing_no, drawing.line_no, drawing.title]
+            .some((value) => String(value || '').toLowerCase().includes(query)));
+    }, [isoItems, isoSearch]);
 
     if (!activeProjectId || !project) {
         return (
@@ -100,7 +114,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
     }
 
     const openIso = (drawing) => {
-        setIso(drawing ? drawing.drawing_no : '');
+        setIso(drawing ? drawing.iso_key : '');
         setView('joints');
     };
 
@@ -157,7 +171,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                         {reportButton}
                         {addButton}
                     </div>
-                    <FabricationIsoList items={isoItems} onOpen={openIso} />
+                    <FabricationIsoList items={visibleIsoItems} onOpen={openIso} />
                 </>
             ) : (
                 <FabricationJointTable
@@ -199,7 +213,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
                     drawings={projectDrawings}
                     projectJoints={projectJoints}
                     projectId={activeProjectId}
-                    initialDrawingNo={view === 'joints' ? iso : ''}
+                    initialDrawingId={view === 'joints' ? (isoLabels[iso]?.drawingId || '') : ''}
                     onClose={() => setAdding(false)}
                     onSaved={() => {
                         setAdding(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { QC_PAGE_SIZE, TablePagination } from './QcLayout';
+import { jointDrawingResolver } from '../drawingRef';
 
 /**
  * Daftar isometrik untuk dua tahap QA-QC (satu menu sidebar per tahap):
@@ -55,30 +56,20 @@ export function QcIsoList({ drawings, joints, stage = 'check', onOpen }) {
     const isCheck = stage === 'check';
 
     const items = useMemo(() => {
-        const isoKey = (projectId, drawingNo) => `${projectId || ''}|${String(drawingNo || '').toLowerCase()}`;
         const empty = () => ({ pre: 0, weld: 0, post: 0, repair: 0, done: 0, rejected: 0, total: 0 });
         const byIso = {};
-        const add = (key, joint) => {
-            const bucket = byIso[key] || (byIso[key] = empty());
+        const drawingOf = jointDrawingResolver(drawings);
+        (joints || []).forEach((joint) => {
+            const drawing = drawingOf(joint);
+            if (!drawing) return;
+            const bucket = byIso[drawing.id] || (byIso[drawing.id] = empty());
             const jointStage = qcStageOf(joint);
             bucket[jointStage] += 1;
             if (jointStage === 'pre' && joint.fitup_qc_status === 'REJECTED') bucket.rejected += 1;
             bucket.total += 1;
-        };
-        const projectsByNo = {};
-        (drawings || []).forEach((d) => {
-            const no = String(d.drawing_no || '').toLowerCase();
-            (projectsByNo[no] = projectsByNo[no] || []).push(d.project_id);
-        });
-        (joints || []).forEach((joint) => {
-            const no = String(joint.drawing_no || '').toLowerCase();
-            if (!no) return;
-            if (joint.project_id) add(isoKey(joint.project_id, no), joint);
-            else if ((projectsByNo[no] || []).length === 1) add(isoKey(projectsByNo[no][0], no), joint);
         });
 
-        return (drawings || [])
-            .map((drawing) => ({ drawing, ...(byIso[isoKey(drawing.project_id, drawing.drawing_no)] || empty()) }));
+        return (drawings || []).map((drawing) => ({ drawing, ...(byIso[drawing.id] || empty()) }));
     }, [drawings, joints]);
 
     // Halaman tetap saat data diperbarui setelah simpan; kembali ke 1 hanya bila daftar/tahap berganti.

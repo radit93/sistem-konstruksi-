@@ -119,10 +119,20 @@ class ProjectIsoReport
             ->groupBy('joint_id');
         $ndtExtents = $this->ndtSampling->extentMap([$projectId]);
 
+        // Joint dikenali lewat drawing_id (nomor drawing bisa dipakai beberapa sheet);
+        // joint lama tanpa drawing_id lewat nomor drawing, bila nomor itu hanya satu sheet.
+        $sheetsPerNo = $drawings->countBy(fn (Drawing $drawing) => strtoupper(trim((string) $drawing->drawing_no)));
         $jointIndex = [];
         foreach ($joints as $joint) {
-            $jointIndex[$this->jointKey($joint->drawing_no, $joint->spool_no, $joint->seq)] ??= $joint;
+            $ref = $joint->drawing_id ? 'id:'.$joint->drawing_id : 'no:'.strtoupper(trim((string) $joint->drawing_no));
+            $jointIndex[$this->jointKey($ref, $joint->spool_no, $joint->seq)] ??= $joint;
         }
+        $findJoint = function (?Drawing $drawing, ?string $drawingNo, ?string $spoolNo, ?int $seq) use ($jointIndex, $sheetsPerNo): ?Joint {
+            $no = strtoupper(trim((string) $drawingNo));
+            $byId = $drawing ? ($jointIndex[$this->jointKey('id:'.$drawing->id, $spoolNo, $seq)] ?? null) : null;
+
+            return $byId ?? (($sheetsPerNo[$no] ?? 0) <= 1 ? ($jointIndex[$this->jointKey('no:'.$no, $spoolNo, $seq)] ?? null) : null);
+        };
 
         $detail = fn (?Joint $joint) => $joint
             ? $this->jointDetail($joint, $inspections->get($joint->id, collect()), $ndtExtents)
@@ -132,7 +142,7 @@ class ProjectIsoReport
         $used = [];
         foreach ($maps as $map) {
             $drawing = $drawings->firstWhere('id', $map->drawing_id);
-            $joint = $jointIndex[$this->jointKey($map->iso_drawing_no ?: $drawing?->drawing_no, $map->spool_no, $this->seq($map->joint_no))] ?? null;
+            $joint = $findJoint($drawing, $map->iso_drawing_no ?: $drawing?->drawing_no, $map->spool_no, $this->seq($map->joint_no));
             if ($joint) {
                 $used[$joint->id] = true;
             }
@@ -151,7 +161,13 @@ class ProjectIsoReport
             if (isset($used[$joint->id])) {
                 continue;
             }
-            $drawing = ($byNo->get($joint->drawing_no) ?? collect())->first();
+            $drawing = $joint->drawing_id
+                ? $drawings->firstWhere('id', $joint->drawing_id)
+                : (($byNo->get($joint->drawing_no) ?? collect())->count() === 1 ? $byNo->get($joint->drawing_no)->first() : null);
+            if (! $drawing) {
+                // Joint milik sheet di luar laporan ini, atau nomor yang dipakai beberapa sheet tanpa drawing_id.
+                continue;
+            }
             $rows->push([
                 'drawing_id' => $drawing?->id,
                 'spool_no' => $joint->spool_no, 'joint_no' => $joint->seq ? sprintf('J-%02d', $joint->seq) : '',
@@ -270,8 +286,9 @@ class ProjectIsoReport
         return preg_match('/(\d+)/', (string) $jointNo, $matches) ? (int) $matches[1] : null;
     }
 
-    private function jointKey(?string $drawingNo, ?string $spoolNo, ?int $seq): string
+    /** Kunci joint: "id:<drawing_id>" atau "no:<NOMOR DRAWING>", lalu spool dan seq. */
+    private function jointKey(string $drawingRef, ?string $spoolNo, ?int $seq): string
     {
-        return strtoupper(trim((string) $drawingNo)).'|'.strtoupper(trim((string) $spoolNo)).'|'.($seq ?? 0);
+        return $drawingRef.'|'.strtoupper(trim((string) $spoolNo)).'|'.($seq ?? 0);
     }
 }

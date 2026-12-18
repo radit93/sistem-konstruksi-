@@ -7,7 +7,6 @@ import { RepairChip } from './jointUi';
 import { formatDateId as fmt } from '../../dates';
 import {
     compareJoints,
-    drawingKey,
     erectionTypeLabel,
     fabStageChip,
     fabStageOf,
@@ -49,12 +48,12 @@ const orDash = (value) => (value === null || value === undefined || value === ''
 const withUnit = (value, unit) => (value === null || value === undefined || value === '' ? '-' : `${value} ${unit}`);
 
 /** Detail lengkap satu joint, dibuka dengan mengklik barisnya. */
-function JointDetail({ joint, showWorkType }) {
+function JointDetail({ joint, showWorkType, isoText }) {
     const bolted = isBoltedJoint(joint);
     return (
         <div className="d-grid gap-2">
             <DetailGroup title="Joint">
-                <DetailItem label="ISO">{orDash(joint.drawing_no)}</DetailItem>
+                <DetailItem label="ISO">{orDash(isoText)}</DetailItem>
                 <DetailItem label="Komponen">{`${joint.item_a || '-'} \u2192 ${joint.item_b || '-'}`}</DetailItem>
                 <DetailItem label="Spec / Size">{orDash(formatJointSpec(joint))}</DetailItem>
                 <DetailItem label="Type">{bolted ? 'Bolted' : orDash(joint.joint_type)}</DetailItem>
@@ -96,7 +95,7 @@ function JointDetail({ joint, showWorkType }) {
  *   joints: object[],
  *   iso: string,
  *   onIsoChange: (iso: string) => void,
- *   isoLabels: Record<string, string>,
+ *   isoLabels: Record<string, { title: string, option: string, sub: string, drawingId: number|null }>,
  *   showWorkType: boolean,
  *   canEdit: boolean,
  *   onEdit: (joint: object) => void,
@@ -115,10 +114,11 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
 
     const sorted = useMemo(() => [...joints].sort(compareJoints), [joints]);
 
-    const isoOptions = useMemo(() => [...countBy(sorted, (joint) => joint.drawing_no || '')]
-        .sort(([a], [b]) => naturalSort(a, b)), [sorted]);
+    const isoOptionLabel = (key) => isoLabels[key]?.option || String(key || '').replace(/^[dn]:/, '');
+    const isoOptions = useMemo(() => [...countBy(sorted, (joint) => joint.iso_key || '')]
+        .sort(([a], [b]) => naturalSort(isoOptionLabel(a), isoOptionLabel(b))), [sorted, isoLabels]);
     const isoScoped = useMemo(
-        () => (iso ? sorted.filter((joint) => drawingKey(joint.drawing_no) === drawingKey(iso)) : sorted),
+        () => (iso ? sorted.filter((joint) => joint.iso_key === iso) : sorted),
         [sorted, iso]
     );
 
@@ -148,7 +148,7 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
         return filtered.slice(start, start + QC_PAGE_SIZE);
     }, [filtered, safePage]);
 
-    const isoTitle = iso ? (isoLabels[drawingKey(iso)] || '') : '';
+    const isoInfo = iso ? isoLabels[iso] : null;
     const filtersActive = Boolean(activeSpool || stage || search.trim());
 
     return (
@@ -159,10 +159,10 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
                         Daftar ISO
                     </button>
                     <span className="pcm-cell-sub" aria-hidden="true">/</span>
-                    <span className="fw-bold pcm-code text-truncate" style={{ color: 'var(--pcm-ink)' }} aria-current="page" title={iso || undefined}>
-                        {iso || 'Semua ISO'}
+                    <span className="fw-bold pcm-code text-truncate" style={{ color: 'var(--pcm-ink)' }} aria-current="page" title={isoInfo?.title || undefined}>
+                        {iso ? (isoInfo?.title || isoOptionLabel(iso)) : 'Semua ISO'}
                     </span>
-                    {isoTitle && isoTitle !== iso && <span className="pcm-cell-sub text-truncate d-none d-md-inline">· {isoTitle}</span>}
+                    {isoInfo?.sub && <span className="pcm-cell-sub text-truncate d-none d-md-inline">· {isoInfo.sub}</span>}
                 </nav>
                 <div className="d-flex flex-wrap align-items-center gap-2">
                     {filtersActive && (
@@ -182,7 +182,7 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
                     <div className="col-12 col-md-6 col-xl-4">
                         <PcmSelect value={iso} onChange={(event) => onIsoChange(event.target.value)} ariaLabel="Filter ISO drawing" clearable={false}>
                             <option value="">Semua ISO</option>
-                            {isoOptions.map(([value, count]) => <option key={value} value={value}>{value} ({count})</option>)}
+                            {isoOptions.map(([value, count]) => <option key={value} value={value}>{isoOptionLabel(value)} ({count})</option>)}
                         </PcmSelect>
                     </div>
                     <div className="col-6 col-md-3 col-xl-2">
@@ -239,7 +239,7 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
                                                     {jointLabel(joint)}
                                                 </button>
                                             </td>
-                                            {!iso && <td className="pcm-code text-nowrap text-truncate" style={{ maxWidth: '12rem' }} title={joint.drawing_no}>{joint.drawing_no || '-'}</td>}
+                                            {!iso && <td className="pcm-code text-nowrap text-truncate" style={{ maxWidth: '14rem' }} title={isoOptionLabel(joint.iso_key)}>{isoOptionLabel(joint.iso_key) || '-'}</td>}
                                             <td className="text-nowrap text-truncate" style={{ maxWidth: '16rem' }} title={`${joint.item_a || '-'} ke ${joint.item_b || '-'}`}>
                                                 {joint.item_a || '-'} &rarr; {joint.item_b || '-'}
                                             </td>
@@ -258,7 +258,7 @@ export function FabricationJointTable({ joints, iso, onIsoChange, isoLabels, sho
                                         {open && (
                                             <tr>
                                                 <td colSpan={columnCount} className="px-3 py-3" style={{ background: 'var(--pcm-surface-2, #f8fafc)' }}>
-                                                    <JointDetail joint={joint} showWorkType={showWorkType} />
+                                                    <JointDetail joint={joint} showWorkType={showWorkType} isoText={isoOptionLabel(joint.iso_key) || joint.drawing_no} />
                                                 </td>
                                             </tr>
                                         )}

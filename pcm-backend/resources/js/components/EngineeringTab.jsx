@@ -859,24 +859,11 @@ export function EngineeringTab({
                 const totalSheets = Number(drawingForm.sheet_total);
                 const baseDrawingNo = drawingForm.drawing_no.trim();
 
-                const deriveSheetDrawingNo = (base, sheetNum) => {
-                    // Jika berakhiran SHT1, SHT-1, SHEET-1, SH1
-                    if (/(?:-|_)SHT\s*1$/i.test(base)) {
-                        return base.replace(/(?:-|_)SHT\s*1$/i, `-SHT${sheetNum}`);
-                    }
-                    if (/(?:-|_)SHEET\s*1$/i.test(base)) {
-                        return base.replace(/(?:-|_)SHEET\s*1$/i, `-SHEET${sheetNum}`);
-                    }
-                    if (/(?:-|_)SH\s*1$/i.test(base)) {
-                        return base.replace(/(?:-|_)SH\s*1$/i, `-SH${sheetNum}`);
-                    }
-                    return `${base}-SHT${sheetNum}`;
-                };
-
+                // Semua sheet memakai nomor drawing yang sama; pembedanya kolom Sheet ("2 of 3").
                 for (let s = 2; s <= totalSheets; s++) {
                     const sheetData = new FormData();
                     sheetData.append('project_id', targetProjectId);
-                    sheetData.append('drawing_no', deriveSheetDrawingNo(baseDrawingNo, s));
+                    sheetData.append('drawing_no', baseDrawingNo);
                     sheetData.append('line_no', drawingForm.line_no || '');
                     sheetData.append('line_service', drawingForm.line_service || '');
                     if (drawingForm.line_service_id) {
@@ -1643,7 +1630,7 @@ export function EngineeringTab({
                                                     let autoDrawingNo = drawingForm.drawing_no;
                                                     if (!autoDrawingNo && chosen && activeProject) {
                                                         const cleanJob = (activeProject.job_no || 'PROJ').trim();
-                                                        autoDrawingNo = `${cleanJob}-ISO-${chosen.line_no}-SHT1`;
+                                                        autoDrawingNo = `${cleanJob}-ISO-${chosen.line_no}`;
                                                     }
                                                     setDrawingForm({
                                                         ...drawingForm,

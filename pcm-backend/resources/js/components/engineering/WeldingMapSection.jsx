@@ -356,7 +356,8 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         const isoMap = new Map();
 
         filteredMaps.forEach((m) => {
-            const isoKey = m.iso_drawing_no || 'Tanpa ISO';
+            // Nomor ISO yang sama bisa dipakai beberapa sheet: grup dibedakan per sheet.
+            const isoKey = m.iso_drawing_no ? [m.iso_drawing_no, m.sheet].filter(Boolean).join(' · ') : 'Tanpa ISO';
             const spoolKey = m.spool_no || 'Tanpa Spool';
             const cost = jointWeldingCost(m) || 0;
 
@@ -603,8 +604,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     const handleOpenModal = (item = null) => {
         setFormError('');
         if (item) {
-            const matchedDrawing = drawings.find((d) => String(d.id) === String(item.drawing_id))
-                || drawings.find((d) => d.drawing_no === item.iso_drawing_no);
+            const matchedDrawing = item.drawing_id
+                ? drawings.find((d) => String(d.id) === String(item.drawing_id))
+                : drawings.find((d) => d.drawing_no === item.iso_drawing_no);
             setEditingItem(item);
             setForm({
                 line_no: item.line_no || '',
@@ -656,8 +658,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     // Nomor joint berlaku satu drawing (berlanjut antar spool, tidak mulai lagi per spool).
     const usedJointNos = (drawingId, isoNo) => new Set(maps
         .filter((m) => m.id !== editingItem?.id
-            && ((drawingId && String(m.drawing_id || '') === String(drawingId))
-                || (isoNo && m.iso_drawing_no === isoNo)))
+            && (drawingId
+                ? String(m.drawing_id || '') === String(drawingId)
+                : Boolean(isoNo) && m.iso_drawing_no === isoNo))
         .map((m) => formatSequence(m.joint_no || '', 'J')));
 
     /** Joint berikutnya di drawing: nomor terbesar + 1. */
@@ -715,9 +718,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     /* -------------------------------------------------------------- render */
 
     const colSpan = canEdit ? 8 : 7;
-    const selectedDrawing = drawings.find(
-        (d) => String(d.id) === String(form.drawing_id) || d.drawing_no === form.iso_drawing_no
-    );
+    const selectedDrawing = form.drawing_id
+        ? drawings.find((d) => String(d.id) === String(form.drawing_id))
+        : drawings.find((d) => d.drawing_no === form.iso_drawing_no);
 
     const availableDrawings = useMemo(() => {
         if (isProjectLocked(activeProjectId)) {
@@ -788,8 +791,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         }
 
         const source = selectedDrawing
-            ? scopedMaps.filter((m) => String(m.drawing_id) === String(selectedDrawing.id)
-                || (m.iso_drawing_no && m.iso_drawing_no === selectedDrawing.drawing_no))
+            ? scopedMaps.filter((m) => (m.drawing_id
+                ? String(m.drawing_id) === String(selectedDrawing.id)
+                : Boolean(m.iso_drawing_no) && m.iso_drawing_no === selectedDrawing.drawing_no))
             : scopedMaps;
         return Array.from(new Set(source.map((m) => (m.spool_no || '').trim()).filter(Boolean)))
             .sort(naturalCompare);

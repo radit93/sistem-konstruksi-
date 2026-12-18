@@ -30,6 +30,9 @@ class Drawing extends Model
         'department_id',
     ];
 
+    /** Kolom turunan untuk unique index (sheet ringkas); bukan data yang dibaca layar. */
+    protected $hidden = ['sheet_key'];
+
     protected $casts = [
         'fitup_specs' => 'array',
         'spool_data' => 'array',
@@ -48,5 +51,14 @@ class Drawing extends Model
     public function materialIssuings()
     {
         return $this->hasMany(MaterialIssuing::class);
+    }
+
+    /**
+     * Sheet ringkas untuk membandingkan: "Sheet 1 of 2" dan "1 of 2" sama-sama "1 of 2".
+     * Aturannya sama dengan kolom turunan drawings.sheet_key.
+     */
+    public static function sheetKey(?string $sheet): string
+    {
+        return trim(str_replace('sheet', '', strtolower((string) $sheet)));
     }
 }

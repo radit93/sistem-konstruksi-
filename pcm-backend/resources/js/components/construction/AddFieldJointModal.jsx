@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { PcmSelect } from '../SearchSelect';
 import { JointModal } from './jointUi';
 import { ERECTION_TYPES } from './fabricationModel';
+import { drawingLabel, jointDrawingResolver } from '../drawingRef';
 
 const JOINT_TYPE_OPTIONS = [
     ['BW', 'Butt Weld (BW)'],
@@ -54,12 +55,12 @@ function useDrawingBom(drawingId) {
  * Tambah joint lapangan (Fill Weld, Assembly, Bolted). Material wajib dari BOM
  * isometrik; joint baru berstatus PLANNED dan menunggu Initial Check QA/QC.
  */
-export function AddFieldJointModal({ workTypes, drawings, projectJoints, projectId, initialDrawingNo = '', onClose, onSaved }) {
+export function AddFieldJointModal({ workTypes, drawings, projectJoints, projectId, initialDrawingId = '', onClose, onSaved }) {
     const workTypeOptions = ERECTION_TYPES.filter((type) => workTypes.includes(type.value));
     const [form, setForm] = useState(() => {
-        const drawing = drawings.find((item) => item.drawing_no === initialDrawingNo);
+        const drawing = drawings.find((item) => String(item.id) === String(initialDrawingId));
         return {
-            drawing_no: drawing ? drawing.drawing_no : '',
+            drawing_id: drawing ? String(drawing.id) : '',
             line_no: drawing?.line_no || '',
             spool_no: '',
             seq: '',
@@ -72,7 +73,8 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
 
-    const drawing = drawings.find((item) => item.drawing_no === form.drawing_no) || null;
+    const drawing = drawings.find((item) => String(item.id) === String(form.drawing_id)) || null;
+    const drawingOf = useMemo(() => jointDrawingResolver(drawings), [drawings]);
     const bom = useDrawingBom(drawing?.id || '');
     const bomSpools = useMemo(() => [...new Set(bom.rows.map((row) => row.spool_no).filter(Boolean))], [bom.rows]);
     const bomById = (id) => bom.rows.find((row) => String(row.id) === String(id)) || null;
@@ -82,14 +84,14 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
     const bolted = form.erection_type === 'BOLTED';
 
     /** Nomor joint berlanjut satu drawing (tidak mulai lagi per spool), sama dengan form Engineering. */
-    const nextSeq = (drawingNo) => {
-        const used = projectJoints.filter((joint) => joint.drawing_no === drawingNo).map((joint) => Number(joint.seq) || 0);
+    const nextSeq = (drawingId) => {
+        const used = projectJoints.filter((joint) => String(drawingOf(joint)?.id || '') === String(drawingId)).map((joint) => Number(joint.seq) || 0);
         return String((used.length ? Math.max(...used) : 0) + 1);
     };
 
     const submit = async (event) => {
         event.preventDefault();
-        if (!form.drawing_no) {
+        if (!drawing) {
             setError('Pilih ISO Drawing.');
             return;
         }
@@ -102,6 +104,8 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
         try {
             await api.post('/joints', {
                 ...form,
+                drawing_id: Number(drawing.id),
+                drawing_no: drawing.drawing_no,
                 status: 'PLANNED',
                 project_id: projectId,
                 seq: form.seq === '' ? null : Number(form.seq),
@@ -109,7 +113,7 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
                 bom_b_id: Number(form.bom_b_id),
                 joint_type: bolted ? 'BOLTED' : form.joint_type,
             });
-            onSaved(form.drawing_no);
+            onSaved(drawing.drawing_no);
         } catch (err) {
             setError(err.message || 'Gagal menambah joint.');
         } finally {
@@ -133,15 +137,15 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
                     <label className="form-label small fw-semibold" htmlFor="add-joint-iso">ISO Drawing *</label>
                     <PcmSelect
                         id="add-joint-iso"
-                        value={form.drawing_no}
+                        value={form.drawing_id}
                         onChange={(event) => {
-                            const next = drawings.find((item) => item.drawing_no === event.target.value);
-                            setForm({ ...form, drawing_no: event.target.value, line_no: next?.line_no || '', spool_no: '', seq: '', bom_a_id: '', bom_b_id: '' });
+                            const next = drawings.find((item) => String(item.id) === String(event.target.value));
+                            setForm({ ...form, drawing_id: event.target.value, line_no: next?.line_no || '', spool_no: '', seq: '', bom_a_id: '', bom_b_id: '' });
                         }}
                         ariaLabel="ISO Drawing"
                     >
                         <option value="">Pilih ISO Drawing</option>
-                        {drawings.map((item) => <option key={item.id} value={item.drawing_no}>{item.drawing_no}{item.line_no ? ` · ${item.line_no}` : ''}</option>)}
+                        {drawings.map((item) => <option key={item.id} value={String(item.id)}>{drawingLabel(item)}{item.line_no ? ` · ${item.line_no}` : ''}</option>)}
                     </PcmSelect>
                 </div>
                 <div className="col-12 col-md-6">
@@ -186,7 +190,7 @@ export function AddFieldJointModal({ workTypes, drawings, projectJoints, project
                                     <PcmSelect
                                         id="add-joint-spool"
                                         value={form.spool_no}
-                                        onChange={(event) => setForm({ ...form, spool_no: event.target.value, seq: event.target.value ? nextSeq(form.drawing_no) : '' })}
+                                        onChange={(event) => setForm({ ...form, spool_no: event.target.value, seq: event.target.value ? nextSeq(form.drawing_id) : '' })}
                                         ariaLabel="Spool No"
                                     >
                                         <option value="">Pilih Spool</option>

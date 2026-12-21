@@ -159,7 +159,7 @@ export function QaqcTab({
             {/* Kartu project putih + kotak angka, sama dengan header Isometric Drawing Engineering */}
             <QcEngineeringHeader
                 project={activeProject}
-                badge={canEdit ? 'QA-QC' : 'QA-QC · MODE BACA'}
+                badge={canEdit ? 'QA-QC' : 'QA-QC (mode baca)'}
                 onBack={onSelectTab ? () => onSelectTab('qaqc_project_list') : undefined}
                 stats={[
                     { label: 'Drawing', value: qcStats.drawings },

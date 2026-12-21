@@ -50,6 +50,8 @@ class DrawingDetailTest extends TestCase
                 ->assertOk()
                 ->assertJsonPath('drawing.drawing_no', $drawing->drawing_no)
                 ->assertJsonCount(1, 'welding_map')
+                ->assertJsonPath('iso_actual.joints', 1)
+                ->assertJsonPath('iso_actual.spools', 1)
                 ->assertJsonCount(1, 'bom')
                 ->assertJsonPath('documents.0.transmittal_no', 'TR-1')
                 ->assertJsonCount(5, 'joints')

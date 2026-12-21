@@ -42,11 +42,14 @@ use App\Models\User;
 use App\Models\WeldingMap;
 use App\Services\DrawingExcelExport;
 use App\Services\HseService;
+use App\Services\IsometricDetailData;
+use App\Services\IsometricEngineeringService;
 use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
 use App\Services\NdtSamplingService;
 use App\Services\ProjectIsoExcelExport;
 use App\Services\ProjectIsoReport;
+use App\Services\WeldingMapExcelExport;
 use App\Support\MaterialText;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -443,6 +446,9 @@ class CrudController extends Controller
 
     private function checkWrite(Request $request, string $res, string $action): void
     {
+        if ($res === 'welding-maps') {
+            throw ValidationException::withMessages(['drawing' => 'Kelola joint melalui form Isometric. Welding Map hanya menampilkan data Isometric.']);
+        }
         [$model, $permissions] = $this->resolve($res);
         $permission = $permissions[$action];
         $user = $request->user();
@@ -911,6 +917,7 @@ class CrudController extends Controller
         [$model] = $this->resolve($res);
 
         $data = $request->all();
+        unset($data['material_items'], $data['engineering_rates'], $data['iso_material_key'], $data['needs_review']);
         $this->validateResourceInput($request, $res, $data);
 
         if ($res === 'material-standards' && ! $request->user()->hasPermission('drawing.write')) {
@@ -1490,7 +1497,7 @@ class CrudController extends Controller
             if ($res === 'welding-maps') {
                 $this->syncWeldingMapToJoint($created);
             } elseif ($res === 'drawings') {
-                $this->syncFitupSpecsToBom($created);
+
                 $this->ensureDrawingMasters($created, $newMasters);
             }
             if (in_array($res, ['joints', 'welding-maps'], true)) {
@@ -1515,6 +1522,17 @@ class CrudController extends Controller
         $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
         $data = $request->all();
+        if ($res === 'bill-of-materials' && $obj->iso_material_key) {
+            throw ValidationException::withMessages(['drawing' => 'Ubah material melalui Isometric pemiliknya.']);
+        }
+        if ($res === 'engineering-boqs' && $obj->source === 'ISO') {
+            if ($request->input('status') === 'APPROVED' && ($obj->needs_review || $obj->rate_per_di <= 0)) {
+                throw ValidationException::withMessages(['status' => 'Tinjau volume dari Isometric dan isi tarif project sebelum menyetujui BOQ.']);
+            }
+            $data = array_intersect_key($data, ['status' => true]);
+        }
+
+        unset($data['material_items'], $data['engineering_rates'], $data['iso_material_key'], $data['needs_review']);
 
         if ($res === 'joints') {
             $user = $request->user();
@@ -1932,13 +1950,12 @@ class CrudController extends Controller
                 if ($res === 'welding-maps') {
                     $this->syncWeldingMapToJoint($obj->fresh(), $before);
                     $this->syncDrawingTotalsByIds([...$this->drawingIdsOfJointRecord($before), ...$this->drawingIdsOfJointRecord($obj)]);
+                } elseif ($res === 'engineering-boqs' && $obj->source === 'ISO' && $obj->drawing_id) {
+                    app(IsometricEngineeringService::class)->sync(Drawing::findOrFail($obj->drawing_id));
                 } elseif ($res === 'drawings') {
                     $this->renameDrawingReferences($before, $obj);
                     $this->ensureDrawingMasters($obj, $newMasters);
 
-                    if (isset($data['fitup_specs'])) {
-                        $this->syncFitupSpecsToBom($obj->fresh());
-                    }
                     $this->syncDrawingTotals($obj->fresh());
                 }
             });
@@ -1974,6 +1991,7 @@ class CrudController extends Controller
         );
 
         $data = $request->all();
+        unset($data['material_items'], $data['engineering_rates'], $data['iso_material_key'], $data['needs_review']);
 
         unset(
             $data['project_id'], $data['hazard_no'], $data['reported_by'],
@@ -2471,7 +2489,7 @@ class CrudController extends Controller
      * Kolom welding map yang diisi dari form isometrik (bagian Joint & Welding).
      */
     private const JOINT_SHEET_MAP_FIELDS = [
-        'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'dia_inch',
+        'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'dia_inch', 'length_mm', 'thickness', 'mat_a_key', 'mat_b_key',
         'mat_a_item', 'mat_a_group', 'mat_a_category', 'mat_a_spec', 'mat_a_size', 'mat_a_sch', 'mat_a_class',
         'mat_b_item', 'mat_b_group', 'mat_b_category', 'mat_b_spec', 'mat_b_size', 'mat_b_sch', 'mat_b_class',
     ];
@@ -2535,6 +2553,66 @@ class CrudController extends Controller
         ]);
     }
 
+    public function exportWeldingMap(Request $request, int $id, WeldingMapExcelExport $export): Response
+    {
+        $this->checkRead($request, 'welding-maps');
+        $project = Project::query()->findOrFail($id);
+        $query = $this->scope($request, WeldingMap::query(), 'welding-maps')->where('project_id', $id)->with('drawing');
+        $filters = $request->validate([
+            'drawing_id' => ['nullable', 'integer'], 'spool_no' => ['nullable', 'string', 'max:64'],
+            'location' => ['nullable', 'in:Shop,Field'], 'search' => ['nullable', 'string', 'max:128'],
+        ]);
+        foreach (['drawing_id', 'spool_no', 'location'] as $field) {
+            if (! empty($filters[$field])) {
+                $query->where($field, $filters[$field]);
+            }
+        }
+        if (! empty($filters['search'])) {
+            $term = $filters['search'];
+            $query->where(fn (Builder $q) => $q->where('iso_drawing_no', 'like', "%{$term}%")
+                ->orWhere('joint_no', 'like', "%{$term}%")->orWhere('line_no', 'like', "%{$term}%")
+                ->orWhere('spool_no', 'like', "%{$term}%"));
+        }
+        $maps = $query->orderBy('drawing_id')->orderBy('spool_no')->orderBy('joint_no')->get();
+        $joints = $this->canRead($request, 'joints')
+            ? $this->scope($request, Joint::query(), 'joints')->where('project_id', $id)->get()
+                ->keyBy(fn (Joint $joint) => $joint->drawing_id.'|'.$joint->spool_no.'|'.$joint->seq)
+            : collect();
+        $maps->each(function (WeldingMap $map) use ($joints) {
+            $joint = $joints->get($map->drawing_id.'|'.$map->spool_no.'|'.$this->weldingMapSeq($map->joint_no));
+            $map->setAttribute('current_status', $joint?->status);
+            $map->setAttribute('current_wps', $joint?->wps);
+        });
+
+        return response($export->build($project, $maps), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="Welding_Map_'.$id.'.xlsx"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    public function engineeringRates(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('drawing.write'), 403);
+        $project = Project::query()->findOrFail($id);
+        if ($request->isMethod('put')) {
+            $payload = $request->validate(['rates' => ['required', 'array', 'max:100'], 'rates.*' => ['nullable', 'numeric', 'min:0', 'max:9999999999']]);
+            foreach (array_keys($payload['rates']) as $code) {
+                if (! preg_match('/^ISO-[a-f0-9]{12}$/', $code)) {
+                    throw ValidationException::withMessages(['rates' => 'Kode lingkup tarif tidak valid.']);
+                }
+            }
+            DB::transaction(function () use ($project, $payload, $request) {
+                $project = Project::query()->lockForUpdate()->findOrFail($project->id);
+                $project->forceFill(['engineering_rates' => $payload['rates']])->save();
+                $this->scope($request, Drawing::query(), 'drawings', true)->where('project_id', $project->id)->get()
+                    ->each(fn (Drawing $drawing) => app(IsometricEngineeringService::class)->sync($drawing));
+            });
+        }
+
+        return response()->json(['rates' => $project->fresh()->engineering_rates ?? []]);
+    }
+
     private function projectForIsoReport(Request $request, int $id): Project
     {
         $this->checkRead($request, 'drawings');
@@ -2566,6 +2644,24 @@ class CrudController extends Controller
             'joints.*.joint_type' => ['required', 'string', 'max:32'],
             'joints.*.size' => ['nullable', 'string', 'max:64'],
             'joints.*.dia_inch' => ['nullable', 'numeric', 'min:0'],
+            'joints.*.length_mm' => ['nullable', 'numeric', 'min:0'],
+            'joints.*.thickness' => ['nullable', 'string', 'max:32'],
+            'joints.*.mat_a_key' => ['nullable', 'string', 'max:64'],
+            'joints.*.mat_b_key' => ['nullable', 'string', 'max:64'],
+            'materials' => ['sometimes', 'array', 'max:500'],
+            'materials.*.key' => ['required', 'string', 'max:64', 'distinct'],
+            'materials.*.bom_id' => ['nullable', 'integer', 'distinct'],
+            'materials.*.material_standard_id' => ['nullable', 'integer', 'exists:material_standards,id'],
+            'materials.*.component_type' => ['required', 'string', 'max:64'],
+            'materials.*.material_spec' => ['required', 'string', 'max:128'],
+            'materials.*.size' => ['required', 'string', 'max:32'],
+            'materials.*.schedule' => ['nullable', 'string', 'max:32'],
+            'materials.*.class' => ['nullable', 'string', 'max:32'],
+            'materials.*.material_group' => ['required', 'string', 'max:64'],
+            'materials.*.category' => ['nullable', 'string', 'max:64'],
+            'materials.*.spool_no' => ['nullable', 'string', 'max:64'],
+            'materials.*.qty' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'materials.*.unit' => ['required', 'string', 'max:32'],
             'joints.*.mat_a_item' => $text, 'joints.*.mat_a_group' => $text, 'joints.*.mat_a_category' => $text,
             'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text, 'joints.*.mat_a_class' => $text,
             'joints.*.mat_b_item' => $text, 'joints.*.mat_b_group' => $text, 'joints.*.mat_b_category' => $text,
@@ -2580,9 +2676,25 @@ class CrudController extends Controller
 
         $rows = array_values($payload['joints']);
         $this->assertJointSheetUnique($rows);
+        if (! array_key_exists('materials', $payload) && $drawing->material_items !== null) {
+            $payload['materials'] = $drawing->material_items;
+        }
+        if (array_key_exists('materials', $payload)) {
+            $rows = app(IsometricEngineeringService::class)->resolveMaterials($rows, $payload['materials']);
+            foreach ($rows as &$row) {
+                $sizes = array_values(array_unique(array_filter([$row['mat_a_size'] ?? null, $row['mat_b_size'] ?? null])));
+                $row['size'] = implode(' x ', $sizes);
+                $row['dia_inch'] = max($this->parseInchSize((string) ($row['mat_a_size'] ?? '')) ?? 0, $this->parseInchSize((string) ($row['mat_b_size'] ?? '')) ?? 0);
+            }
+            unset($row);
+        }
         $this->assertFlangeClasses($rows);
 
         DB::transaction(function () use ($drawing, $rows, $payload) {
+            $drawing = Drawing::query()->lockForUpdate()->findOrFail($drawing->id);
+            if (array_key_exists('materials', $payload)) {
+                $drawing->forceFill(['material_items' => $payload['materials'], 'fitup_specs' => $payload['materials']])->save();
+            }
             $existing = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
             $keptIds = collect($rows)->pluck('id')->filter()->map(fn ($value) => (int) $value);
 
@@ -2611,6 +2723,7 @@ class CrudController extends Controller
                 }
             }
             $this->syncDrawingTotals($drawing);
+            app(IsometricEngineeringService::class)->sync($drawing->fresh());
         });
 
         return response()->json($this->jointSheetRows($drawing->fresh()));
@@ -2626,12 +2739,9 @@ class CrudController extends Controller
         foreach (WeldingMap::query()->where('drawing_id', $drawing->id)->pluck('spool_no') as $spool) {
             $perSpool[trim((string) $spool)] = ($perSpool[trim((string) $spool)] ?? 0) + 1;
         }
-        foreach ($this->unmappedJointsOfDrawing($drawing) as $joint) {
-            $perSpool[trim((string) $joint->spool_no)] = ($perSpool[trim((string) $joint->spool_no)] ?? 0) + 1;
-        }
         unset($perSpool['']);
         uksort($perSpool, 'strnatcasecmp');
-        $totals = $this->drawingActualTotals($drawing);
+        $totals = app(IsometricDetailData::class)->build([], WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'dia_inch']));
 
         $drawing->forceFill([
             'spool_data' => array_map(fn (string $spool, int $count) => ['spool_no' => $spool, 'joints_count' => $count], array_keys($perSpool), $perSpool),
@@ -2945,7 +3055,7 @@ class CrudController extends Controller
                 ->where('drawing_id', $drawing->id)
                 ->orderBy('spool_no')->orderBy('joint_no')
                 ->get(['id', 'spool_no', 'joint_no', 'joint_type', 'size', 'dia_inch', 'thickness', 'length_mm',
-                    'location', 'wps_no', 'mat_a_item', 'mat_a_spec', 'mat_b_item', 'mat_b_spec', 'status'])
+                    'location', 'wps_no', 'mat_a_item', 'mat_a_spec', 'mat_a_size', 'mat_a_sch', 'mat_a_class', 'mat_b_item', 'mat_b_spec', 'mat_b_size', 'mat_b_sch', 'mat_b_class', 'status'])
             : null;
 
         $joints = null;
@@ -2987,7 +3097,13 @@ class CrudController extends Controller
                 ->get(['id', 'pkg_no', 'system_name', 'line_no', 'test_kind', 'test_pressure_bar', 'schedule_date', 'status'])
             : null;
 
+        $materials = $drawing->material_items ?? $drawing->fitup_specs ?? [];
+        $isoMaps = WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'dia_inch']);
+        $isoSummary = app(IsometricDetailData::class)->build($materials, $isoMaps);
+
         return response()->json([
+            'iso_materials' => $materials,
+            'iso_actual' => $isoSummary,
             'drawing' => $drawing,
             'line_service' => $lineService,
             'welding_map' => $weldingMap,
@@ -3322,6 +3438,12 @@ class CrudController extends Controller
 
         if ($res === 'drawings') {
             $this->assertDrawingDeletable($obj);
+        }
+        if ($res === 'bill-of-materials' && $obj->iso_material_key) {
+            throw ValidationException::withMessages(['drawing' => 'Hapus material melalui Isometric pemiliknya.']);
+        }
+        if ($res === 'engineering-boqs' && $obj->source === 'ISO') {
+            throw ValidationException::withMessages(['drawing' => 'Volume BOQ mengikuti Isometric dan tidak bisa dihapus terpisah.']);
         }
 
         if ($res === 'inspections') {

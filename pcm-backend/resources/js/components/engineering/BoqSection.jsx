@@ -5,6 +5,7 @@ import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
+import { EngineeringRates } from './EngineeringRates';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function BoqSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
@@ -24,7 +25,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
         work_scope: 'Workshop Spool Fabrication (Carbon Steel)',
         material_group: 'Carbon Steel',
         dia_inch_total: 0,
-        rate_per_di: 55000,
+        rate_per_di: 0,
         joints_count: 0,
         spools_count: 0,
         weight_kg: 0,
@@ -47,7 +48,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
             }
             const url = params.toString() ? `/engineering-boqs?${params.toString()}` : '/engineering-boqs';
             const data = await api.get(url);
-            setBoqList(Array.isArray(data) ? data : []);
+            setBoqList(Array.isArray(data) ? data.filter((b) => !(b.source === 'AUTO' && b.needs_review)) : []);
         } catch (err) {
             notify(err.message || 'Gagal memuat BOQ engineering.');
         } finally {
@@ -100,9 +101,10 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
         }
     };
 
+    const visibleBoq = scopedBoq.filter((b) => !(b.source === 'AUTO' && b.needs_review));
     const filteredBoq = useMemo(() => {
         const q = search.toLowerCase();
-        return scopedBoq.filter(b => {
+        return visibleBoq.filter(b => {
             const matchSearch = !q ||
                 (b.item_code || '').toLowerCase().includes(q) ||
                 (b.work_scope || '').toLowerCase().includes(q) ||
@@ -139,7 +141,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                 work_scope: 'Workshop Spool Fabrication (Carbon Steel)',
                 material_group: 'Carbon Steel',
                 dia_inch_total: 0,
-                rate_per_di: 55000,
+                rate_per_di: 0,
                 joints_count: 0,
                 spools_count: 0,
                 weight_kg: 0,
@@ -216,14 +218,14 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                 <polyline points="1 20 1 14 7 14" />
                                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                             </svg>
-                            {syncing ? 'Syncing...' : 'Sinkron dari Welding Map'}
+                            {syncing ? 'Syncing...' : 'Perbarui dari Isometric'}
                         </button>
                         <button
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
                             onClick={() => handleOpenModal()}
                         >
-                            + Tambah Item BOQ
+                            + Pekerjaan tambahan
                         </button>
                     </div>
                 )}
@@ -233,6 +235,8 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                 <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
             )}
 
+            {canEdit && <EngineeringRates projectId={activeProjectId} rows={scopedBoq} onSaved={loadData} />}
+            {scopedBoq.some((b)=>b.needs_review) && <div className="alert alert-warning">Ada BOQ yang perlu ditinjau setelah perubahan Isometric. Estimasi lama dari Welding Map tidak digabungkan dengan volume ISO.</div>}
             {/* Summary Metrics - 6 Tiles Simetris */}
             <div className="row g-3 mb-4">
                 <div className="col-6 col-md-2">
@@ -357,7 +361,7 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                             </div>
                                             <div className="mt-1">
                                                 <span className={`pcm-chip ${b.status === 'APPROVED' ? 'pcm-chip--success' : 'pcm-chip--warning'}`} style={{ fontSize: '0.6875rem' }}>
-                                                    {b.status}
+                                                    {b.status}{b.needs_review ? ' / Perlu tinjau' : ''}
                                                 </span>
                                             </div>
                                         </td>
@@ -398,8 +402,8 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                         {canEdit && (
                                             <td className="text-center text-nowrap pcm-action-cell">
                                                 <ActionGroup>
-                                                    <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />
-                                                    <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />
+                                                    {b.source === 'ISO' ? <button type="button" className="btn btn-outline-primary" disabled={b.status === 'ESTIMATED' && (!b.rate_per_di || b.needs_review)} onClick={async () => { try { await api.put(`/engineering-boqs/${b.id}`, {status:b.status === 'ESTIMATED' ? 'APPROVED' : 'ESTIMATED'}); await loadData(); } catch(e) { notify(e.message); } }}>{b.status === 'ESTIMATED' ? 'Setujui' : 'Tinjau ulang'}</button> : <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />}
+                                                    {b.source !== 'ISO' && <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />}
                                                 </ActionGroup>
                                             </td>
                                         )}

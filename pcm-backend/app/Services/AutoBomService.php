@@ -133,6 +133,9 @@ class AutoBomService
      */
     private function replaceableAutoRows(Drawing $drawing): Collection
     {
+        if ($drawing->material_items !== null) {
+            throw ValidationException::withMessages(['drawing' => 'BOM drawing ini mengikuti daftar material Isometric. Ubah jumlah melalui Isometric.']);
+        }
         $autoRows = BillOfMaterial::query()
             ->where('drawing_id', $drawing->id)
             ->whereIn('source', ['GENERATED', 'FITUP_AUTO'])

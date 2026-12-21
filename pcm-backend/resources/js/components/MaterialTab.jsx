@@ -1,5 +1,6 @@
 import React from 'react';
 import { ProjectGuard } from './ProjectGuard';
+import { ProjectPageHead } from './ui/PageLayout';
 import { ProjectListSection } from './material/ProjectListSection';
 import { MaterialRequirementSection } from './material/MaterialRequirementSection';
 import { MaterialReceivingSection } from './material/MaterialReceivingSection';
@@ -86,31 +87,18 @@ export function MaterialTab({
 
     return (
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
-            {/* Header band: judul layar dan konteks project (acuan Engineering, STAGE bagian 5) */}
-            <header className="pcm-page-head mb-4">
-                <div className="pcm-page-head__text">
-                    <span className="pcm-eyebrow">
-                        Material Control · {SECTION_LABELS[currentSection] || 'Material Storing'}
-                    </span>
-                    <h1 className="pcm-page-head__title">{project?.name || (project ? `Project #${projectId}` : 'Memuat project...')}</h1>
-                    <div className="pcm-page-head__aside mt-2">
-                        {project?.job_no && <span className="pcm-note pcm-code">JOB {project.job_no}</span>}
-                        {project?.client && <span className="pcm-note">Klien: {project.client}</span>}
-                        <span className="pcm-note">Data material terkunci ke project ini</span>
-                    </div>
-                </div>
-                {onSetActiveProject && (
-                    <div className="pcm-page-head__aside">
-                        <button
-                            type="button"
-                            className="btn btn-sm btn-outline-light fw-bold"
-                            onClick={() => onSetActiveProject('')}
-                        >
-                            Ganti Project
-                        </button>
-                    </div>
+            <ProjectPageHead
+                module="Material Control"
+                section={SECTION_LABELS[currentSection] || 'Material Storing'}
+                project={project}
+                loadingText={project ? `Project #${projectId}` : 'Memuat project...'}
+                note="Data material terkunci ke project ini"
+                actions={onSetActiveProject && (
+                    <button type="button" className="btn btn-sm btn-outline-secondary fw-bold" onClick={() => onSetActiveProject('')}>
+                        Ganti Project
+                    </button>
                 )}
-            </header>
+            />
 
             {(currentSection === 'material' || currentSection === 'mat_storing') && (
                 <MaterialStoringSection {...sectionProps} />

@@ -153,7 +153,7 @@ export function FabricationWorkspace({ mode, projects = [], joints = [], drawing
         <div className="container-fluid px-0 px-md-4 py-3 py-md-4">
             <QcEngineeringHeader
                 project={project}
-                badge={canEdit ? config.badge : `${config.badge} · MODE BACA`}
+                badge={canEdit ? config.badge : `${config.badge} (mode baca)`}
                 onBack={onSelectTab ? () => onSelectTab('construction_project_list') : undefined}
                 stats={[
                     { label: 'Joints', value: stats.total },

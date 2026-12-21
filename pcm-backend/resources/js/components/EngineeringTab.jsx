@@ -5,10 +5,12 @@
  */
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { api, notify } from '../api';
-import { localDate, toDateInput } from '../dates';
+import { formatDateId, localDate, toDateInput } from '../dates';
 import { can } from '../auth';
 import { confirmDelete } from '../confirm';
 import { LineServiceSection } from './engineering/LineServiceSection';
+import { IsometricDetailSummary } from './engineering/IsometricDetailSummary';
+import { IsometricMaterials } from './engineering/IsometricMaterials';
 import { WeldingMapSection } from './engineering/WeldingMapSection';
 import { BoqSection } from './engineering/BoqSection';
 import { BomSection } from './engineering/BomSection';
@@ -18,12 +20,7 @@ import { DocumentControlSection } from './engineering/DocumentControlSection';
 import { FilePreviewModal } from './engineering/FilePreviewModal';
 import {
     useDrawingDetail,
-    DrawingDetailTabbar,
     DrawingSummaryExtra,
-    DrawingJointsTab,
-    DrawingMaterialTab,
-    DrawingDocumentsTab,
-    actualOrEstimate,
 } from './engineering/DrawingDetailTabs';
 import { DrawingJointSheet, jointSheetPayload, newSheetKey, validateJointRows } from './engineering/DrawingJointSheet';
 import {
@@ -40,6 +37,7 @@ import { SearchSelect, PcmSelect } from './SearchSelect';
 import { buildPlantAreaOptions } from './masterParameters';
 import { ProjectGuard } from './ProjectGuard';
 import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
+import { ProjectSummaryHeader } from './ui/PageLayout';
 
 const strcasecmp_clean = (str) => String(str || '').trim().toLowerCase();
 
@@ -371,10 +369,8 @@ export function EngineeringTab({
     // Modal Drawing
     const [showDrawingModal, setShowDrawingModal] = useState(false);
     const [selectedDrawing, setSelectedDrawing] = useState(null);
-    // Modal detail isometrik: tab aktif + data terkait dari /drawings/{id}/detail.
-    const [detailTab, setDetailTab] = useState('summary');
+    // Modal detail isometrik: data terkait dari /drawings/{id}/detail.
     const drawingDetail = useDrawingDetail(selectedDrawing?.id);
-    useEffect(() => { setDetailTab('summary'); }, [selectedDrawing?.id]);
 
     // Modal Fit-Up Specs Terpisah (setelah drawing dibuat)
     const [fitupModalDrawing, setFitupModalDrawing] = useState(null);
@@ -390,6 +386,8 @@ export function EngineeringTab({
     const [jointRows, setJointRows] = useState([]);
     // Joint lapangan tanpa welding map yang dihapus dari form; server menghapusnya saat simpan.
     const [removedJointIds, setRemovedJointIds] = useState([]);
+    const [sheetReady, setSheetReady] = useState(true);
+    const [isoMaterials, setIsoMaterials] = useState([]);
     const [jointErrors, setJointErrors] = useState({});
     const [jointRowsLoading, setJointRowsLoading] = useState(false);
     const jointSheetRequest = useRef(0);
@@ -397,15 +395,22 @@ export function EngineeringTab({
     const loadJointSheet = useCallback(async (drawingId) => {
         const requestId = ++jointSheetRequest.current;
         setJointRows([]);
+        setIsoMaterials([]);
+        setJointRowsLoading(false);
         setRemovedJointIds([]);
         setJointErrors({});
+        setSheetReady(!drawingId);
         if (!drawingId) return;
         setJointRowsLoading(true);
         try {
-            const rows = await api.get(`/drawings/${drawingId}/joint-sheet`);
+            const [rows, drawingData, bom] = await Promise.all([api.get(`/drawings/${drawingId}/joint-sheet`), api.get(`/drawings/${drawingId}`), api.get(`/bill-of-materials?drawing_id=${drawingId}`)]);
+            const materials = drawingData.material_items ?? bom.map((b) => ({key:`bom-${b.id}`,bom_id:b.id,material_standard_id:b.material_standard_id,component_type:b.component_type,category:b.component_type,material_spec:b.material_spec,material_group:b.materialStandard?.material_group || b.material_standard?.material_group || '',size:b.size,schedule:b.rating_sch,qty:b.qty,unit:b.unit,spool_no:b.spool_no}));
             if (requestId !== jointSheetRequest.current) return;
+            setSheetReady(true);
+            setIsoMaterials(materials);
             setJointRows((Array.isArray(rows) ? rows : []).map((row) => {
                 const clean = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? '']));
+                ['a','b'].forEach((side) => { if(!clean[`mat_${side}_key`]) clean[`mat_${side}_key`] = materials.find((m) => m.component_type === clean[`mat_${side}_item`] && m.material_spec === clean[`mat_${side}_spec`] && m.size === clean[`mat_${side}_size`])?.key || ''; });
                 return { ...clean, _key: newSheetKey(), id: row.id, joint_locked: Boolean(row.joint_locked), collapsed: true };
             }));
         } catch (err) {
@@ -777,6 +782,7 @@ export function EngineeringTab({
     const handleSaveDrawing = async (event) => {
         event.preventDefault();
         setDrawingError('');
+        if (!sheetReady || jointRowsLoading) { setDrawingError('Data joint/material belum berhasil dimuat. Tutup dan buka kembali drawing sebelum menyimpan.'); return; }
         if (!targetProjectId) {
             setDrawingError('Pilih project terlebih dahulu.');
             return;
@@ -805,7 +811,7 @@ export function EngineeringTab({
             // Saat edit, kolom opsional yang dikosongkan harus ikut terkirim agar terhapus di server.
             const clearable = ['title', 'line_no', 'line_service', 'area', 'total_dia_inch', 'distributed_to', 'distribution_date'];
             Object.keys(drawingForm).forEach((key) => {
-                if (key === 'material_spec' || key === 'size_range') return; // diturunkan dari fitup_specs
+                if (key === 'material_spec' || key === 'size_range' || key === 'fitup_specs') return; // diturunkan dari fitup_specs
                 if (key === 'fitup_specs') {
                     // Joint yang sudah dimuat jadi sumber; drawing lama tanpa joint tetap memakai daftar tersimpan.
                     const fromJoints = fitupSpecsFromJoints(jointRows);
@@ -911,7 +917,7 @@ export function EngineeringTab({
             const savedId = savedDrawing?.id || editingDrawing?.id;
             if (savedId) {
                 try {
-                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows), removed_joint_ids: removedJointIds });
+                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows), materials: isoMaterials, removed_joint_ids: removedJointIds });
                 } catch (err) {
                     // Drawing sudah tersimpan: form beralih ke mode ubah agar joint bisa diperbaiki lalu disimpan ulang.
                     if (!editingDrawing && savedDrawing) setEditingDrawing(savedDrawing);
@@ -1252,65 +1258,18 @@ export function EngineeringTab({
                 <div>
                     {/* Header Banner: Tergantung apakah Project Terkunci (Strict) atau Mode Global */}
                     {selectedProjectId && activeProject ? (
-                        <div className="bg-white border rounded p-4 mb-4 shadow-sm">
-                            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                                <div className="d-flex align-items-center gap-3 min-w-0">
-                                    <button
-                                        type="button"
-                                        className="pcm-page-nav-btn d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                                        onClick={() => {
-                                            setSelectedProjectId(null);
-                                            if (onSelectTab) onSelectTab('project_list');
-                                        }}
-                                        title="Kembali ke daftar project"
-                                        aria-label="Kembali ke daftar project"
-                                    >
-                                        <svg
-                                            viewBox="0 0 24 24"
-                                            width="22"
-                                            height="22"
-                                            fill="none"
-                                            stroke="#000000"
-                                            strokeWidth="2.4"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            aria-hidden="true"
-                                        >
-                                            <polyline points="15 18 9 12 15 6" />
-                                        </svg>
-                                    </button>
-                                    <div className="min-w-0">
-                                        <h1 className="h3 fw-bolder text-dark mb-1 text-truncate" style={{ letterSpacing: '-0.02em' }}>
-                                            {activeProject.name}
-                                        </h1>
-                                        <div className="d-flex flex-wrap align-items-center gap-2 small">
-                                            <span className="fw-bold text-dark pcm-code bg-light px-2 py-0.5 rounded border">
-                                                JOB NO: {activeProject.job_no || '-'}
-                                            </span>
-                                            <span className="text-muted">&bull;</span>
-                                            <span className="fw-bold" style={{ color: '#0f172a' }}>
-                                                Client: {activeProject.client || 'General Client'}
-                                            </span>
-                                            <span className="badge bg-primary text-white ms-1" style={{ fontSize: '0.6875rem' }}>
-                                                STRICT PROJECT
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* 2 Box Metrik Kompak & Simetris */}
-                                <div className="d-flex align-items-center gap-2">
-                                    <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                                        <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Drawing</span>
-                                        <strong className="h5 fw-bolder text-dark mb-0">{activeProject.drawings_count || 0}</strong>
-                                    </div>
-                                    <div className="px-3 py-2 bg-light rounded border text-center" style={{ minWidth: '95px' }}>
-                                        <span className="d-block text-muted text-uppercase fw-bold" style={{ fontSize: '0.6875rem' }}>Joints</span>
-                                        <strong className="h5 fw-bolder text-dark mb-0">{activeProject.total_joints || 0}</strong>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <ProjectSummaryHeader
+                            project={activeProject}
+                            badge="Isometric Drawing"
+                            onBack={() => {
+                                setSelectedProjectId(null);
+                                if (onSelectTab) onSelectTab('project_list');
+                            }}
+                            stats={[
+                                { label: 'Drawing', value: activeProject.drawings_count ?? 0 },
+                                { label: 'Joints', value: activeProject.total_joints ?? 0 },
+                            ]}
+                        />
                     ) : (
                         <div className="bg-white border rounded p-4 mb-4 shadow-sm">
                             <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -1338,7 +1297,7 @@ export function EngineeringTab({
 
                     {/* Toolbar: Search, Lock Project (if not strict), and Add Drawing */}
                     <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
-                        <div className="flex-grow-1 min-w-0" style={{ minWidth: '220px' }}>
+                        <div className="pcm-register-search">
                             <div className="pcm-search w-100" style={{ maxWidth: '100%' }}>
                                 <span className="pcm-search__icon"><IconSearch size="sm" /></span>
                                 <input
@@ -1506,7 +1465,7 @@ export function EngineeringTab({
                 MODUL 3: Welding Map (ENG-002 / ENG-009)
                 ============================================================ */}
             {activeEngTab === 'welding_map' && !isProjectMissing && (
-                <WeldingMapSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <WeldingMapSection onOpenDrawing={handleOpenEditDrawing} user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
             )}
 
             {/* ============================================================
@@ -1520,7 +1479,7 @@ export function EngineeringTab({
                 MODUL 5: Bill of Material / BOM / MTO (ENG-004 / ENG-011)
                 ============================================================ */}
             {activeEngTab === 'bom' && !isProjectMissing && (
-                <BomSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <BomSection onOpenDrawing={handleOpenEditDrawing} user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
             )}
 
             {/* ============================================================
@@ -1827,7 +1786,9 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
+                                <IsometricMaterials items={isoMaterials} setItems={setIsoMaterials} standards={materialStandards} loading={jointRowsLoading} />
                                 <DrawingJointSheet
+                                    isoMaterials={isoMaterials}
                                     rows={jointRows}
                                     setRows={setJointRows}
                                     onRemoveUnmapped={(jointId) => setRemovedJointIds((prev) => [...prev, jointId])}
@@ -1850,7 +1811,7 @@ export function EngineeringTab({
                                     type="submit"
                                     className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
                                     style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                    disabled={drawingLoading}
+                                    disabled={drawingLoading || jointRowsLoading || !sheetReady}
                                 >
                                     {drawingLoading ? 'Menyimpan...' : (editingDrawing ? 'Simpan Perubahan Drawing' : 'Simpan Drawing')}
                                 </button>
@@ -2093,11 +2054,7 @@ export function EngineeringTab({
                             </div>
 
                             <div className="modal-body">
-                                <DrawingDetailTabbar active={detailTab} onChange={setDetailTab} detail={drawingDetail.detail} />
-                                {detailTab === 'joints' && <DrawingJointsTab {...drawingDetail} />}
-                                {detailTab === 'material' && <DrawingMaterialTab {...drawingDetail} />}
-                                {detailTab === 'documents' && <DrawingDocumentsTab {...drawingDetail} />}
-                                {detailTab === 'summary' && (<>
+                                <div className="pcm-form-section__title mb-2">Identitas Drawing</div>
                                 <div className="row g-3">
                                     {/* Baris 1: Identitas Pokok & Lokasi (3 Kolom) */}
                                     <div className="col-12 col-md-4">
@@ -2142,82 +2099,39 @@ export function EngineeringTab({
                                     <div className="col-12 col-md-4">
                                         <div className="pcm-spec">
                                             <span className="pcm-spec__label">Material Specification</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.material_spec || '-'}</span>
+                                            <span className="pcm-spec__value">{drawingDetail.loading ? 'Memuat...' : drawingDetail.error ? '-' : [...new Set((drawingDetail.detail?.iso_materials || []).map((m) => m.material_spec).filter(Boolean))].join(', ') || '-'}</span>
                                         </div>
                                     </div>
 
-                                    {/* Baris 3: Ukuran & Volume Pekerjaan (3 Kolom) */}
-                                    <div className="col-12 col-md-6">
+                                    {/* Baris 3: Judul, Line Service, Tanggal & Status */}
+                                    <div className="col-6 col-md-3">
                                         <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Size Range &amp; Schedule</span>
-                                            <span className="pcm-spec__value">{selectedDrawing.size_range || '-'}</span>
+                                            <span className="pcm-spec__label">Judul Drawing</span>
+                                            <span className="pcm-spec__value">{selectedDrawing.title || '-'}</span>
                                         </div>
                                     </div>
-                                    <div className="col-12 col-md-6">
+                                    <div className="col-6 col-md-3">
                                         <div className="pcm-spec">
-                                            <span className="pcm-spec__label">Total Joint Count</span>
-                                            <span className="pcm-spec__value">{actualOrEstimate(drawingDetail.detail?.actual?.joints, selectedDrawing.total_joints) || 0} joints</span>
+                                            <span className="pcm-spec__label">Line Service</span>
+                                            <span className="pcm-spec__value">{selectedDrawing.line_service || '-'}</span>
                                         </div>
                                     </div>
+                                    <div className="col-6 col-md-3">
+                                        <div className="pcm-spec">
+                                            <span className="pcm-spec__label">Tanggal Distribusi</span>
+                                            <span className="pcm-spec__value">{selectedDrawing.distribution_date ? formatDateId(selectedDrawing.distribution_date) : '-'}</span>
+                                        </div>
+                                    </div>
+                                    <div className="col-6 col-md-3">
+                                        <div className="pcm-spec">
+                                            <span className="pcm-spec__label">Status Drawing</span>
+                                            <span className="pcm-spec__value">{selectedDrawing.status || '-'}</span>
+                                        </div>
+                                    </div>
+
                                 </div>
-
-                                <DrawingSummaryExtra drawing={selectedDrawing} {...drawingDetail} />
-
-                                {/* Fit-Up Specifications Table */}
-                                {(() => {
-                                    let vSpecs = [];
-                                    if (Array.isArray(selectedDrawing.fitup_specs)) {
-                                        vSpecs = selectedDrawing.fitup_specs;
-                                    } else if (typeof selectedDrawing.fitup_specs === 'string') {
-                                        try { vSpecs = JSON.parse(selectedDrawing.fitup_specs); } catch (e) { vSpecs = []; }
-                                    }
-                                    if (vSpecs.length === 0 && (selectedDrawing.material_spec || selectedDrawing.size_range)) {
-                                        vSpecs = [{ size: selectedDrawing.size_range || '-', schedule: '-', material_spec: selectedDrawing.material_spec || '-' }];
-                                    }
-                                    if (vSpecs.length === 0) return null;
-                                    return (
-                                        <div className="mt-3">
-                                            <div className="d-flex align-items-center justify-content-between mb-2">
-                                                <span className="pcm-form-section__title mb-0">Fit-Up Specifications</span>
-                                                {canEdit && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-outline-primary btn-sm px-2.5 py-1 fw-bold"
-                                                        onClick={() => {
-                                                            const d = selectedDrawing;
-                                                            setSelectedDrawing(null);
-                                                            handleOpenFitupModal(d);
-                                                        }}
-                                                    >
-                                                        + Manage Fit-Up Specs
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="table-responsive border rounded">
-                                                <table className="table table-sm align-middle pcm-table mb-0">
-                                                    <thead>
-                                                        <tr>
-                                                            <th style={{ width: '45px' }} className="text-center">No</th>
-                                                            <th>Material Specification</th>
-                                                            <th className="text-center" style={{ width: '120px' }}>Size (NPS)</th>
-                                                            <th className="text-center" style={{ width: '140px' }}>Schedule</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {vSpecs.map((sp, idx) => (
-                                                            <tr key={idx}>
-                                                                <td className="text-center pcm-cell-sub">{idx + 1}</td>
-                                                                <td className="pcm-cell-strong">{sp.material_spec || '-'}</td>
-                                                                <td className="text-center pcm-code fw-bold text-dark">{sp.size || '-'}</td>
-                                                                <td className="text-center pcm-code">{sp.schedule || '-'}</td>
-                                                            </tr>
-                                                        ))}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
+                                <IsometricDetailSummary {...drawingDetail} onEdit={canEdit ? () => { const d = drawingDetail.detail?.drawing; if(d) { setSelectedDrawing(null); handleOpenEditDrawing(d); } } : undefined} />
+                                <DrawingSummaryExtra drawing={drawingDetail.detail?.drawing || selectedDrawing} {...drawingDetail} />
 
                                 <div className="pcm-file-box mt-3">
                                     <div>
@@ -2239,7 +2153,6 @@ export function EngineeringTab({
                                         </button>
                                     )}
                                 </div>
-                                </>)}
                             </div>
 
                             <div className="modal-footer d-flex justify-content-end gap-2">

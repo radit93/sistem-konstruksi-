@@ -1181,12 +1181,12 @@ html[data-placement=horizontal] .nav-container .logo .img {
     padding: .25rem 2rem .25rem .75rem !important;
     font-size: .8125rem !important;
     font-weight: 600 !important;
-    color: #0f172a !important;
-    background-color: #f8fafc !important;
-    border: 1px solid #cbd5e1 !important;
+    color: var(--pcm-ink) !important;
+    background-color: var(--pcm-canvas) !important;
+    border: 1px solid var(--pcm-line) !important;
     border-radius: var(--pcm-radius-control) !important;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .pcm-select-theme:hover {
@@ -2301,11 +2301,12 @@ a:active,
     margin-bottom: 0;
 }
 
-.pcm-table thead th {
+.pcm-table thead th,
+main .table-responsive > .table:not(.pcm-table) > thead > tr > th {
     padding: .5rem .65rem !important;
     border-bottom: 2px solid var(--pcm-line) !important;
-    border-right: 1px solid #e2e8f0 !important;
-    background: #f8fafc !important;
+    border-right: 1px solid var(--pcm-line-soft) !important;
+    background: var(--pcm-canvas) !important;
     font-size: .8125rem !important;
     font-weight: 700 !important;
     text-transform: none !important;
@@ -2338,10 +2339,11 @@ a:active,
     white-space: nowrap;
 }
 
-.pcm-table tbody td {
+.pcm-table tbody td,
+main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     padding: .625rem .75rem;
     border-bottom: 1px solid var(--pcm-line-soft);
-    border-right: 1px solid #f1f5f9;
+    border-right: 1px solid var(--pcm-primary-soft);
     vertical-align: middle;
     color: var(--pcm-body);
     box-sizing: border-box;
@@ -4304,13 +4306,13 @@ main {
 /* Material modal typography standard */
 .pcm-modal,
 .pcm-report-modal {
-    font-family: var(--font-body, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-family: var(--font);
     color: var(--pcm-ink, #172033);
 }
 
 .pcm-modal .modal-title,
 .pcm-report-modal .modal-title {
-    font-family: var(--font-heading, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-family: var(--font-heading);
     font-size: 1rem;
     line-height: 1.35;
     font-weight: 800;
@@ -4505,7 +4507,7 @@ html[data-placement=vertical] .nav-container .nav-content .logo a {
 }
 
 .pcm-brand__text {
-    font-family: var(--font-heading, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif);
+    font-family: var(--font-heading);
     font-size: 1.6rem;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -4802,3 +4804,227 @@ input[style*="uppercase"]::placeholder {
 }
 .pcm-modal .table .pcm-qc-date .btn:hover:not(:disabled) { border-color: var(--pcm-primary); color: var(--pcm-primary); background: var(--pcm-primary-soft); }
 .pcm-modal .table .pcm-qc-date .btn:focus-visible { outline: 2px solid var(--pcm-primary); outline-offset: 1px; }
+
+/* Kartu project bersama: Engineering, QA/QC, Fabrication, Material, HSE, PM. */
+.pcm-project-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.5rem;
+    border: 1px solid var(--pcm-line);
+    border-radius: var(--pcm-radius-card);
+    background: var(--pcm-surface);
+    box-shadow: var(--pcm-elev-1);
+    color: var(--pcm-body);
+}
+
+.pcm-project-head__identity {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+
+.pcm-project-head__text {
+    min-width: 0;
+}
+
+.pcm-project-head__title {
+    margin: 0 0 .5rem;
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.35;
+    letter-spacing: -.02em;
+    color: var(--pcm-ink);
+    overflow-wrap: anywhere;
+}
+
+.pcm-project-head__meta,
+.pcm-project-head__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+}
+
+.pcm-project-head__meta {
+    font-size: .8125rem;
+    color: var(--pcm-muted);
+    overflow-wrap: anywhere;
+}
+
+.pcm-project-head__job {
+    padding: .25rem .5rem;
+    background: var(--pcm-canvas);
+    border: 1px solid var(--pcm-line-soft);
+    border-radius: var(--pcm-radius-chip);
+    color: var(--pcm-ink);
+    font-weight: 700;
+}
+
+.pcm-project-head__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin: 0;
+    max-width: 100%;
+}
+
+.pcm-project-head__stat {
+    flex: 1 1 5.5rem;
+    min-width: 5.5rem;
+    padding: .5rem .75rem;
+    border: 1px solid var(--pcm-line-soft);
+    border-radius: var(--pcm-radius-control);
+    background: var(--pcm-canvas);
+    text-align: center;
+}
+
+.pcm-project-head__stat dt {
+    font-size: .75rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--pcm-muted);
+}
+
+.pcm-project-head__stat dd {
+    margin: .25rem 0 0;
+    font-family: var(--font-heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    line-height: 1.3;
+    color: var(--pcm-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.pcm-register-search {
+    flex: 1 1 14rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pcm-project-head .pcm-page-nav-btn:focus-visible,
+.pcm-modal .btn-close:focus-visible,
+.pcm-report-modal .btn-close:focus-visible {
+    outline: 2px solid var(--pcm-primary) !important;
+    outline-offset: 3px;
+}
+
+main .table-responsive > .table:not(.pcm-table) {
+    font-size: .875rem;
+}
+
+main .table-responsive > .table:not(.pcm-table) > :is(thead, tbody) > tr > :last-child {
+    border-right: 0 !important;
+}
+
+@media (max-width: 767.98px) {
+    .pcm-project-head {
+        padding: 1rem;
+    }
+
+    .pcm-project-head__stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .pcm-project-head__stat {
+        min-width: 0;
+    }
+
+    .pcm-project-head__actions,
+    .pcm-project-head__actions > .pcm-page-head__switch {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .pcm-project-head .pcm-page-nav-btn {
+        min-width: 44px !important;
+        min-height: 44px !important;
+    }
+
+    .pcm-modal .btn-close,
+    .pcm-report-modal .btn-close {
+        width: 44px !important;
+        height: 44px !important;
+        flex-basis: 44px;
+    }
+}
+
+/* Hallmark polish: identitas project dan metrik tanpa kotak dekoratif berlapis.
+   Tema PCM tetap mengikuti DESIGN.md; audit visual belum dijalankan. */
+.pcm-project-head__job,
+.pcm-project-head__stat {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.pcm-project-head__job {
+    padding: 0;
+}
+
+.pcm-project-head__module {
+    font-family: var(--font);
+    font-weight: 600;
+    color: var(--pcm-muted);
+}
+
+.pcm-project-head__meta > span {
+    padding-right: .75rem;
+}
+
+.pcm-project-head__meta > span + span {
+    padding-left: .75rem;
+    border-left: 1px solid var(--pcm-line);
+}
+
+.pcm-project-head__title {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.pcm-project-head__stat {
+    border-left: 1px solid var(--pcm-line-soft);
+}
+
+.pcm-project-head__stat dt {
+    font-family: var(--font);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+html[data-placement=vertical] .nav-container .nav-content .menu-container .menu li.pcm-menu-group {
+    font-size: .75rem !important;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--pcm-line-soft) !important;
+}
+
+#nav :is(a, button, select):focus-visible {
+    outline: 2px solid var(--pcm-surface) !important;
+    outline-offset: -3px;
+}
+
+.pcm-select-theme:focus-visible {
+    outline: 2px solid var(--pcm-primary);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #root *,
+    #root *::before,
+    #root *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0s !important;
+        scroll-behavior: auto !important;
+    }
+}
+

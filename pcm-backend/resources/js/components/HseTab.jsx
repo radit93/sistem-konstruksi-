@@ -278,12 +278,12 @@ export function HseTab({
             )}
 
             <div className="d-print-none">
-                {/* Header band navy: judul modul dan konteks project (acuan Engineering). */}
+                {/* Kartu project bersama: judul modul dan konteks project (acuan Engineering). */}
                 <HsePageHead
                     section={SECTION_LABELS[tab] || 'HSE'}
                     project={activeProject}
                     actions={canViewHse && tab !== 'report' ? (
-                        <PrintButton light onClick={printButton('all')} label="Cetak semua modul" />
+                        <PrintButton onClick={printButton('all')} label="Cetak semua modul" />
                     ) : null}
                 />
 

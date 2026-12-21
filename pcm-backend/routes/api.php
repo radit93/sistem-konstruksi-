@@ -94,6 +94,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // D-9 (b): QA/QC menyetujui atau menolak fit-up joint.
     Route::post('/joints/{id}/fitup-approval', [CrudController::class, 'approveJointFitup'])->whereNumber('id');
     Route::get('/projects/{id}/iso-report', [CrudController::class, 'projectIsoReport'])->whereNumber('id');
+    Route::get('/projects/{id}/welding-map/excel', [CrudController::class, 'exportWeldingMap'])->whereNumber('id');
+    Route::match(['get', 'put'], '/projects/{id}/engineering-rates', [CrudController::class, 'engineeringRates'])->whereNumber('id');
     Route::get('/projects/{id}/iso-report/excel', [CrudController::class, 'exportProjectIsoReport'])->whereNumber('id');
     Route::get('/hse-files/{res}/{id}/{field}', [CrudController::class, 'downloadHseFile'])->whereNumber('id');
     Route::post('/drawings/{drawing}/generate-bom', [BomGenerationController::class, 'store']);

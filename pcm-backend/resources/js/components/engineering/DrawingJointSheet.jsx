@@ -95,6 +95,8 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         location: row.location || null,
         joint_type: row.joint_type || null,
         size: a && b && a !== b ? `${a} x ${b}` : (a || b || ''),
+        mat_a_key: row.mat_a_key || null, mat_b_key: row.mat_b_key || null,
+        length_mm: row.length_mm || null, thickness: row.thickness || null,
         dia_inch: Math.max(inchA || 0, inchB || 0),
     };
     ['a', 'b'].forEach((side) => {
@@ -388,7 +390,7 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     );
 }
 
-function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, errors, setErrors }) {
+function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -486,10 +488,10 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                     <hr className="my-2" />
                     <div className="row gx-md-4 gy-0">
                         <div className="col-12 col-md-6">
-                            <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                            {isoMaterials ? <Field label="Material A"><SearchSelect value={row.mat_a_key || ''} disabled={row.joint_locked} ariaLabel="Material A dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${m.component_type} ${m.material_spec} ${m.size}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_a_key:key,mat_a_item:m.component_type,mat_a_spec:m.material_spec,mat_a_size:m.size,mat_a_sch:m.schedule,mat_a_class:m.class,mat_a_group:m.material_group,mat_a_category:m.category}); }} /></Field> : <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
                         </div>
                         <div className="col-12 col-md-6">
-                            <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                            {isoMaterials ? <Field label="Material B"><SearchSelect value={row.mat_b_key || ''} disabled={row.joint_locked} ariaLabel="Material B dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${m.component_type} ${m.material_spec} ${m.size}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_b_key:key,mat_b_item:m.component_type,mat_b_spec:m.material_spec,mat_b_size:m.size,mat_b_sch:m.schedule,mat_b_class:m.class,mat_b_group:m.material_group,mat_b_category:m.category}); }} /></Field> : <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
                         </div>
                     </div>
                     <hr className="my-2" />
@@ -501,6 +503,8 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
                                     {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                 </PcmSelect>
                             </Field>
+                            <Field label="Panjang (mm)"><input className="form-control" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({length_mm:e.target.value})} /></Field>
+                            <Field label="Ketebalan / Sch"><input className="form-control" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({thickness:e.target.value})} /></Field>
                             <Field label="Type" htmlFor={id('joint_type')}>
                                 <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
                                     <option value="">Pilih Tipe Sambungan</option>
@@ -523,7 +527,7 @@ function JointCard({ row, index, rows, setRows, onRemoveUnmapped, spoolOptions, 
     );
 }
 
-export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+export function DrawingJointSheet({ isoMaterials, rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
     const masterOptions = useMemo(() => {
         const specsByItem = {};
         (materialStandards || []).forEach((std) => {
@@ -577,7 +581,7 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialInd
     return (
         <div className="pcm-form-section mt-4">
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <div className="pcm-form-section__title mb-0">4. Joint &amp; Welding</div>
+                <div className="pcm-form-section__title mb-0">5. Joint &amp; Welding</div>
                 {rows.length > 1 && (
                     <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={() => setRows((prev) => prev.map((row) => ({ ...row, collapsed: !allCollapsed })))}>
                         {allCollapsed ? 'Buka Semua' : 'Lipat Semua'}
@@ -591,6 +595,7 @@ export function DrawingJointSheet({ rows, setRows, onRemoveUnmapped, materialInd
                 <div className="d-grid gap-2" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
                     {rows.map((row, index) => (
                         <JointCard
+                            isoMaterials={isoMaterials}
                             key={row._key}
                             row={row}
                             index={index}

@@ -35,6 +35,7 @@ class Drawing extends Model
 
     protected $casts = [
         'fitup_specs' => 'array',
+        'material_items' => 'array',
         'spool_data' => 'array',
     ];
 

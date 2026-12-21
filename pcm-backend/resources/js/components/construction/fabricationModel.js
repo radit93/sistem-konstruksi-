@@ -22,21 +22,21 @@ const isField = (joint) => String(joint.shop_field || '').toLowerCase() === 'fie
 export const FAB_MODES = {
     shop: {
         title: 'Fabrication Shop',
-        badge: 'FABRICATION SHOP',
+        badge: 'Fabrication Shop',
         workTypes: [],
         includes: (joint) => isShop(joint),
         emptyText: 'Belum ada joint shop weld. Joint dibuat otomatis dari Welding Map Engineering.',
     },
     fill: {
         title: 'Fabrication Fill',
-        badge: 'FABRICATION FILL',
+        badge: 'Fabrication Fill',
         workTypes: ['FILL_WELD'],
         includes: (joint) => isField(joint) && joint.erection_type === 'FILL_WELD',
         emptyText: 'Belum ada joint fill weld. Tambahkan lewat tombol Tambah Joint.',
     },
     erection: {
         title: 'Field Erection',
-        badge: 'FIELD ERECTION',
+        badge: 'Field Erection',
         workTypes: ['ASSEMBLY', 'BOLTED'],
         includes: (joint) => isField(joint) && ['ASSEMBLY', 'BOLTED'].includes(joint.erection_type),
         emptyText: 'Belum ada joint assembly atau bolted. Tambahkan lewat tombol Tambah Joint.',

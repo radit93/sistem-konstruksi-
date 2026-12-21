@@ -36,7 +36,7 @@ export const getComponentBadgeStyle = (compType) => {
     return { backgroundColor: '#334155', borderColor: '#1e293b', color: '#ffffff' }; // Neutral Dark Slate
 };
 
-export function BomSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
+export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], activeProjectId = '', onToast }) {
     const [bomList, setBomList] = useState([]);
     const [standards, setStandards] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -518,14 +518,15 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
                             style={{ borderRadius: '6px' }}
-                            onClick={() => handleOpenModal()}
+                            onClick={() => { const drawing = scopedDrawings.find((d) => String(d.id) === String(filterDrawing)); if(drawing) onOpenDrawing?.(drawing); else notify('Pilih satu Isometric pada filter terlebih dahulu.'); }}
                         >
-                            + Tambah Item BOM
+                            Kelola material di Isometric
                         </button>
                     </div>
                 )}
             </div>
 
+            {scopedBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
             {deleteError && (
                 <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
             )}
@@ -769,8 +770,8 @@ export function BomSection({ user, projects = [], drawings = [], activeProjectId
                                         {canEdit && (
                                             <td className="text-center text-nowrap pcm-action-cell">
                                                 <ActionGroup>
-                                                    <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />
-                                                    <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />
+                                                    {b.iso_material_key ? <button type="button" className="btn btn-outline-primary" onClick={() => onOpenDrawing?.(scopedDrawings.find((d) => d.id === b.drawing_id))}>Buka ISO</button> : <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />}
+                                                    {!b.iso_material_key && <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />}
                                                 </ActionGroup>
                                             </td>
                                         )}

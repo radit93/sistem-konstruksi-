@@ -21,6 +21,8 @@ class WeldingMap extends Model
         'length_mm',
         'location',
         'wps_no',
+        'mat_a_key',
+        'mat_b_key',
         'mat_a_item',
         'mat_a_spec',
         'mat_a_group',

@@ -366,7 +366,7 @@ export function ProjectManagerTab({
         }
     };
 
-    /* Kepala halaman per project, pola sama dengan HSE: kartu navy berisi
+    /* Kepala halaman per project, pola sama dengan Engineering: kartu project berisi
        project aktif; tombol Project List dan pilihan pindah project di kanan. */
     const renderProjectHead = (section) => (
         <ProjectPageHead
@@ -379,7 +379,7 @@ export function ProjectManagerTab({
                     {isPmOversight && (
                         <button
                             type="button"
-                            className="btn btn-outline-light btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
+                            className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
                             onClick={() => (onSelectTab ? onSelectTab('pm_projects') : handleSelectProject(null))}
                         >
                             <IconArrowLeft size="sm" />

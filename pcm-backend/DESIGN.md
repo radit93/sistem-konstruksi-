@@ -84,7 +84,12 @@ elevation scale keeps meaning only two things.
 - Grid steps come from Bootstrap's `row g-3` so gutters match the rest of the app.
 - Whitespace separates groups. Sections are separated by `mb-4`, items inside a
   section by `g-3`.
-- One focal point per screen: the header band. Everything below defers to it.
+- Operational project headers use the white Engineering card through
+  `ProjectSummaryHeader` in `ui/PageLayout.jsx`. Engineering, QA/QC, Fabrication,
+  Material, HSE, Test Package and PM share its title, project identity, spacing
+  and optional metrics/actions. The navy identity band remains on Overview.
+- Project names wrap instead of truncating; metrics become a two-column grid
+  on small screens, and project actions wrap below the identity.
 
 ### Scale
 
@@ -279,3 +284,18 @@ ring (R-32).
   deleted or converted.
 - Light theme only. There is no theme toggle, so R-34 does not apply yet. If a
   dark mode is added later it must be verified in both modes.
+
+### Hallmark polish (2026-12-21)
+
+The existing PCM system stays locked. Shared project context uses plain labels
+after the project title, not a decorative chip. Header metrics use one surface
+and hairline separators instead of small cards nested in the project card.
+Sidebar group captions use normal case without tracking. Welding identifiers
+and technical acronyms keep their domain spelling. Reduced motion applies
+across React controls, and the sidebar has a visible keyboard focus outline.
+
+Source: https://github.com/nutlope/hallmark (SKILL.md and references/gates.md).
+This is a manual polish using the published guidance. Repository download
+failed due to DNS restrictions; official sloplint/render review did not run.
+Build, CSS parsing and static React rendering were checked; visual compliance
+remains unverified.

@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class BillOfMaterial extends Model
 {
     protected $fillable = [
+        'needs_review',
+        'iso_material_key',
         'project_id',
         'drawing_id',
         'material_standard_id',
@@ -36,7 +38,7 @@ class BillOfMaterial extends Model
     protected function casts(): array
     {
         return [
-            'od_mm' => 'decimal:2',
+            'needs_review' => 'boolean',            'od_mm' => 'decimal:2',
             'wall_mm' => 'decimal:2',
             'weight_kg' => 'decimal:2',
             'unit_price' => 'decimal:2',

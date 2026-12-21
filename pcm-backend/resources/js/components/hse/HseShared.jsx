@@ -4,6 +4,7 @@ import { api, notify } from '../../api';
 import { localDate } from '../../dates';
 import { SearchSelect } from '../SearchSelect';
 import { buildPlantAreaOptions } from '../masterParameters';
+import { ProjectPageHead } from '../ui/PageLayout';
 
 /* -------------------------------------------------------------------------
  * Kosakata HSE
@@ -465,25 +466,9 @@ export function StatusBadge({ value, list }) {
     );
 }
 
-/**
- * Header band navy: satu-satunya titik fokus layar, berisi judul modul dan
- * konteks project (acuan Engineering/Material, STAGE bagian 5).
- */
+/** Header HSE memakai kartu project bersama dari Engineering. */
 export function HsePageHead({ section, project, actions = null }) {
-    return (
-        <header className="pcm-page-head mb-4">
-            <div className="pcm-page-head__text">
-                <span className="pcm-eyebrow">HSE · {section}</span>
-                <h1 className="pcm-page-head__title">{project?.name || 'Memuat data project...'}</h1>
-                <div className="pcm-page-head__aside mt-2">
-                    {project?.job_no && <span className="pcm-note pcm-code">JOB {project.job_no}</span>}
-                    {project?.client && <span className="pcm-note">Klien: {project.client}</span>}
-                    <span className="pcm-note">Data HSE terkunci ke project ini</span>
-                </div>
-            </div>
-            {actions && <div className="pcm-page-head__aside">{actions}</div>}
-        </header>
-    );
+    return <ProjectPageHead module="HSE" section={section} project={project} actions={actions} note="Data HSE terkunci ke project ini" />;
 }
 
 /**

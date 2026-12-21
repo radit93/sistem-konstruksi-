@@ -648,10 +648,10 @@ export function Sidebar({
     const currentDepartment = departments.find((d) => d.id === Number(departmentFilter));
 
     return (
-        <div id="nav" className="nav-container d-flex" style={{ borderRadius: 0, backgroundColor: '#1e3a8a', borderRight: '1px solid #1e40af' }}>
-            <div className="nav-content d-flex" style={{ borderRadius: 0, backgroundColor: '#1e3a8a' }}>
+        <div id="nav" className="nav-container d-flex" style={{ borderRadius: 0, backgroundColor: 'var(--pcm-primary-dark)', borderRight: '1px solid var(--pcm-primary)' }}>
+            <div className="nav-content d-flex" style={{ borderRadius: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                 {/* Logo Sementara Tetap di Atas (Putih Bersih di Latar Biru) */}
-                <div className="logo position-relative" style={{ borderRadius: 0, order: 0, backgroundColor: '#1e3a8a' }}>
+                <div className="logo position-relative" style={{ borderRadius: 0, order: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                     <a
                         href="#overview"
                         onClick={(e) => {
@@ -671,19 +671,19 @@ export function Sidebar({
                         style={{
                             margin: '0.5rem 0.85rem',
                             padding: '0.65rem 0.85rem',
-                            backgroundColor: '#1e40af',
+                            backgroundColor: 'var(--pcm-primary)',
                             borderRadius: '8px',
                             border: '1px solid rgba(255, 255, 255, 0.25)',
-                            color: '#ffffff'
+                            color: 'var(--pcm-surface)'
                         }}
                     >
-                        <div style={{ fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#e2e8f0' }}>
-                            PROJECT WORKSPACE
+                        <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'var(--pcm-line-soft)' }}>
+                            Project aktif
                         </div>
                         <div style={{ fontSize: '0.875rem', fontWeight: 800, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {activeProject.job_no ? `JOB: ${activeProject.job_no}` : activeProject.name}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--pcm-line-soft)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {activeProject.client || activeProject.name}
                         </div>
                         <button
@@ -693,7 +693,7 @@ export function Sidebar({
                             }}
                             className="btn btn-link p-0 text-decoration-none pcm-switch-project"
                             style={{
-                                color: '#ffffff',
+                                color: 'var(--pcm-surface)',
                                 fontSize: '0.75rem',
                                 fontWeight: 700,
                                 marginTop: '4px',
@@ -702,14 +702,14 @@ export function Sidebar({
                                 gap: '4px'
                             }}
                         >
-                            <span>&larr; Switch Project</span>
+                            <span>Ganti project</span>
                         </button>
                     </div>
                 )}
 
                 {/* Navigasi Menu Khusus Role Aktif - Latar Biru, Menu-menunya Putih Kontras Tinggi, Rapat ke Atas */}
-                <div className="menu-container flex-grow-1" style={{ borderRadius: 0, order: 1, marginTop: '0.5rem', backgroundColor: '#1e3a8a' }}>
-                    <ul id="menu" ref={menuRef} className="menu show" style={{ borderRadius: 0, padding: 0, display: 'flex', flexDirection: 'column', backgroundColor: '#1e3a8a' }}>
+                <div className="menu-container flex-grow-1" style={{ borderRadius: 0, order: 1, marginTop: '0.5rem', backgroundColor: 'var(--pcm-primary-dark)' }}>
+                    <ul id="menu" ref={menuRef} className="menu show" style={{ borderRadius: 0, padding: 0, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--pcm-primary-dark)' }}>
                         {displayedMenus.map((menu, index) => {
                             const hasChildren = Array.isArray(menu.children) && menu.children.length > 0;
                             const childActive = hasChildren && menu.children.some((c) => c.id === activeTab);
@@ -734,10 +734,9 @@ export function Sidebar({
                                                 padding: '0.75rem 1.25rem 0.35rem',
                                                 fontSize: '0.6875rem',
                                                 fontWeight: 700,
-                                                letterSpacing: '0.06em',
-                                                textTransform: 'uppercase',
+                                                letterSpacing: 0,
                                                 color: 'rgba(255, 255, 255, 0.55)',
-                                                backgroundColor: '#1e3a8a'
+                                                backgroundColor: 'var(--pcm-primary-dark)'
                                             }}
                                         >
                                             {groupName}
@@ -746,7 +745,7 @@ export function Sidebar({
                                     {hasChildren ? (
                                         <>
                                             {/* Parent: hanya membuka/menutup, tidak berpindah halaman */}
-                                            <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e3a8a' }}>
+                                            <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                                 <a
                                                     href={`#${menu.id}`}
                                                     className={parentSelfActive ? 'active' : ''}
@@ -754,9 +753,9 @@ export function Sidebar({
                                                     aria-controls={`submenu-${menu.id}`}
                                                     style={{
                                                         borderRadius: 0,
-                                                        backgroundColor: parentSelfActive ? '#1e40af' : 'transparent',
-                                                        color: '#ffffff',
-                                                        borderLeft: parentSelfActive ? '4px solid #ffffff' : '4px solid transparent',
+                                                        backgroundColor: parentSelfActive ? 'var(--pcm-primary)' : 'transparent',
+                                                        color: 'var(--pcm-surface)',
+                                                        borderLeft: parentSelfActive ? '4px solid var(--pcm-surface)' : '4px solid transparent',
                                                         paddingLeft: '1.25rem',
                                                         paddingRight: '1.25rem',
                                                         paddingTop: '0.9rem',
@@ -776,7 +775,7 @@ export function Sidebar({
                                                     <span
                                                         className="label"
                                                         style={{
-                                                            color: '#ffffff',
+                                                            color: 'var(--pcm-surface)',
                                                             fontSize: '1rem',
                                                             fontWeight: parentSelfActive ? 700 : 600,
                                                             letterSpacing: '-0.01em'
@@ -807,19 +806,19 @@ export function Sidebar({
 
                                             {/* Child: menu sebenarnya, rata kiri tanpa bullet */}
                                             {isOpen && (
-                                                <ul id={`submenu-${menu.id}`} style={{ listStyle: 'none', margin: 0, padding: 0, backgroundColor: '#1e3a8a' }}>
+                                                <ul id={`submenu-${menu.id}`} style={{ listStyle: 'none', margin: 0, padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                                     {menu.children.map((child) => {
                                                         const childIsActive = activeTab === child.id;
                                                         return (
-                                                            <li key={child.id} style={{ margin: 0, padding: 0, backgroundColor: '#1e3a8a' }}>
+                                                            <li key={child.id} style={{ margin: 0, padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                                                 <a
                                                                     href={`#${child.id}`}
                                                                     className={childIsActive ? 'active' : ''}
                                                                     style={{
                                                                         borderRadius: 0,
-                                                                        backgroundColor: childIsActive ? '#1e40af' : 'transparent',
-                                                                        color: '#ffffff',
-                                                                        borderLeft: childIsActive ? '4px solid #ffffff' : '4px solid transparent',
+                                                                        backgroundColor: childIsActive ? 'var(--pcm-primary)' : 'transparent',
+                                                                        color: 'var(--pcm-surface)',
+                                                                        borderLeft: childIsActive ? '4px solid var(--pcm-surface)' : '4px solid transparent',
                                                                         paddingLeft: '2.75rem',
                                                                         paddingRight: '1.25rem',
                                                                         paddingTop: '0.65rem',
@@ -836,7 +835,7 @@ export function Sidebar({
                                                                     <span
                                                                         className="label"
                                                                         style={{
-                                                                            color: '#ffffff',
+                                                                            color: 'var(--pcm-surface)',
                                                                             fontSize: '0.875rem',
                                                                             fontWeight: childIsActive ? 700 : 500,
                                                                             letterSpacing: '-0.01em'
@@ -853,15 +852,15 @@ export function Sidebar({
                                             </li>
                                         </>
                                     ) : (
-                                    <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: '#1e3a8a' }}>
+                                    <li style={{ borderRadius: 0, margin: '2px 0', padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                     <a
                                         href={`#${menu.id}`}
                                         className={isActive ? 'active' : ''}
                                         style={{
                                             borderRadius: 0,
-                                            backgroundColor: isActive ? '#1e40af' : 'transparent',
-                                            color: '#ffffff',
-                                            borderLeft: isActive ? '4px solid #ffffff' : '4px solid transparent',
+                                            backgroundColor: isActive ? 'var(--pcm-primary)' : 'transparent',
+                                            color: 'var(--pcm-surface)',
+                                            borderLeft: isActive ? '4px solid var(--pcm-surface)' : '4px solid transparent',
                                             paddingLeft: '1.25rem',
                                             paddingRight: '1.25rem',
                                             paddingTop: '0.9rem',
@@ -878,7 +877,7 @@ export function Sidebar({
                                         <span
                                             className="label"
                                             style={{
-                                                color: '#ffffff',
+                                                color: 'var(--pcm-surface)',
                                                 fontSize: '1rem',
                                                 fontWeight: isActive ? 700 : 600,
                                                 letterSpacing: '-0.01em'
@@ -897,7 +896,7 @@ export function Sidebar({
                                                 borderRadius: 0,
                                                 margin: '2px 0',
                                                 padding: 0,
-                                                backgroundColor: '#1e3a8a',
+                                                backgroundColor: 'var(--pcm-primary-dark)',
                                                 position: 'relative'
                                             }}
                                         >
@@ -908,9 +907,9 @@ export function Sidebar({
                                                 onChange={(e) => onDepartmentChange?.(e.target.value ? Number(e.target.value) : null)}
                                                 aria-label="List Departement"
                                             >
-                                                <option value="" style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>List Departement</option>
+                                                <option value="" style={{ backgroundColor: 'var(--pcm-primary-dark)', color: 'var(--pcm-surface)' }}>List Departement</option>
                                                 {departments.map((d) => (
-                                                    <option key={d.id} value={d.id} style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
+                                                    <option key={d.id} value={d.id} style={{ backgroundColor: 'var(--pcm-primary-dark)', color: 'var(--pcm-surface)' }}>
                                                         {d.name} ({d.code})
                                                     </option>
                                                 ))}
@@ -930,7 +929,7 @@ export function Sidebar({
                         borderRadius: 0,
                         order: 10,
                         marginTop: 'auto',
-                        backgroundColor: '#1e3a8a',
+                        backgroundColor: 'var(--pcm-primary-dark)',
                         borderTop: '1px solid rgba(255, 255, 255, 0.2)'
                     }}
                 >
@@ -940,9 +939,9 @@ export function Sidebar({
                         className="btn btn-sm w-100 fw-bold"
                         style={{
                             borderRadius: 0,
-                            backgroundColor: '#ffffff',
+                            backgroundColor: 'var(--pcm-surface)',
                             color: '#dc2626',
-                            border: '1px solid #ffffff',
+                            border: '1px solid var(--pcm-surface)',
                             paddingTop: '0.6rem',
                             paddingBottom: '0.6rem',
                             fontSize: '0.875rem'
@@ -954,8 +953,8 @@ export function Sidebar({
                 </div>
 
                 {/* Tombol Mobile Hamburger */}
-                <div className="mobile-buttons-container" style={{ order: 11, backgroundColor: '#1e3a8a' }}>
-                    <a href="#" id="mobileMenuButton" className="menu-button" style={{ borderRadius: 0, color: '#ffffff' }}>
+                <div className="mobile-buttons-container" style={{ order: 11, backgroundColor: 'var(--pcm-primary-dark)' }}>
+                    <a href="#" id="mobileMenuButton" className="menu-button" aria-label="Buka menu navigasi" style={{ borderRadius: 0, color: 'var(--pcm-surface)' }}>
                         <i data-acorn-icon="menu"></i>
                     </a>
                 </div>

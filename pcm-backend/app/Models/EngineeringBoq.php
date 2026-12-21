@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class EngineeringBoq extends Model
 {
     protected $fillable = [
+        'needs_review',
         'project_id',
         'drawing_id',
         'line_no',
@@ -26,6 +27,7 @@ class EngineeringBoq extends Model
     ];
 
     protected $casts = [
+        'needs_review' => 'boolean',
         'dia_inch_total' => 'float',
         'rate_per_di' => 'float',
         'joints_count' => 'integer',

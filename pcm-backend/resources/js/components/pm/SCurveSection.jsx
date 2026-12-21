@@ -517,7 +517,7 @@ export function SCurveSection({
                             <>
                                 <button
                                     type="button"
-                                    className="btn btn-outline-light btn-sm fw-semibold"
+                                    className="btn btn-outline-secondary btn-sm fw-semibold"
                                     onClick={() => handlePickProject('')}
                                 >
                                     &larr; Daftar Project

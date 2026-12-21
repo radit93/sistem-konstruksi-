@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Drawing;
+use App\Models\EngineeringBoq;
 use App\Services\BoqSyncService;
+use App\Services\IsometricEngineeringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -31,7 +33,11 @@ class BoqGenerationController extends Controller
         $drawingId = $request->filled('drawing_id') ? (int) $request->input('drawing_id') : null;
         $deptId = $request->user()->department_id;
 
-        $items = $this->boqSync->sync($projectId, $drawingId, $deptId);
+        $drawings = Drawing::query()->where('project_id', $projectId)->when($drawingId, fn ($q) => $q->whereKey($drawingId))->get();
+        foreach ($drawings as $drawing) {
+            app(IsometricEngineeringService::class)->sync($drawing);
+        }
+        $items = EngineeringBoq::query()->where('project_id', $projectId)->where('source', 'ISO')->get();
 
         return response()->json([
             'message' => sprintf('Berhasil menyinkronkan %d item BOQ dari data Welding Map.', $items->count()),

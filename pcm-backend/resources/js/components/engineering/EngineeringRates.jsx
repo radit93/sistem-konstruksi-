@@ -1,0 +1,9 @@
+import React, {useEffect,useState} from 'react';
+import {api} from '../../api';
+export function EngineeringRates({projectId,rows,onSaved}) {
+    const [rates,setRates]=useState({}),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+    useEffect(()=>{let live=true;setError('');if(projectId)api.get(`/projects/${projectId}/engineering-rates`).then((r)=>{if(live)setRates(r.rates||{});}).catch((e)=>{if(live)setError(e.message);});return()=>{live=false;};},[projectId]);
+    const scopes=[...new Map(rows.filter((r)=>r.source==='ISO').map((r)=>[r.item_code,r])).values()];
+    const save=async()=>{setBusy(true);setError('');try{await api.put(`/projects/${projectId}/engineering-rates`,{rates});setOpen(false);onSaved();}catch(e){setError(e.message);}finally{setBusy(false);}};
+    return <div className="pcm-card p-3 mb-3"><button type="button" className="btn btn-outline-primary" aria-expanded={open} onClick={()=>setOpen(!open)}>Tarif pekerjaan project</button>{error&&<div role="alert" className="alert alert-danger mt-2">{error}</div>}{open&&<div className="mt-3"><p className="pcm-cell-sub">Tarif Rp/DI dipakai pada semua ISO dengan lingkup yang sama. BOQ yang telah disetujui tetap dipertahankan dan ditandai untuk ditinjau.</p>{!scopes.length&&<p>Simpan joint Isometric terlebih dahulu untuk membentuk lingkup pekerjaan.</p>}{scopes.map((s)=><div className="row align-items-center mb-2" key={s.item_code}><label className="col-sm-7 form-label" htmlFor={`rate-${s.item_code}`}>{s.work_scope}</label><div className="col-sm-5"><input id={`rate-${s.item_code}`} type="number" min="0" step="0.01" className="form-control" value={rates[s.item_code]??''} onChange={(e)=>setRates({...rates,[s.item_code]:e.target.value===''?null:Number(e.target.value)})} /></div></div>)}<button type="button" className="btn btn-primary" disabled={busy||!scopes.length} onClick={save}>{busy?'Menyimpan...':'Simpan tarif'}</button></div>}</div>;
+}

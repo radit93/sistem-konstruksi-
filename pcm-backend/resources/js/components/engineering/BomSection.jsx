@@ -5,10 +5,34 @@ import { localDate } from '../../dates';
 import { confirmDelete } from '../../confirm';
 import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
-import { PcmSelect } from '../SearchSelect';
+import { PcmSelect, SearchSelect } from '../SearchSelect';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 import { drawingLabel } from '../drawingRef';
 import { SHOW_ENGINEERING_COST } from './featureFlags';
+import { buildFlangeClassOptions, hasClassItem, withCurrent } from './DrawingJointSheet';
+import { QuickMasterDialog } from './QuickMasterDialog';
+import { naturalCompare, parseInch } from './materialCascade';
+
+const FALLBACK_UNITS = ['Box', 'Drum', 'Kilogram', 'Meter', 'Pieces', 'Set'];
+
+const matchOptionValue = (raw, options) => {
+    const text = String(raw || '').trim().toLowerCase();
+    if (!text) return '';
+    return options.find((opt) => String(opt.value || '').trim().toLowerCase() === text)?.value || '';
+};
+
+const defaultUnitForCategory = (category, unitOptions) => {
+    const c = String(category || '').toLowerCase();
+    let preferred = 'Pieces';
+    if (c.includes('pipe')) preferred = 'Meter';
+    else if (c.includes('gasket') || c.includes('fastener') || c.includes('bolt')) preferred = 'Set';
+    return matchOptionValue(preferred, unitOptions) || unitOptions[0]?.value || preferred;
+};
+
+const buildBomDesc = (componentType, materialSpec, size) => [componentType, materialSpec, size]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' ');
 
 /* Palet warna solid master komponen perpipaan standar industri (R-01, R-29) */
 export const getComponentBadgeStyle = (compType) => {
@@ -37,9 +61,24 @@ export const getComponentBadgeStyle = (compType) => {
     return { backgroundColor: '#334155', borderColor: '#1e293b', color: '#ffffff' }; // Neutral Dark Slate
 };
 
-export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], activeProjectId = '', onToast }) {
+export function BomSection({
+    onOpenDrawing,
+    user,
+    projects = [],
+    drawings = [],
+    pipeStandards: pipeStandardsProp = [],
+    systemParameters: systemParametersProp = [],
+    onMasterAdded,
+    activeProjectId = '',
+    onToast,
+}) {
     const [bomList, setBomList] = useState([]);
     const [standards, setStandards] = useState([]);
+    const [localPipeStandards, setLocalPipeStandards] = useState([]);
+    const [localSystemParams, setLocalSystemParams] = useState([]);
+    const [masterDialog, setMasterDialog] = useState(null); // { kind: 'item'|'size'|'schedule', nps }
+    const pipeStandards = pipeStandardsProp.length ? pipeStandardsProp : localPipeStandards;
+    const systemParameters = systemParametersProp.length ? systemParametersProp : localSystemParams;
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
@@ -130,10 +169,69 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
             })
             .catch((err) => notify(err.message || 'Gagal memuat master material.'));
 
+        if (!pipeStandardsProp.length) {
+            api.get('/pipe-standards')
+                .then((data) => { if (active) setLocalPipeStandards(Array.isArray(data) ? data : []); })
+                .catch(() => {});
+        }
+        if (!systemParametersProp.length) {
+            api.get('/system-parameters')
+                .then((data) => { if (active) setLocalSystemParams(Array.isArray(data) ? data : []); })
+                .catch(() => {});
+        }
+
         return () => {
             active = false;
         };
-    }, []);
+    }, [pipeStandardsProp.length, systemParametersProp.length]);
+
+    const standardOptions = useMemo(() => (
+        (standards || [])
+            .map((s) => ({
+                value: String(s.id),
+                label: [
+                    s.category,
+                    s.specification,
+                    hasClassItem(s.category) && s.class && s.class !== 'N/A' ? s.class : '',
+                    s.code ? `(${s.code})` : '',
+                ].filter(Boolean).join(' · '),
+            }))
+            .sort((a, b) => naturalCompare(a.label, b.label))
+    ), [standards]);
+
+    const sizeOptions = useMemo(() => (
+        Array.from(new Set((pipeStandards || []).map((p) => String(p.nps || '').trim()).filter(Boolean)))
+            .sort((a, b) => ((parseInch(a) ?? Number.MAX_SAFE_INTEGER) - (parseInch(b) ?? Number.MAX_SAFE_INTEGER)) || naturalCompare(a, b))
+            .map((value) => ({ value, label: value }))
+    ), [pipeStandards]);
+
+    const allSchedules = useMemo(() => (
+        Array.from(new Set((pipeStandards || []).map((p) => String(p.schedule || '').trim()).filter((s) => s && s !== 'N/A')))
+            .sort(naturalCompare)
+            .map((value) => ({ value, label: value }))
+    ), [pipeStandards]);
+
+    const schedulesForSize = useCallback((size) => {
+        const clean = String(size || '').trim().toLowerCase();
+        if (!clean) return allSchedules;
+        const matched = Array.from(new Set(
+            (pipeStandards || [])
+                .filter((p) => String(p.nps || '').trim().toLowerCase() === clean)
+                .map((p) => String(p.schedule || '').trim())
+                .filter((s) => s && s !== 'N/A'),
+        )).sort(naturalCompare);
+        return matched.length ? matched.map((value) => ({ value, label: value })) : allSchedules;
+    }, [pipeStandards, allSchedules]);
+
+    const flangeClasses = useMemo(() => buildFlangeClassOptions(systemParameters), [systemParameters]);
+
+    const unitOptions = useMemo(() => {
+        const fromParam = (systemParameters || [])
+            .filter((p) => p.category === 'material_unit' && p.is_active !== false && p.is_active !== 0)
+            .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
+            .map((p) => ({ value: p.name, label: p.name }));
+        return fromParam.length ? fromParam : FALLBACK_UNITS.map((u) => ({ value: u, label: u }));
+    }, [systemParameters]);
 
     useEffect(() => {
         if (!showModal) {
@@ -352,34 +450,74 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
         setShowModal(true);
     };
 
-    const handleStandardChange = (standardId) => {
-        const standard = standards.find((item) => String(item.id) === String(standardId));
-
+    const applyBomStandard = (standard) => {
         if (!standard) {
             setForm((prev) => ({ ...prev, material_standard_id: '' }));
             return;
         }
+        const isClassed = hasClassItem(standard.category);
+        setForm((prev) => {
+            const schedulePool = schedulesForSize(prev.size);
+            const autoSchedule = matchOptionValue(standard.schedule, schedulePool) || matchOptionValue(standard.schedule, allSchedules);
+            const nextComponent = standard.category || prev.component_type;
+            const nextSpec = standard.specification || standard.code || prev.material_spec;
+            return {
+                ...prev,
+                material_standard_id: standard.id,
+                component_type: nextComponent,
+                material_spec: nextSpec,
+                rating_sch: autoSchedule || prev.rating_sch,
+                class: isClassed ? matchOptionValue(standard.class, flangeClasses) : '',
+                unit: defaultUnitForCategory(nextComponent, unitOptions) || prev.unit,
+                description: buildBomDesc(nextComponent, nextSpec, prev.size) || prev.description,
+            };
+        });
+    };
 
-        setForm((prev) => ({
-            ...prev,
-            material_standard_id: standard.id,
-            material_spec: standard.specification || prev.material_spec,
-            rating_sch: standard.schedule && !standard.schedule.includes('/')
-                ? standard.schedule
-                : prev.rating_sch,
-        }));
+    const handleMasterSaved = (saved, created) => {
+        if (!masterDialog) return;
+        if (masterDialog.kind === 'size' || masterDialog.kind === 'schedule') {
+            if (created) {
+                setLocalPipeStandards((prev) => [...prev, saved]);
+                onMasterAdded?.('pipe', saved);
+            }
+            setForm((prev) => {
+                const nextSize = saved.nps || prev.size;
+                const nextSch = saved.schedule && saved.schedule !== 'N/A' ? saved.schedule : prev.rating_sch;
+                return {
+                    ...prev,
+                    size: nextSize,
+                    rating_sch: nextSch,
+                    description: buildBomDesc(prev.component_type, prev.material_spec, nextSize) || prev.description,
+                };
+            });
+        } else {
+            if (created) {
+                setStandards((prev) => [...prev, saved]);
+                onMasterAdded?.('material', saved);
+            }
+            applyBomStandard(saved);
+        }
+        setMasterDialog(null);
     };
 
     const handleSave = async (e) => {
         e.preventDefault();
         setFormError('');
-        if (!form.description.trim() || !form.component_type.trim()) {
-            setFormError('Deskripsi dan jenis komponen wajib diisi.');
+        const computedDesc = buildBomDesc(form.component_type, form.material_spec, form.size) || form.description;
+        if (!String(computedDesc || '').trim() || !String(form.component_type || '').trim()) {
+            setFormError('Pilih Material Standard terlebih dahulu.');
+            return;
+        }
+        if (!String(form.size || '').trim()) {
+            setFormError('Size (NPS) wajib dipilih.');
             return;
         }
 
         const payload = {
             ...form,
+            description: computedDesc,
+            class: hasClassItem(form.component_type) ? (form.class || null) : null,
             total_price: form.total_price || Math.round((form.qty || 0) * (form.unit_price || 0)),
             material_standard_id: form.material_standard_id || null,
             drawing_id: form.drawing_id || null,
@@ -1061,9 +1199,8 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                     )}
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Project</label>
+                                            <label className="form-label pcm-form-label mb-1">Project</label>
                                             <PcmSelect
-                                                
                                                 value={form.project_id}
                                                 onChange={(e) => setForm({
                                                     ...form,
@@ -1078,9 +1215,8 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                             </PcmSelect>
                                         </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Drawing Isometrik</label>
+                                            <label className="form-label pcm-form-label mb-1">Drawing Isometrik</label>
                                             <PcmSelect
-                                                
                                                 value={form.drawing_id}
                                                 onChange={(e) => setForm({ ...form, drawing_id: e.target.value })}
                                             >
@@ -1091,102 +1227,190 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                     </option>
                                                 ))}
                                             </PcmSelect>
-                                            <div className="form-text">
-                                                Drawing ini menjadi kunci rekonsiliasi BOM vs issuing.
+                                        </div>
+
+                                        <div className="col-12 col-md-6">
+                                            <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                                                <label className="form-label pcm-form-label mb-0" htmlFor="bom-std">
+                                                    Material Standard <span className="text-danger">*</span>
+                                                </label>
+                                                {canEdit && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-link p-0 fw-semibold text-decoration-none"
+                                                        style={{ fontSize: '0.75rem', lineHeight: 1.2 }}
+                                                        onClick={() => setMasterDialog({ kind: 'item', nps: '' })}
+                                                    >
+                                                        + Baru
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <SearchSelect
+                                                inputId="bom-std"
+                                                value={form.material_standard_id ? String(form.material_standard_id) : ''}
+                                                options={standardOptions}
+                                                ariaLabel="Material Standard BOM"
+                                                placeholder="Cari atau Pilih Material Standard"
+                                                emptyText={canEdit ? 'Belum ada di master. Klik + Baru di atas.' : 'Tidak ada di Master Material'}
+                                                onChange={(id) => {
+                                                    const std = standards.find((opt) => String(opt.id) === String(id));
+                                                    applyBomStandard(std);
+                                                }}
+                                            />
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <label className="form-label pcm-form-label mb-1" htmlFor="bom-qty">
+                                                Qty <span className="text-danger">*</span>
+                                            </label>
+                                            <input
+                                                id="bom-qty"
+                                                type="number"
+                                                min="0.01"
+                                                step="0.01"
+                                                className="form-control pcm-code"
+                                                value={form.qty}
+                                                onChange={(e) => {
+                                                    const qty = parseFloat(e.target.value) || 0;
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        qty,
+                                                        total_price: Number(prev.unit_price) > 0
+                                                            ? Math.round(qty * prev.unit_price)
+                                                            : prev.total_price
+                                                    }));
+                                                }}
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <label className="form-label pcm-form-label mb-1" htmlFor="bom-unit">
+                                                Satuan <span className="text-danger">*</span>
+                                            </label>
+                                            <SearchSelect
+                                                inputId="bom-unit"
+                                                value={form.unit || ''}
+                                                options={withCurrent(unitOptions, form.unit)}
+                                                ariaLabel="Satuan BOM"
+                                                placeholder="Pilih Satuan"
+                                                emptyText="Belum ada di Master Parameter > Satuan Material"
+                                                onChange={(val) => setForm((prev) => ({ ...prev, unit: val || '' }))}
+                                            />
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                                                <label className="form-label pcm-form-label mb-0" htmlFor="bom-size">
+                                                    Size (NPS) <span className="text-danger">*</span>
+                                                </label>
+                                                {canEdit && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-link p-0 fw-semibold text-decoration-none"
+                                                        style={{ fontSize: '0.75rem', lineHeight: 1.2 }}
+                                                        onClick={() => setMasterDialog({ kind: 'size', nps: '' })}
+                                                    >
+                                                        + Baru
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <SearchSelect
+                                                inputId="bom-size"
+                                                value={form.size || ''}
+                                                options={withCurrent(sizeOptions, form.size)}
+                                                ariaLabel="Size BOM"
+                                                placeholder="Pilih Size"
+                                                emptyText={canEdit ? 'Klik + Baru untuk tambah Size' : 'Belum ada di Master Diameter'}
+                                                onChange={(val) => {
+                                                    const nextSize = val || '';
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        size: nextSize,
+                                                        description: buildBomDesc(prev.component_type, prev.material_spec, nextSize) || prev.description,
+                                                    }));
+                                                }}
+                                            />
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                                                <label className="form-label pcm-form-label mb-0" htmlFor="bom-sch">
+                                                    Schedule
+                                                </label>
+                                                {canEdit && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-link p-0 fw-semibold text-decoration-none"
+                                                        style={{ fontSize: '0.75rem', lineHeight: 1.2 }}
+                                                        disabled={!form.size}
+                                                        title={form.size ? `Tambah Schedule untuk ${form.size}` : 'Pilih Size dulu'}
+                                                        onClick={() => setMasterDialog({ kind: 'schedule', nps: form.size })}
+                                                    >
+                                                        + Baru
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <SearchSelect
+                                                inputId="bom-sch"
+                                                value={form.rating_sch || ''}
+                                                options={withCurrent(schedulesForSize(form.size), form.rating_sch)}
+                                                ariaLabel="Schedule BOM"
+                                                placeholder="Pilih Schedule"
+                                                emptyText={canEdit && form.size ? 'Klik + Baru untuk tambah Schedule' : 'Pilih Size dulu'}
+                                                onChange={(val) => setForm((prev) => ({ ...prev, rating_sch: val || '' }))}
+                                            />
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <label className="form-label pcm-form-label mb-1" htmlFor="bom-class">Class</label>
+                                            {hasClassItem(form.component_type) || Boolean(form.class) ? (
+                                                <SearchSelect
+                                                    inputId="bom-class"
+                                                    value={form.class || ''}
+                                                    options={withCurrent(flangeClasses, form.class)}
+                                                    ariaLabel="Class BOM"
+                                                    placeholder="Pilih Class"
+                                                    emptyText="Belum ada di Master Parameter > Class Flange / Valve"
+                                                    onChange={(val) => setForm((prev) => ({ ...prev, class: val || '' }))}
+                                                />
+                                            ) : (
+                                                <input
+                                                    id="bom-class"
+                                                    type="text"
+                                                    className="form-control bg-light text-muted"
+                                                    value="-"
+                                                    readOnly
+                                                    tabIndex={-1}
+                                                    disabled
+                                                />
+                                            )}
+                                        </div>
+
+                                        <div className="col-6 col-md-3">
+                                            <label className="form-label pcm-form-label mb-1" htmlFor="bom-tag">Tag Number</label>
+                                            <input
+                                                id="bom-tag"
+                                                type="text"
+                                                className="form-control"
+                                                placeholder="Opsional"
+                                                value={form.tag_number}
+                                                onChange={(e) => setForm({ ...form, tag_number: e.target.value })}
+                                            />
+                                        </div>
+
+                                        <div className="col-12">
+                                            <div className="pcm-spec bg-light">
+                                                <span className="pcm-spec__label">Otomatis dari Master (anti salah ketik)</span>
+                                                <span className="pcm-spec__value">
+                                                    {buildBomDesc(form.component_type, form.material_spec, form.size) || form.description || '-'}
+                                                </span>
+                                                <span className="pcm-cell-sub">
+                                                    Komponen: {form.component_type || '-'} · Specs: {form.material_spec || '-'}
+                                                </span>
                                             </div>
                                         </div>
 
-                                        <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-bold">Item No *</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.item_no}
-                                                onChange={(e) => setForm({ ...form, item_no: e.target.value })}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-3">
-                                            <label className="form-label small fw-bold">Spool No</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="SP-01"
-                                                value={form.spool_no}
-                                                onChange={(e) => setForm({ ...form, spool_no: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Component Type *</label>
-                                            <PcmSelect
-                                                value={form.component_type}
-                                                onChange={(e) => setForm({ ...form, component_type: e.target.value })}
-                                            >
-                                                <option value="Pipe">Pipe</option>
-                                                <option value="Elbow 90 LR">Elbow 90° LR</option>
-                                                <option value="Elbow 45 LR">Elbow 45° LR</option>
-                                                <option value="Elbow 90 SR">Elbow 90° SR</option>
-                                                <option value="Tee Straight">Tee Straight / Equal</option>
-                                                <option value="Tee Reducing">Tee Reducing</option>
-                                                <option value="Reducer Concentric">Reducer Concentric</option>
-                                                <option value="Reducer Eccentric">Reducer Eccentric</option>
-                                                <option value="Flange WN">Flange WN</option>
-                                                <option value="Flange SO">Flange SO</option>
-                                                <option value="Gate Valve">Gate Valve</option>
-                                                <option value="Globe Valve">Globe Valve</option>
-                                                <option value="Check Valve">Check Valve</option>
-                                                <option value="Ball Valve">Ball Valve</option>
-                                                <option value="Gasket">Gasket</option>
-                                                <option value="Stud Bolt">Stud Bolt</option>
-                                            </PcmSelect>
-                                        </div>
-                                        <div className="col-12">
-                                            <label className="form-label small fw-bold">Full Component Description *</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.description}
-                                                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Size</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.size}
-                                                onChange={(e) => setForm({ ...form, size: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Sch</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.rating_sch}
-                                                onChange={(e) => setForm({ ...form, rating_sch: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Class</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="Flange/Valve"
-                                                value={form.class}
-                                                onChange={(e) => setForm({ ...form, class: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Specs</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.material_spec}
-                                                onChange={(e) => setForm({ ...form, material_spec: e.target.value })}
-                                            />
-                                        </div>
                                         {fittingPreview && (
                                             <div className="col-12">
                                                 <div className="p-2 rounded border small d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ backgroundColor: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' }}>
@@ -1206,65 +1430,6 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 </div>
                                             </div>
                                         )}
-                                        <div className="col-12">
-                                            <label className="form-label small fw-bold">Material Standard Code</label>
-                                            <PcmSelect
-                                                value={form.material_standard_id}
-                                                onChange={(e) => handleStandardChange(e.target.value)}
-                                            >
-                                                <option value="">Tanpa kode standar (cocokkan via teks)</option>
-                                                {standards.map((standard) => (
-                                                    <option key={standard.id} value={standard.id}>
-                                                        {standard.code} - {standard.specification}
-                                                    </option>
-                                                ))}
-                                            </PcmSelect>
-                                            <div className="form-text">
-                                                This code connects BOM to receiving, stock, issuing, and material requirements dashboard.
-                                            </div>
-                                        </div>
-                                        <div className="col-6 col-md-4">
-                                            <label className="form-label small fw-bold">Quantity *</label>
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                className="form-control"
-                                                value={form.qty}
-                                                onChange={(e) => {
-                                                    const qty = parseFloat(e.target.value) || 0;
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        qty,
-                                                        total_price: Number(prev.unit_price) > 0
-                                                            ? Math.round(qty * prev.unit_price)
-                                                            : prev.total_price
-                                                    }));
-                                                }}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-4">
-                                            <label className="form-label small fw-bold">Unit</label>
-                                            <PcmSelect
-                                                value={form.unit}
-                                                onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                                            >
-                                                <option value="meter">meter</option>
-                                                <option value="buah">pcs (buah)</option>
-                                                <option value="set">set</option>
-                                                <option value="kg">kg</option>
-                                            </PcmSelect>
-                                        </div>
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Tag Number (Optional)</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="e.g. V-101"
-                                                value={form.tag_number}
-                                                onChange={(e) => setForm({ ...form, tag_number: e.target.value })}
-                                            />
-                                        </div>
                                         {SHOW_ENGINEERING_COST && (
                                             <>
                                                 <div className="col-12 col-md-6">
@@ -1324,6 +1489,18 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                         </div>
                     </div>
                 </div>
+            )}
+
+            {masterDialog && (
+                <QuickMasterDialog
+                    kind={masterDialog.kind}
+                    nps={masterDialog.nps}
+                    materialStandards={standards}
+                    pipeStandards={pipeStandards}
+                    systemParameters={systemParameters}
+                    onSaved={handleMasterSaved}
+                    onClose={() => setMasterDialog(null)}
+                />
             )}
         </div>
     );

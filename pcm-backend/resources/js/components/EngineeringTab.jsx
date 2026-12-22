@@ -1502,7 +1502,20 @@ export function EngineeringTab({
                 MODUL 5: Bill of Material / BOM / MTO (ENG-004 / ENG-011)
                 ============================================================ */}
             {activeEngTab === 'bom' && !isProjectMissing && (
-                <BomSection onOpenDrawing={handleOpenEditDrawing} user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <BomSection
+                    onOpenDrawing={handleOpenEditDrawing}
+                    user={user}
+                    projects={projects}
+                    drawings={drawings}
+                    pipeStandards={pipeStandards}
+                    systemParameters={systemParameters}
+                    onMasterAdded={(kind, saved) => (kind === 'material'
+                        ? setMaterialStandards((prev) => [...prev, saved])
+                        : setPipeStandards((prev) => [...prev, saved]))}
+                    activeProject={activeProject}
+                    activeProjectId={selectedProjectId}
+                    onToast={onReload}
+                />
             )}
 
             {/* ============================================================

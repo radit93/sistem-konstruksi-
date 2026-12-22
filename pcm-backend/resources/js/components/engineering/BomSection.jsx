@@ -418,7 +418,7 @@ export function BomSection({
                 class: item.class || '',
                 material_spec: item.material_spec || 'ASTM A106 Gr. B',
                 material_standard_id: item.material_standard_id || '',
-                qty: item.qty !== null && item.qty !== undefined && Number(item.qty) > 0 ? item.qty : '',
+                qty: item.qty !== null && item.qty !== undefined && Number(item.qty) > 0 ? String(Number(item.qty)) : '',
                 unit: item.unit || '',
                 unit_price: item.unit_price || 0,
                 total_price: item.total_price || 0,
@@ -1314,18 +1314,20 @@ export function BomSection({
                                             </label>
                                             <input
                                                 id="bom-qty"
-                                                type="number"
-                                                min="0.01"
-                                                step="0.01"
+                                                type="text"
+                                                inputMode="decimal"
+                                                autoComplete="off"
+                                                placeholder="Isi Qty"
                                                 className="form-control pcm-code"
                                                 value={form.qty}
                                                 onChange={(e) => {
-                                                    const qty = parseFloat(e.target.value) || 0;
+                                                    const cleaned = e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+                                                    const parsed = parseFloat(cleaned) || 0;
                                                     setForm((prev) => ({
                                                         ...prev,
-                                                        qty,
+                                                        qty: cleaned,
                                                         total_price: Number(prev.unit_price) > 0
-                                                            ? Math.round(qty * prev.unit_price)
+                                                            ? Math.round(parsed * prev.unit_price)
                                                             : prev.total_price
                                                     }));
                                                 }}

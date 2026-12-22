@@ -44,6 +44,13 @@ import { ProjectGuard } from './ProjectGuard';
 import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
 import { ProjectSummaryHeader } from './ui/PageLayout';
 
+const mergeMasterList = (prev, saved) => {
+    if (!saved) return prev;
+    const idx = prev.findIndex((row) => saved.id && String(row.id) === String(saved.id));
+    if (idx >= 0) return [...prev.slice(0, idx), saved, ...prev.slice(idx + 1)];
+    return [...prev, saved];
+};
+
 const strcasecmp_clean = (str) => String(str || '').trim().toLowerCase();
 
 export const ENG_SUB_TABS = [
@@ -1897,8 +1904,8 @@ export function EngineeringTab({
                                     spoolOptions={Array.from(new Set(jointRows.map((r) => r.spool_no).filter(Boolean)))}
                                     canAddMaster={canEdit}
                                     onMasterAdded={(kind, saved) => (kind === 'material'
-                                        ? setMaterialStandards((prev) => [...prev, saved])
-                                        : setPipeStandards((prev) => [...prev, saved]))}
+                                        ? setMaterialStandards((prev) => mergeMasterList(prev, saved))
+                                        : setPipeStandards((prev) => mergeMasterList(prev, saved)))}
                                     loading={jointRowsLoading}
                                 />
                                 <DrawingJointSheet
@@ -1910,8 +1917,8 @@ export function EngineeringTab({
                                     materialIndex={materialIndex}
                                     canAddMaster={canEdit}
                                     onMasterAdded={(kind, saved) => (kind === 'material'
-                                        ? setMaterialStandards((prev) => [...prev, saved])
-                                        : setPipeStandards((prev) => [...prev, saved]))}
+                                        ? setMaterialStandards((prev) => mergeMasterList(prev, saved))
+                                        : setPipeStandards((prev) => mergeMasterList(prev, saved)))}
                                     pipeStandards={pipeStandards}
                                     systemParameters={systemParameters}
                                     errors={jointErrors}

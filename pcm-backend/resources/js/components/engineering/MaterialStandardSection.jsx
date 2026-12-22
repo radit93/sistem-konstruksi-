@@ -118,6 +118,8 @@ const CATEGORY_TAB_LABELS = {
     ALL: 'All Categories',
     Pipe: 'Pipe',
     Fitting: 'Fitting',
+    'Elbow LR': 'Elbow LR',
+    'Elbow SR': 'Elbow SR',
     'Elbow Long Radius': 'Elbow LR',
     'Elbow Short Radius': 'Elbow SR',
     Tee: 'Tee Equal',
@@ -381,7 +383,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
     });
 
     const [pipeForm, setPipeForm] = useState(emptyPipeForm());
-    const [fittingCategory, setFittingCategory] = useState(scope === 'fitting' ? 'Elbow Long Radius' : 'Pipe');
+    const [fittingCategory, setFittingCategory] = useState(scope === 'fitting' ? 'Elbow LR' : 'Pipe');
     const [fittingSearch, setFittingSearch] = useState('');
     const [fittingPage, setFittingPage] = useState(1);
 
@@ -401,8 +403,8 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                 const cat = (row.category || '').toLowerCase();
                 /* Filter kategori — matching ketat berdasarkan kategori atau fitting_type */
                 let catMatch = true;
-                if (activeCat === 'Elbow Long Radius') catMatch = type.includes('long radius') || type.includes('return bend') || (cat.includes('elbow') && !type.includes('short radius'));
-                else if (activeCat === 'Elbow Short Radius') catMatch = type.includes('short radius') || cat.includes('short radius');
+                if (activeCat === 'Elbow LR' || activeCat === 'Elbow Long Radius') catMatch = type.includes('long radius') || type.includes('return bend') || (cat.includes('elbow') && !type.includes('short radius') && !cat.includes('sr'));
+                else if (activeCat === 'Elbow SR' || activeCat === 'Elbow Short Radius') catMatch = type.includes('short radius') || cat.includes('short radius') || cat.includes('sr');
                 else if (activeCat === 'Tee') catMatch = (type.includes('equal') || type.includes('straight')) && (cat.includes('tee') || type.includes('tee')) && !type.includes('reducing');
                 else if (activeCat === 'Tee Reducer') catMatch = type.includes('reducing') && (cat.includes('tee') || type.includes('tee'));
                 else if (activeCat === 'Reducer Concentric') catMatch = type.includes('concentric');
@@ -450,7 +452,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
             setFittingCategory('Pipe');
         } else if (activeSection === 'fitting_table') {
             setActiveStandardView('pipe');
-            setFittingCategory((prev) => (prev === 'Pipe' ? 'Elbow Long Radius' : prev));
+            setFittingCategory((prev) => (prev === 'Pipe' ? 'Elbow LR' : prev));
         } else if (activeSection === 'pipe_standard' || activeSection === 'pipe_schedule') {
             setActiveStandardView('pipe');
         } else if (activeSection === 'material_standard') {
@@ -463,8 +465,8 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
 
     const fittingCategories = [
         { id: 'Pipe', label: 'Pipe' },
-        { id: 'Elbow Long Radius', label: 'Elbow LR' },
-        { id: 'Elbow Short Radius', label: 'Elbow SR' },
+        { id: 'Elbow LR', label: 'Elbow LR' },
+        { id: 'Elbow SR', label: 'Elbow SR' },
         { id: 'Tee', label: 'Tee Equal' },
         { id: 'Tee Reducer', label: 'Tee Reducing' },
         { id: 'Reducer Concentric', label: 'Reducer Concentric' },
@@ -532,8 +534,8 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
         'ALL',
         'Pipe',
         'Fitting',
-        'Elbow Long Radius',
-        'Elbow Short Radius',
+        'Elbow LR',
+        'Elbow SR',
         'Tee',
         'Tee Reducer',
         'Reducer Concentric',
@@ -549,7 +551,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
     /* Pengelompokan kategori untuk 3 anak menu Material Standart. */
     const MATERIAL_SCOPE_CATEGORIES = {
         pipe: ['Pipe'],
-        fitting: ['Fitting', 'Elbow Long Radius', 'Elbow Short Radius', 'Tee', 'Tee Reducer', 'Reducer Concentric', 'Reducer Eccentric', 'Weldolet'],
+        fitting: ['Fitting', 'Elbow LR', 'Elbow SR', 'Tee', 'Tee Reducer', 'Reducer Concentric', 'Reducer Eccentric', 'Weldolet'],
         additional: ['Flange', 'Valve', 'Gasket', 'Fastener', 'Consumable']
     };
 
@@ -809,7 +811,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     {/* Kategori Berada di Atas Search */}
                     {showCategoryTabs && (
                     <div className="mb-3">
-                        <div className="pcm-tabbar" role="tablist" aria-label="Filter Kategori Material">
+                        <div className="pcm-tabbar" role="tablist" aria-label="Filter Kategori Material" style={{ flexWrap: 'wrap', gap: '0.25rem' }}>
                             {visibleCategories.map(cat => {
                                 const isSel = filterCategory === cat;
                                 return (
@@ -869,15 +871,15 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     {/* Table Material Standards */}
                     <div className="pcm-card" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column' }}>
                         <div className="table-responsive flex-grow-1" style={{ minHeight: '440px' }}>
-                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1235px', width: '100%' }}>
+                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1285px', width: '100%' }}>
                                 <colgroup>
                                     <col style={{ width: '205px' }} />
-                                    <col style={{ width: '130px' }} />
+                                    <col style={{ width: '155px' }} />
                                     <col style={{ width: '220px' }} />
                                     <col style={{ width: '140px' }} />
                                     <col style={{ width: '140px' }} />
-                                    <col style={{ width: '130px' }} />
-                                    <col style={{ width: '130px' }} />
+                                    <col style={{ width: '145px' }} />
+                                    <col style={{ width: '140px' }} />
                                     {canEdit && <col style={{ width: '140px' }} />}
                                 </colgroup>
                                 <thead>
@@ -913,13 +915,13 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                  <tbody>
                                      {loading ? (
                                          <tr>
-                                             <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
+                                             <td colSpan={canEdit ? 8 : 7} className="text-center py-4 pcm-cell-sub">
                                                  Memuat data Material Standard...
                                              </td>
                                          </tr>
                                      ) : filteredStandards.length === 0 ? (
                                          <tr>
-                                             <td colSpan={canEdit ? 9 : 8} className="text-center py-4 pcm-cell-sub">
+                                             <td colSpan={canEdit ? 8 : 7} className="text-center py-4 pcm-cell-sub">
                                                  Belum ada material standard. Tambahkan data standar baru.
                                              </td>
                                          </tr>
@@ -939,9 +941,9 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                             style={{
                                                                 ...getCategoryBadgeStyle(s.category),
                                                                 fontSize: '0.72rem',
-                                                                padding: '0.15rem 0.45rem',
+                                                                padding: '0.18rem 0.5rem',
                                                                 display: 'inline-block',
-                                                                maxWidth: '125px',
+                                                                maxWidth: '145px',
                                                                 overflow: 'hidden',
                                                                 textOverflow: 'ellipsis',
                                                                 whiteSpace: 'nowrap',
@@ -968,8 +970,10 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                                             <span className="pcm-cell-sub">-</span>
                                                         )}
                                                     </td>
-                                                    <td className="text-center" style={{ overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                                                        {renderDynamicSchedule(s.schedule)}
+                                                    <td className="text-center" style={{ whiteSpace: 'normal' }}>
+                                                        <div className="d-inline-flex flex-wrap justify-content-center gap-1">
+                                                            {renderDynamicSchedule(s.schedule)}
+                                                        </div>
                                                     </td>
                                                     <td className="text-center pcm-code font-monospace" style={{ fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
                                                         {s.size_range && s.size_range !== 'N/A' && s.size_range !== '-' ? (

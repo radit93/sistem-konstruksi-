@@ -36,13 +36,32 @@ function AddLink({ label = '+ Baru', title, disabled, onClick }) {
         <button
             type="button"
             className="btn btn-link p-0 fw-semibold text-decoration-none flex-shrink-0"
-            style={{ fontSize: '0.75rem', lineHeight: 1.2 }}
+            style={{ fontSize: '0.75rem', lineHeight: 1.2, color: '#1e40af' }}
             title={title}
             aria-label={title}
             disabled={disabled}
             onClick={onClick}
         >
             {label}
+        </button>
+    );
+}
+
+function EditLink({ title, disabled, onClick }) {
+    return (
+        <button
+            type="button"
+            className="btn btn-link p-0 text-decoration-none flex-shrink-0 d-inline-flex align-items-center justify-content-center"
+            style={{ fontSize: '0.75rem', lineHeight: 1.2, width: 16, height: 16, color: '#1e40af' }}
+            title={title}
+            aria-label={title}
+            disabled={disabled}
+            onClick={onClick}
+        >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
+            </svg>
         </button>
     );
 }
@@ -159,21 +178,32 @@ export function IsometricMaterials({
 
     const handleMasterSaved = (saved, created) => {
         if (!dialog) return;
+        const isUpdate = dialog.mode === 'edit';
         if (dialog.kind === 'size' || dialog.kind === 'schedule') {
-            if (created) onMasterAdded?.('pipe', saved);
+            if (created || isUpdate) onMasterAdded?.('pipe', saved, created);
             if (dialog.rowKey) {
                 const patch = { size: saved.nps || dialog.nps || '' };
                 if (saved.schedule && saved.schedule !== 'N/A') patch.schedule = saved.schedule;
                 update(dialog.rowKey, patch);
             }
         } else {
-            if (created) onMasterAdded?.('material', saved);
+            if (created || isUpdate) onMasterAdded?.('material', saved, created);
             if (dialog.rowKey) {
                 const current = items.find((r) => r.key === dialog.rowKey) || {};
                 applyStandard(dialog.rowKey, saved, current);
             }
         }
         setDialog(null);
+    };
+
+    const findPipeRecord = (nps, schedule) => {
+        const cleanNps = String(nps || '').trim().toLowerCase();
+        const cleanSch = String(schedule || '').trim().toLowerCase();
+        if (!cleanNps) return null;
+        return (pipeStandards || []).find((p) => (
+            String(p.nps || '').trim().toLowerCase() === cleanNps
+            && (!cleanSch || String(p.schedule || '').trim().toLowerCase() === cleanSch)
+        )) || (pipeStandards || []).find((p) => String(p.nps || '').trim().toLowerCase() === cleanNps) || null;
     };
 
     return (
@@ -262,10 +292,18 @@ export function IsometricMaterials({
                                                 label="Material Standard"
                                                 required
                                                 action={canAddMaster ? (
-                                                    <AddLink
-                                                        title="Tambah Material Baru ke Master"
-                                                        onClick={() => setDialog({ kind: 'item', rowKey: item.key, nps: '' })}
-                                                    />
+                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                        <AddLink
+                                                            title="Tambah Material Baru ke Master"
+                                                            onClick={() => setDialog({ kind: 'item', mode: 'create', rowKey: item.key, nps: '' })}
+                                                        />
+                                                        {selectedStd && (
+                                                            <EditLink
+                                                                title={`Edit Master ${selectedStd.code || selectedStd.specification}`}
+                                                                onClick={() => setDialog({ kind: 'item', mode: 'edit', initialRecord: selectedStd, rowKey: item.key, nps: '' })}
+                                                            />
+                                                        )}
+                                                    </span>
                                                 ) : null}
                                             />
                                             <SearchSelect
@@ -291,10 +329,21 @@ export function IsometricMaterials({
                                                 label="Size (NPS)"
                                                 required
                                                 action={canAddMaster ? (
-                                                    <AddLink
-                                                        title="Tambah Size (NPS) Baru ke Master"
-                                                        onClick={() => setDialog({ kind: 'size', rowKey: item.key, nps: '' })}
-                                                    />
+                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                        <AddLink
+                                                            title="Tambah Size (NPS) Baru ke Master"
+                                                            onClick={() => setDialog({ kind: 'size', mode: 'create', rowKey: item.key, nps: '' })}
+                                                        />
+                                                        {(() => {
+                                                            const rec = findPipeRecord(item.size, item.schedule);
+                                                            return rec ? (
+                                                                <EditLink
+                                                                    title={`Edit Master Size ${rec.nps}`}
+                                                                    onClick={() => setDialog({ kind: 'size', mode: 'edit', initialRecord: rec, rowKey: item.key, nps: item.size })}
+                                                                />
+                                                            ) : null;
+                                                        })()}
+                                                    </span>
                                                 ) : null}
                                             />
                                             <SearchSelect
@@ -313,11 +362,22 @@ export function IsometricMaterials({
                                                 htmlFor={`${item.key}-schedule`}
                                                 label="Schedule"
                                                 action={canAddMaster ? (
-                                                    <AddLink
-                                                        title={item.size ? `Tambah Schedule untuk ${item.size}` : 'Pilih Size dulu'}
-                                                        disabled={!item.size}
-                                                        onClick={() => setDialog({ kind: 'schedule', rowKey: item.key, nps: item.size })}
-                                                    />
+                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                        <AddLink
+                                                            title={item.size ? `Tambah Schedule untuk ${item.size}` : 'Pilih Size dulu'}
+                                                            disabled={!item.size}
+                                                            onClick={() => setDialog({ kind: 'schedule', mode: 'create', rowKey: item.key, nps: item.size })}
+                                                        />
+                                                        {(() => {
+                                                            const rec = item.size && item.schedule ? findPipeRecord(item.size, item.schedule) : null;
+                                                            return rec ? (
+                                                                <EditLink
+                                                                    title={`Edit Master Schedule ${rec.nps} ${rec.schedule}`}
+                                                                    onClick={() => setDialog({ kind: 'schedule', mode: 'edit', initialRecord: rec, rowKey: item.key, nps: item.size })}
+                                                                />
+                                                            ) : null;
+                                                        })()}
+                                                    </span>
                                                 ) : null}
                                             />
                                             <SearchSelect
@@ -394,6 +454,8 @@ export function IsometricMaterials({
             {dialog && (
                 <QuickMasterDialog
                     kind={dialog.kind}
+                    mode={dialog.mode || 'create'}
+                    initialRecord={dialog.initialRecord || null}
                     nps={dialog.nps}
                     materialStandards={standards}
                     pipeStandards={pipeStandards}

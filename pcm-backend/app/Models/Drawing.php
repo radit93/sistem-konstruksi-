@@ -8,6 +8,9 @@ class Drawing extends Model
 {
     protected $fillable = [
         'project_id',
+        'drawing_type',
+        'pid_drawing_id',
+        'ga_drawing_id',
         'drawing_no',
         'title',
         'line_no',
@@ -42,6 +45,16 @@ class Drawing extends Model
     public function project()
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function pidDrawing()
+    {
+        return $this->belongsTo(self::class, 'pid_drawing_id');
+    }
+
+    public function gaDrawing()
+    {
+        return $this->belongsTo(self::class, 'ga_drawing_id');
     }
 
     public function billOfMaterials()

@@ -47,7 +47,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
     const project = projects.find((p) => String(p.id) === String(activeProjectId));
     const projectDrawings = useMemo(
-        () => drawings.filter((d) => String(d.project_id) === String(activeProjectId)),
+        () => drawings.filter((d) => String(d.project_id) === String(activeProjectId) && (!d.drawing_type || d.drawing_type === 'ISOMETRIC')),
         [drawings, activeProjectId]
     );
 

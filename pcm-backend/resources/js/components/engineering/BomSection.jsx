@@ -282,7 +282,7 @@ export function BomSection({
     );
 
     const scopedDrawings = useMemo(
-        () => scopeRows(drawings, activeProjectId, filterProject),
+        () => scopeRows(drawings, activeProjectId, filterProject).filter((d) => !d.drawing_type || d.drawing_type === 'ISOMETRIC'),
         [drawings, activeProjectId, filterProject]
     );
 

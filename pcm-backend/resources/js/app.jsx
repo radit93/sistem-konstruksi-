@@ -645,7 +645,7 @@ function App() {
                             onReload={() => reloadWithToast('Data Global Dashboard diperbarui')}
                         />
                     )}
-                    {['project_list', 'engineering', 'line_service', 'welding_map', 'boq', 'bom', 'material_standard', 'material_pipe', 'material_fitting', 'material_additional', 'pipe_schedule', 'pipe_table', 'fitting_table', 'document_control'].includes(activeTab) && (
+                    {['project_list', 'engineering', 'isometric', 'drawing_ga', 'drawing_pid', 'line_service', 'welding_map', 'boq', 'bom', 'material_standard', 'material_pipe', 'material_fitting', 'material_additional', 'pipe_schedule', 'pipe_table', 'fitting_table', 'document_control'].includes(activeTab) && (
                         <EngineeringTab
                             currentSection={activeTab}
                             drawings={drawings}

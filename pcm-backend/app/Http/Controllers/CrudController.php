@@ -662,9 +662,12 @@ class CrudController extends Controller
                 });
             }
         } elseif ($res === 'drawings') {
-            $q->with('project');
+            $q->with(['project', 'pidDrawing:id,drawing_no,title,sheet,rev,scan_path', 'gaDrawing:id,drawing_no,title,sheet,rev,scan_path']);
             if ($request->filled('project_id')) {
                 $q->where('project_id', $request->project_id);
+            }
+            if ($request->filled('drawing_type')) {
+                $q->where('drawing_type', strtoupper((string) $request->drawing_type));
             }
             if ($request->filled('search')) {
                 $s = $request->search;
@@ -926,6 +929,8 @@ class CrudController extends Controller
 
         $newMasters = [];
         if ($res === 'drawings') {
+            $data['drawing_type'] = strtoupper((string) ($data['drawing_type'] ?? 'ISOMETRIC'));
+            $this->assertReferenceDrawings($data);
             $this->assertDrawingUnique((int) $data['project_id'], trim((string) $data['drawing_no']), $data['sheet'] ?? null);
             $newMasters = $this->pendingDrawingMasters($request, $data);
         }
@@ -1716,6 +1721,8 @@ class CrudController extends Controller
         if ($res === 'drawings') {
             // Lokasi dan nama berkas hanya ditentukan server, tidak pernah dari input klien.
             unset($data['scan_path'], $data['scan_original_name']);
+            $data['drawing_type'] = strtoupper((string) ($data['drawing_type'] ?? $obj->drawing_type ?? 'ISOMETRIC'));
+            $this->assertReferenceDrawings($data, (int) $obj->project_id);
         }
         if ($res === 'drawings' && $request->hasFile('file')) {
             $oldPath = (string) ($obj->scan_path ?? '');
@@ -2529,7 +2536,9 @@ class CrudController extends Controller
     public function exportDrawingExcel(Request $request, int $id, DrawingExcelExport $export): Response
     {
         $this->checkRead($request, 'drawings');
-        $drawing = $this->scope($request, Drawing::query(), 'drawings')->with('project')->findOrFail($id);
+        $drawing = $this->scope($request, Drawing::query(), 'drawings')
+            ->with(['project', 'pidDrawing:id,drawing_no,title,sheet,rev,scan_path', 'gaDrawing:id,drawing_no,title,sheet,rev,scan_path'])
+            ->findOrFail($id);
 
         return response($export->build($drawing, $this->jointSheetRows($drawing)), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -2548,7 +2557,7 @@ class CrudController extends Controller
         $project = $this->projectForIsoReport($request, $id);
 
         return response()->json(['project' => $project->only(['id', 'job_no', 'name'])] + $report->build(
-            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id),
+            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id)->where('drawing_type', 'ISOMETRIC'),
             $project->id,
             $request->getSchemeAndHttpHost(),
         ));
@@ -2558,7 +2567,7 @@ class CrudController extends Controller
     {
         $project = $this->projectForIsoReport($request, $id);
         $data = $report->build(
-            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id),
+            $this->scope($request, Drawing::query(), 'drawings')->where('project_id', $project->id)->where('drawing_type', 'ISOMETRIC'),
             $project->id,
             $request->getSchemeAndHttpHost(),
         );
@@ -3098,7 +3107,9 @@ class CrudController extends Controller
     {
         $this->checkRead($request, 'drawings');
 
-        $drawing = $this->scope($request, Drawing::query(), 'drawings')->with('project')->findOrFail($id);
+        $drawing = $this->scope($request, Drawing::query(), 'drawings')
+            ->with(['project', 'pidDrawing:id,drawing_no,title,sheet,rev,scan_path', 'gaDrawing:id,drawing_no,title,sheet,rev,scan_path'])
+            ->findOrFail($id);
         $projectId = $drawing->project_id;
 
         // Joint lama tanpa project_id mengikuti isometric-nya (sama dengan index /joints).
@@ -5234,6 +5245,9 @@ class CrudController extends Controller
         match ($res) {
             'drawings' => $request->validate([
                 'project_id' => [$required, 'integer', 'exists:projects,id'],
+                'drawing_type' => ['nullable', 'in:ISOMETRIC,GA,PID'],
+                'pid_drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
+                'ga_drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
                 'drawing_no' => [$required, 'string', 'max:128'],
                 'line_no' => ['nullable', 'string', 'max:128'],
                 'total_dia_inch' => ['nullable', 'numeric', 'min:0'],
@@ -5417,6 +5431,34 @@ class CrudController extends Controller
                     ? "Drawing {$drawingNo} sudah terdaftar pada project ini. Isi Sheet yang berbeda (mis. 2 of 2) untuk sheet lain."
                     : "Drawing {$drawingNo} Sheet {$sheetKey} sudah terdaftar pada project ini.",
             ]);
+        }
+    }
+
+    /**
+     * Pastikan referensi P&ID dan General Arrangement berada pada project yang sama dan bertipe sesuai.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertReferenceDrawings(array $data, ?int $fallbackProjectId = null): void
+    {
+        $projectId = (int) ($data['project_id'] ?? $fallbackProjectId ?? 0);
+        $rules = [
+            'pid_drawing_id' => ['PID', 'Referensi P&ID harus berasal dari daftar P&ID pada project yang sama.'],
+            'ga_drawing_id' => ['GA', 'Referensi General Arrangement harus berasal dari daftar GA pada project yang sama.'],
+        ];
+        foreach ($rules as $field => [$expectedType, $message]) {
+            $refId = $data[$field] ?? null;
+            if ($refId === null || $refId === '') {
+                continue;
+            }
+            $valid = Drawing::query()
+                ->whereKey((int) $refId)
+                ->where('project_id', $projectId)
+                ->where('drawing_type', $expectedType)
+                ->exists();
+            if (! $valid) {
+                throw ValidationException::withMessages([$field => $message]);
+            }
         }
     }
 

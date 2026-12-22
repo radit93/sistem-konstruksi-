@@ -64,7 +64,12 @@ class IsometricEngineeringService
             if ($drawing->material_items !== null) {
                 $this->syncBom($drawing);
             }
-            Drawing::query()->where('project_id', $drawing->project_id)->orderBy('id')->get()->each(fn (Drawing $iso) => $this->syncBoq($iso));
+            Drawing::query()
+                ->where('project_id', $drawing->project_id)
+                ->where('drawing_type', 'ISOMETRIC')
+                ->orderBy('id')
+                ->get()
+                ->each(fn (Drawing $iso) => $this->syncBoq($iso));
         });
     }
 

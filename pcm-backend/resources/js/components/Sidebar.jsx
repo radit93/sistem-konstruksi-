@@ -7,6 +7,9 @@ import { PcmSelect } from './SearchSelect';
 export const OPERATIONAL_MENU_IDS = [
     'project_list',
     'engineering',
+    'isometric',
+    'drawing_ga',
+    'drawing_pid',
     'line_service',
     'welding_map',
     'boq',
@@ -61,6 +64,9 @@ export const DEPARTMENT_MENUS = {
     ENG: [
         'project_list',
         'engineering',
+        'isometric',
+        'drawing_ga',
+        'drawing_pid',
         'welding_map',
         'line_service',
         'boq',
@@ -219,10 +225,27 @@ export const ROLE_SIDEBAR_MENUS = [
     },
     {
         id: 'engineering',
-        label: 'Isometric Drawing',
+        label: 'Drawing',
         perm: 'drawing.view',
         group: 'Engineering',
-        desc: 'Isometric Drawing Register'
+        desc: 'Isometric, General Arrangement, and P&ID Drawings',
+        children: [
+            {
+                id: 'isometric',
+                label: 'Isometric Drawing',
+                desc: 'Isometric Drawing Register'
+            },
+            {
+                id: 'drawing_ga',
+                label: 'General Arrangement',
+                desc: 'General Arrangement (GA) Drawing Register'
+            },
+            {
+                id: 'drawing_pid',
+                label: 'P&ID',
+                desc: 'Piping & Instrumentation Diagram Register'
+            }
+        ]
     },
     {
         id: 'welding_map',
@@ -712,7 +735,8 @@ export function Sidebar({
                     <ul id="menu" ref={menuRef} className="menu show" style={{ borderRadius: 0, padding: 0, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--pcm-primary-dark)' }}>
                         {displayedMenus.map((menu, index) => {
                             const hasChildren = Array.isArray(menu.children) && menu.children.length > 0;
-                            const childActive = hasChildren && menu.children.some((c) => c.id === activeTab);
+                            const isChildMatch = (c) => activeTab === c.id || (menu.id === 'engineering' && activeTab === 'engineering' && c.id === 'isometric');
+                            const childActive = hasChildren && menu.children.some(isChildMatch);
                             const parentSelfActive = activeTab === menu.id;
                             const isActive = parentSelfActive || childActive;
                             const isOpen = hasChildren ? Boolean(openSubmenus[menu.id]) : false;
@@ -808,7 +832,7 @@ export function Sidebar({
                                             {isOpen && (
                                                 <ul id={`submenu-${menu.id}`} style={{ listStyle: 'none', margin: 0, padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                                     {menu.children.map((child) => {
-                                                        const childIsActive = activeTab === child.id;
+                                                        const childIsActive = isChildMatch(child);
                                                         return (
                                                             <li key={child.id} style={{ margin: 0, padding: 0, backgroundColor: 'var(--pcm-primary-dark)' }}>
                                                                 <a

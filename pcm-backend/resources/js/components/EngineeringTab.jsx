@@ -17,6 +17,7 @@ import { BomSection } from './engineering/BomSection';
 import { MaterialStandardSection } from './engineering/MaterialStandardSection';
 import { PipeScheduleSection } from './engineering/PipeScheduleSection';
 import { DocumentControlSection } from './engineering/DocumentControlSection';
+import { ReferenceDrawingSection } from './engineering/ReferenceDrawingSection';
 import { FilePreviewModal } from './engineering/FilePreviewModal';
 import {
     useDrawingDetail,
@@ -48,6 +49,8 @@ const strcasecmp_clean = (str) => String(str || '').trim().toLowerCase();
 export const ENG_SUB_TABS = [
     { id: 'project_list', label: 'Project List' },
     { id: 'isometric', label: 'Isometric Drawing' },
+    { id: 'drawing_ga', label: 'General Arrangement' },
+    { id: 'drawing_pid', label: 'P&ID' },
     { id: 'welding_map', label: 'Welding Map' },
     { id: 'line_service', label: 'Line Service' },
     { id: 'boq', label: 'Bill of Quantities' },
@@ -155,6 +158,8 @@ const emptyDrawingForm = () => ({
     line_service_id: '',
     // '1' = Line No diketik manual dan belum ada di master; server menambahkannya saat simpan.
     create_line_service: '',
+    pid_drawing_id: '',
+    ga_drawing_id: '',
     area: '',
     sheet_num: 1,
     sheet_total: 1,
@@ -595,7 +600,7 @@ export function EngineeringTab({
     // Statistik folder dan drawing
     const { folderList, unassignedDrawings, clientOptions, projectMap } = useMemo(() => {
         const pList = projects || [];
-        const dList = drawings || [];
+        const dList = (drawings || []).filter((d) => !d.drawing_type || d.drawing_type === 'ISOMETRIC');
 
         const enrichedProjects = pList.map((proj) => {
             const projDrawings = dList.filter((d) => Number(d.project_id) === Number(proj.id));
@@ -764,6 +769,8 @@ export function EngineeringTab({
             line_service: drawing.line_service || '',
             line_service_id: matchedService ? String(matchedService.id) : '',
             create_line_service: '',
+            pid_drawing_id: drawing.pid_drawing_id ? String(drawing.pid_drawing_id) : '',
+            ga_drawing_id: drawing.ga_drawing_id ? String(drawing.ga_drawing_id) : '',
             area: drawing.area || '',
             sheet_num: sNum,
             sheet_total: sTot,
@@ -832,7 +839,8 @@ export function EngineeringTab({
         try {
             const data = new FormData();
             // Saat edit, kolom opsional yang dikosongkan harus ikut terkirim agar terhapus di server.
-            const clearable = ['title', 'line_no', 'line_service', 'area', 'total_dia_inch', 'distributed_to', 'distribution_date'];
+            const clearable = ['title', 'line_no', 'line_service', 'area', 'total_dia_inch', 'distributed_to', 'distribution_date', 'pid_drawing_id', 'ga_drawing_id'];
+            data.append('drawing_type', 'ISOMETRIC');
             Object.keys(drawingForm).forEach((key) => {
                 if (key === 'material_spec' || key === 'size_range' || key === 'fitup_specs') return; // diturunkan dari fitup_specs
                 if (key === 'fitup_specs') {
@@ -986,7 +994,7 @@ export function EngineeringTab({
     /* Modul engineering yang datanya terisolasi per project. Master data
        (Material Standard, Diameter & Thickness) tidak ikut dijaga karena
        isinya katalog global, bukan data project. */
-    const PROJECT_SCOPED_TABS = ['isometric', 'welding_map', 'line_service', 'boq', 'bom', 'document_control'];
+    const PROJECT_SCOPED_TABS = ['isometric', 'drawing_ga', 'drawing_pid', 'welding_map', 'line_service', 'boq', 'bom', 'document_control'];
     const isProjectMissing = PROJECT_SCOPED_TABS.includes(activeEngTab) && !selectedProjectId;
     const guardedSectionLabel = ENG_SUB_TABS.find((tab) => tab.id === activeEngTab)?.label || 'Modul engineering';
 
@@ -1484,6 +1492,30 @@ export function EngineeringTab({
                 <LineServiceSection user={user} projects={projects} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
             )}
 
+            {activeEngTab === 'drawing_ga' && !isProjectMissing && (
+                <ReferenceDrawingSection
+                    drawingType="GA"
+                    user={user}
+                    projects={projects}
+                    drawings={drawings}
+                    systemParameters={systemParameters}
+                    activeProjectId={selectedProjectId}
+                    onReload={onReload}
+                />
+            )}
+
+            {activeEngTab === 'drawing_pid' && !isProjectMissing && (
+                <ReferenceDrawingSection
+                    drawingType="PID"
+                    user={user}
+                    projects={projects}
+                    drawings={drawings}
+                    systemParameters={systemParameters}
+                    activeProjectId={selectedProjectId}
+                    onReload={onReload}
+                />
+            )}
+
             {/* ============================================================
                 MODUL 3: Welding Map (ENG-002 / ENG-009)
                 ============================================================ */}
@@ -1818,6 +1850,40 @@ export function EngineeringTab({
                                                 ariaLabel="Distribution Target"
                                             />
 
+                                        </div>
+
+                                        <div className="col-12 col-md-6">
+                                            <label className="form-label pcm-form-label" htmlFor="pcm-dwg-pid">
+                                                Referensi P&amp;ID
+                                            </label>
+                                            <SearchSelect
+                                                inputId="pcm-dwg-pid"
+                                                value={drawingForm.pid_drawing_id || ''}
+                                                onChange={(val) => setDrawingForm({ ...drawingForm, pid_drawing_id: String(val || '') })}
+                                                options={(drawings || [])
+                                                    .filter((d) => String(d.project_id) === String(targetProjectId) && String(d.drawing_type || '').toUpperCase() === 'PID')
+                                                    .map((d) => ({ value: String(d.id), label: `${d.drawing_no}${d.title ? ` — ${d.title}` : ''}` }))}
+                                                placeholder="Pilih P&ID terkait (opsional)"
+                                                allowCustom={false}
+                                                ariaLabel="Referensi P&ID"
+                                            />
+                                        </div>
+
+                                        <div className="col-12 col-md-6">
+                                            <label className="form-label pcm-form-label" htmlFor="pcm-dwg-ga">
+                                                Referensi General Arrangement (GA)
+                                            </label>
+                                            <SearchSelect
+                                                inputId="pcm-dwg-ga"
+                                                value={drawingForm.ga_drawing_id || ''}
+                                                onChange={(val) => setDrawingForm({ ...drawingForm, ga_drawing_id: String(val || '') })}
+                                                options={(drawings || [])
+                                                    .filter((d) => String(d.project_id) === String(targetProjectId) && String(d.drawing_type || '').toUpperCase() === 'GA')
+                                                    .map((d) => ({ value: String(d.id), label: `${d.drawing_no}${d.title ? ` — ${d.title}` : ''}` }))}
+                                                placeholder="Pilih GA Drawing terkait (opsional)"
+                                                allowCustom={false}
+                                                ariaLabel="Referensi General Arrangement"
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -2179,6 +2245,50 @@ export function EngineeringTab({
                                         <div className="pcm-spec">
                                             <span className="pcm-spec__label">Status Drawing</span>
                                             <span className="pcm-spec__value">{selectedDrawing.status || '-'}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Baris 4: Referensi P&ID dan General Arrangement */}
+                                    <div className="col-12 col-md-6">
+                                        <div className="pcm-spec">
+                                            <span className="pcm-spec__label">Referensi P&amp;ID</span>
+                                            <span className="pcm-spec__value pcm-code">
+                                                {(() => {
+                                                    const ref = drawingDetail.detail?.drawing?.pid_drawing || selectedDrawing.pid_drawing;
+                                                    if (!ref) return '-';
+                                                    return (
+                                                        <span className="d-inline-flex align-items-center gap-2 flex-wrap">
+                                                            <span>{ref.drawing_no}{ref.title ? ` — ${ref.title}` : ''}</span>
+                                                            {ref.scan_path && (
+                                                                <button type="button" className="btn btn-outline-primary btn-sm py-0 px-2" onClick={() => setFilePreview(ref)}>
+                                                                    Preview PDF
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="col-12 col-md-6">
+                                        <div className="pcm-spec">
+                                            <span className="pcm-spec__label">Referensi General Arrangement (GA)</span>
+                                            <span className="pcm-spec__value pcm-code">
+                                                {(() => {
+                                                    const ref = drawingDetail.detail?.drawing?.ga_drawing || selectedDrawing.ga_drawing;
+                                                    if (!ref) return '-';
+                                                    return (
+                                                        <span className="d-inline-flex align-items-center gap-2 flex-wrap">
+                                                            <span>{ref.drawing_no}{ref.title ? ` — ${ref.title}` : ''}</span>
+                                                            {ref.scan_path && (
+                                                                <button type="button" className="btn btn-outline-primary btn-sm py-0 px-2" onClick={() => setFilePreview(ref)}>
+                                                                    Preview PDF
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </span>
                                         </div>
                                     </div>
 

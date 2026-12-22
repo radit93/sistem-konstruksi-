@@ -50,10 +50,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         () => drawings.filter((d) => String(d.project_id) === String(activeProjectId)),
         [drawings, activeProjectId]
     );
-    const selectedDrawingObj = useMemo(
-        () => projectDrawings.find((d) => String(d.id) === drawing) || null,
-        [projectDrawings, drawing]
-    );
 
     useEffect(() => {
         let live = true;
@@ -278,7 +274,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         style={tabButtonStyle(view === 'iso')}
                         onClick={() => switchView('iso')}
                     >
-                        Total Joint per ISO ({isoSizeSummary.length})
+                        Total DI per ISO ({isoSizeSummary.length})
                     </button>
                     <button
                         type="button"
@@ -316,7 +312,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                     />
                 </div>
 
-                {view === 'iso' && (
+                {view !== 'specs' && (
                     <div style={{ flex: '1 1 200px', minWidth: 180 }}>
                         <label className="form-label" htmlFor="wm-iso">Isometric / Sheet</label>
                         <select
@@ -375,21 +371,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                     {busy ? 'Membuat Excel...' : 'Laporan Welding Map'}
                 </button>
             </div>
-
-            {view === 'joints' && selectedDrawingObj && (
-                <div className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-2 bg-white border">
-                    <span className="small">
-                        Menampilkan joint untuk Isometric: <strong className="pcm-code">{selectedDrawingObj.drawing_no}</strong> ({selectedDrawingObj.sheet || '-'})
-                    </span>
-                    <button
-                        type="button"
-                        className="btn btn-outline-primary btn-sm"
-                        onClick={() => { setDrawing(''); setPage(1); }}
-                    >
-                        Tampilkan Semua Joint
-                    </button>
-                </div>
-            )}
 
             {error && <div role="alert" className="alert alert-danger">{error}</div>}
 
@@ -480,7 +461,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             {view === 'iso' && (
                 <div className="pcm-card">
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                        <span className="pcm-cell-sub">Total joint &amp; Dia-Inch per Isometric dibagi per ukuran</span>
+                        <span className="pcm-cell-sub">Total Dia-Inch per Isometric dibagi per ukuran</span>
                         <span className="pcm-cell-sub">Klik &ldquo;Lihat Joint&rdquo; untuk membuka daftar joint ISO terkait</span>
                     </div>
                     <div className="table-responsive">
@@ -490,7 +471,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     <th>Isometric / Sheet</th>
                                     <th>Line No</th>
                                     <th>Rincian per Ukuran</th>
-                                    <th>Total Joint</th>
+                                    <th>Joint</th>
                                     <th>Total Dia-Inch</th>
                                     <th>Aksi</th>
                                 </tr>

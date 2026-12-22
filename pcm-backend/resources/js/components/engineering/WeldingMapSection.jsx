@@ -231,7 +231,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             if (view === 'joints' && location) q.set('location', location);
             if (view !== 'specs' && search.trim()) q.set('search', search.trim());
             if (view === 'joints' && sortBy !== 'default') q.set('sort', sortBy);
-            await api.download(`/projects/${activeProjectId}/welding-map/excel?${q}`, 'Welding_Map.xlsx');
+            const projSlug = [project?.job_no || project?.code, project?.name]
+                .filter(Boolean)
+                .join('_')
+                .replace(/[^A-Za-z0-9._-]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'Project';
+            const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            await api.download(`/projects/${activeProjectId}/welding-map/excel?${q}`, `Laporan_Welding_Map_${projSlug}_${today}.xlsx`);
         } catch (e) {
             setError(e.message);
         } finally {

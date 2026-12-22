@@ -2622,7 +2622,7 @@ class CrudController extends Controller
 
         return response($export->build($project, $maps), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="Welding_Map_'.$id.'.xlsx"',
+            'Content-Disposition' => 'attachment; filename="'.$export->fileName($project).'"',
             'Cache-Control' => 'no-store',
         ]);
     }

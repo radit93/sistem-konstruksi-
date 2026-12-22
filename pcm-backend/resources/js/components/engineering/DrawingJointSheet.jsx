@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SearchSelect, PcmSelect } from '../SearchSelect';
 import { parseInch, naturalCompare } from './materialCascade';
+import { calculateJointDiaInch } from './tdiCalculator';
 import { JointStatusChip } from '../construction/jointUi';
 import { QuickMasterDialog } from './QuickMasterDialog';
 
@@ -103,7 +104,7 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         size: a && b && a !== b ? `${a} x ${b}` : (a || b || ''),
         mat_a_key: row.mat_a_key || null, mat_b_key: row.mat_b_key || null,
         length_mm: row.length_mm || null, thickness: row.thickness || null,
-        dia_inch: Math.max(inchA || 0, inchB || 0),
+        dia_inch: calculateJointDiaInch(row),
     };
     ['a', 'b'].forEach((side) => {
         ['item', 'group', 'category', 'spec', 'size', 'sch', 'class'].forEach((field) => {

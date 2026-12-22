@@ -116,6 +116,40 @@ export const calculateMaterialTdi = (item) => {
 };
 
 /**
+ * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mirror TdiCalculator::calculateJointDiaInch).
+ */
+export const calculateJointDiaInch = (row = {}) => {
+    const allSizes = [
+        ...parseSizes(row.mat_a_size),
+        ...parseSizes(row.mat_b_size),
+    ];
+    const pool = allSizes.length ? allSizes : parseSizes(row.size);
+    if (!pool.length) return 0;
+
+    const max = Math.max(...pool);
+    const min = Math.min(...pool);
+    const distinctDifferent = Math.abs(max - min) > 0.0001;
+
+    const combinedText = [
+        row.mat_a_category || '',
+        row.mat_a_item || '',
+        row.mat_b_category || '',
+        row.mat_b_item || '',
+    ].join(' ').toLowerCase();
+
+    if (combinedText.includes('tee reducer') || combinedText.includes('reducing tee') || combinedText.includes('teered')) {
+        return Math.round((distinctDifferent ? ((2 * max) + min) : max) * 100) / 100;
+    }
+    if (combinedText.includes('reducer')) {
+        return Math.round((distinctDifferent ? (max + min) : (2 * max)) * 100) / 100;
+    }
+    if (/\b(weldolet|sockolet|threadolet|elbolet|olet|branch\s*olet)\b/.test(combinedText)) {
+        return Math.round((distinctDifferent ? min : max) * 100) / 100;
+    }
+    return Math.round(max * 100) / 100;
+};
+
+/**
  * Ringkas Total DI aktual per Isometric dibagi per ukuran (urut numerik inci).
  */
 export const summarizeDiByDrawingAndSize = (maps = []) => {

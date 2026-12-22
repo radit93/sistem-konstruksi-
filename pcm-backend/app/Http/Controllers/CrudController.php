@@ -2718,10 +2718,11 @@ class CrudController extends Controller
         if (array_key_exists('materials', $payload)) {
             $this->assertMaterialClasses($payload['materials']);
             $rows = app(IsometricEngineeringService::class)->resolveMaterials($rows, $payload['materials']);
+            $tdiCalculator = app(\App\Services\TdiCalculator::class);
             foreach ($rows as &$row) {
                 $sizes = array_values(array_unique(array_filter([$row['mat_a_size'] ?? null, $row['mat_b_size'] ?? null])));
                 $row['size'] = implode(' x ', $sizes);
-                $row['dia_inch'] = max($this->parseInchSize((string) ($row['mat_a_size'] ?? '')) ?? 0, $this->parseInchSize((string) ($row['mat_b_size'] ?? '')) ?? 0);
+                $row['dia_inch'] = $tdiCalculator->calculateJointDiaInch($row);
             }
             unset($row);
         }

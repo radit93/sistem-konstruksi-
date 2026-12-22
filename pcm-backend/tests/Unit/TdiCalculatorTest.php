@@ -60,4 +60,39 @@ class TdiCalculatorTest extends TestCase
         $this->assertSame(['1/4"', '2"', '10"'], array_column($summary[0]['sizes'], 'size'));
         $this->assertSame([0.25, 4.0, 10.0], array_column($summary[0]['sizes'], 'total_di'));
     }
+
+    public function test_calculates_joint_dia_inch_for_reducer_tee_reducer_and_weldolet(): void
+    {
+        $calc = new TdiCalculator;
+
+        // Reducer 3" & 2" -> Large + Small = 5 DI (bukan max = 3)
+        $this->assertEquals(5.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
+            'mat_b_item' => 'Reducer Concentric', 'mat_b_size' => '2"',
+        ]));
+
+        // Reducer dengan ukuran sama -> 2 x NPS = 6 DI
+        $this->assertEquals(6.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
+            'mat_b_item' => 'Reducer Eccentric', 'mat_b_size' => '3"',
+        ]));
+
+        // Tee Reducer 3" & 2" -> (2 x 3) + 2 = 8 DI
+        $this->assertEquals(8.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
+            'mat_b_item' => 'Tee Reducer', 'mat_b_size' => '2"',
+        ]));
+
+        // Weldolet 6" header & 2" branch -> 1 x Branch = 2 DI
+        $this->assertEquals(2.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '6"',
+            'mat_b_item' => 'Weldolet', 'mat_b_size' => '2"',
+        ]));
+
+        // Pipe - Elbow 4" -> tetap 4 DI (1x per joint agar tidak double-count)
+        $this->assertEquals(4.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '4"',
+            'mat_b_item' => 'Elbow 90 LR', 'mat_b_size' => '4"',
+        ]));
+    }
 }

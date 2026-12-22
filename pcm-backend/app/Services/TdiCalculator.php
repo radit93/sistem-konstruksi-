@@ -269,6 +269,55 @@ class TdiCalculator
     }
 
     /**
+     * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mat_a vs mat_b).
+     *
+     * - Reducer dengan 2 ukuran berbeda (mis. 3" & 2"): Large + Small = 5 DI (bukan max = 3").
+     * - Reducer dengan 1 ukuran (keduanya sama): 2 × NPS.
+     * - Tee Reducer dengan 2 ukuran berbeda: (2 × Run) + Branch.
+     * - Weldolet dengan 2 ukuran berbeda (header vs branch): 1 × Branch (ukuran terkecil).
+     * - Sambungan standar (Pipe, Elbow, Flange, dll.): ukuran NPS joint (1 × NPS agar tidak double-count).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function calculateJointDiaInch(array $row): float
+    {
+        $sizesA = $this->parseSizes((string) ($row['mat_a_size'] ?? ''));
+        $sizesB = $this->parseSizes((string) ($row['mat_b_size'] ?? ''));
+        $allSizes = array_values(array_filter(array_merge($sizesA, $sizesB), fn ($v) => $v > 0));
+        if (count($allSizes) === 0) {
+            $allSizes = $this->parseSizes((string) ($row['size'] ?? ''));
+        }
+        if (count($allSizes) === 0) {
+            return 0.0;
+        }
+
+        $max = max($allSizes);
+        $min = min($allSizes);
+        $distinctDifferent = abs($max - $min) > 0.0001;
+
+        $combinedText = strtolower(trim(implode(' ', [
+            (string) ($row['mat_a_category'] ?? ''),
+            (string) ($row['mat_a_item'] ?? ''),
+            (string) ($row['mat_b_category'] ?? ''),
+            (string) ($row['mat_b_item'] ?? ''),
+        ])));
+
+        if (str_contains($combinedText, 'tee reducer') || str_contains($combinedText, 'reducing tee') || str_contains($combinedText, 'teered')) {
+            return round($distinctDifferent ? ((2 * $max) + $min) : $max, 2);
+        }
+
+        if (str_contains($combinedText, 'reducer')) {
+            return round($distinctDifferent ? ($max + $min) : (2 * $max), 2);
+        }
+
+        if (preg_match('/\b(weldolet|sockolet|threadolet|elbolet|olet|branch\s*olet)\b/', $combinedText)) {
+            return round($distinctDifferent ? $min : $max, 2);
+        }
+
+        return round($max, 2);
+    }
+
+    /**
      * @return array{key: string, label: string, formula: string, welded_ends: int, is_non_welded: bool}
      */
     private function rule(string $key, string $label, string $formula, int $weldedEnds, bool $isNonWelded): array

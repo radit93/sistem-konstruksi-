@@ -2578,6 +2578,7 @@ class CrudController extends Controller
         $filters = $request->validate([
             'drawing_id' => ['nullable', 'integer'], 'spool_no' => ['nullable', 'string', 'max:64'],
             'location' => ['nullable', 'in:Shop,Field'], 'search' => ['nullable', 'string', 'max:128'],
+            'sort' => ['nullable', 'in:iso,size_asc,size_desc'],
         ]);
         foreach (['drawing_id', 'spool_no', 'location'] as $field) {
             if (! empty($filters[$field])) {
@@ -2591,6 +2592,22 @@ class CrudController extends Controller
                 ->orWhere('spool_no', 'like', "%{$term}%"));
         }
         $maps = $query->orderBy('drawing_id')->orderBy('spool_no')->orderBy('joint_no')->get();
+        $sort = $filters['sort'] ?? 'iso';
+        if ($sort === 'size_asc' || $sort === 'size_desc') {
+            $calc = app(\App\Services\TdiCalculator::class);
+            $dir = $sort === 'size_desc' ? -1 : 1;
+            $maps = $maps->sort(function (WeldingMap $a, WeldingMap $b) use ($calc, $dir) {
+                $sizesA = $calc->parseSizes($a->size);
+                $sizesB = $calc->parseSizes($b->size);
+                $inchA = count($sizesA) ? max($sizesA) : 0.0;
+                $inchB = count($sizesB) ? max($sizesB) : 0.0;
+
+                return (($inchA <=> $inchB) * $dir)
+                    ?: strnatcasecmp((string) $a->iso_drawing_no, (string) $b->iso_drawing_no)
+                    ?: strnatcasecmp((string) $a->spool_no, (string) $b->spool_no)
+                    ?: strnatcasecmp((string) $a->joint_no, (string) $b->joint_no);
+            })->values();
+        }
         $joints = $this->canRead($request, 'joints')
             ? $this->scope($request, Joint::query(), 'joints')->where('project_id', $id)->get()
                 ->keyBy(fn (Joint $joint) => $joint->drawing_id.'|'.$joint->spool_no.'|'.$joint->seq)

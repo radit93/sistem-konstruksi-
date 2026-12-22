@@ -34,17 +34,24 @@ class EngineeringQuantitiesTest extends TestCase
 
     public function test_excel_preserves_identifiers_as_text_and_separates_same_number_sheets(): void
     {
-        $maps = collect([new WeldingMap(['drawing_id' => 11, 'iso_drawing_no' => '=1+2', 'sheet' => '1 of 2', 'spool_no' => 'SP-01', 'joint_no' => 'J-01', 'dia_inch' => 4, 'location' => 'Shop']), new WeldingMap(['drawing_id' => 12, 'iso_drawing_no' => '=1+2', 'sheet' => '2 of 2', 'spool_no' => 'SP-01', 'joint_no' => 'J-02', 'dia_inch' => 6, 'location' => 'Field'])]);
+        $maps = collect([
+            new WeldingMap(['drawing_id' => 11, 'iso_drawing_no' => '=1+2', 'sheet' => '1 of 2', 'spool_no' => 'SP-01', 'joint_no' => 'J-01', 'size' => '4"', 'dia_inch' => 4, 'location' => 'Shop']),
+            new WeldingMap(['drawing_id' => 12, 'iso_drawing_no' => '=1+2', 'sheet' => '2 of 2', 'spool_no' => 'SP-01', 'joint_no' => 'J-02', 'size' => '6"', 'dia_inch' => 6, 'location' => 'Field']),
+        ]);
         $bytes = (new WeldingMapExcelExport)->build(new Project(['name' => 'Test']), $maps);
         $path = tempnam(sys_get_temp_dir(), 'wm-test-');
         try {
             file_put_contents($path, $bytes);
             $book = IOFactory::load($path);
-            $this->assertSame(['Ringkasan', 'Welding Map', 'Material Joint'], $book->getSheetNames());
-            $this->assertSame('=1+2', $book->getSheet(1)->getCell('A4')->getValue());
-            $this->assertSame('s', $book->getSheet(1)->getCell('A4')->getDataType());
+            $this->assertSame(['Ringkasan', 'DI per Ukuran', 'Welding Map', 'Material Joint'], $book->getSheetNames());
+            $this->assertSame('=1+2', $book->getSheet(2)->getCell('A4')->getValue());
+            $this->assertSame('s', $book->getSheet(2)->getCell('A4')->getDataType());
             $this->assertSame('2 of 2', $book->getSheet(0)->getCell('B5')->getValue());
             $this->assertEquals(6, $book->getSheet(0)->getCell('H5')->getValue());
+            $this->assertSame('4"', $book->getSheet(1)->getCell('D4')->getValue());
+            $this->assertEquals(4, $book->getSheet(1)->getCell('F4')->getValue());
+            $this->assertSame('6"', $book->getSheet(1)->getCell('D5')->getValue());
+            $this->assertEquals(6, $book->getSheet(1)->getCell('F5')->getValue());
             $book->disconnectWorksheets();
         } finally {
             unlink($path);

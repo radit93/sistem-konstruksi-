@@ -16,13 +16,16 @@ class WeldingMapExcelExport
 {
     public function build(Project $project, Collection $maps): string
     {
+        $calculator = app(TdiCalculator::class);
         $book = new Spreadsheet;
         $summary = $book->getActiveSheet()->setTitle('Ringkasan');
+        $bySize = $book->createSheet()->setTitle('DI per Ukuran');
         $register = $book->createSheet()->setTitle('Welding Map');
         $materials = $book->createSheet()->setTitle('Material Joint');
         $title = trim(($project->job_no ? 'JOB '.$project->job_no.' | ' : '').$project->name);
-        $this->header($summary, $title, ['Drawing No', 'Sheet', 'Line', 'Spool', 'Joint', 'Shop', 'Field', 'Total DI']);
-        $this->header($register, $title, ['Drawing No', 'Sheet', 'Line', 'Spool', 'Joint', 'Connection', 'Type', 'Size', 'DI', 'Shop / Field', 'Length (mm)', 'Thickness / Sch', 'WPS', 'Status']);
+        $this->header($summary, $title, ['Drawing No', 'Sheet', 'Line', 'Spool', 'Joint', 'Shop', 'Field', 'Total Dia-Inch']);
+        $this->header($bySize, $title, ['Drawing No', 'Sheet', 'Line', 'Ukuran', 'Jumlah Joint', 'Total Dia-Inch']);
+        $this->header($register, $title, ['Drawing No', 'Sheet', 'Line', 'Spool', 'Joint', 'Connection', 'Type', 'Ukuran', 'Dia-Inch', 'Shop / Field', 'Length (mm)', 'Thickness / Sch', 'WPS', 'Status']);
         $this->header($materials, $title, ['Drawing No', 'Sheet', 'Spool', 'Joint', 'Sisi', 'Item', 'Material Group', 'Spec', 'Size', 'Schedule', 'Class']);
         $r = 4;
         $m = 4;
@@ -34,6 +37,19 @@ class WeldingMapExcelExport
                 $group->where('location', 'Shop')->count(), $group->where('location', 'Field')->count(),
                 round($group->sum('dia_inch'), 2),
             ]);
+        }
+        $sr = 4;
+        foreach ($calculator->summarizeByDrawingAndSize($maps) as $isoGroup) {
+            foreach ($isoGroup['sizes'] as $sizeRow) {
+                $this->row($bySize, $sr++, [
+                    $isoGroup['iso_drawing_no'],
+                    $isoGroup['sheet'],
+                    $isoGroup['line_no'],
+                    $sizeRow['size'],
+                    $sizeRow['joints'],
+                    (float) $sizeRow['total_di'],
+                ]);
+            }
         }
         $r = 4;
         foreach ($maps as $map) {

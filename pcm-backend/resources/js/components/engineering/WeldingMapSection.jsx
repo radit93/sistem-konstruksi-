@@ -31,7 +31,8 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     const [drawing, setDrawing] = useState('');
     const [location, setLocation] = useState('');
     const [sortBy, setSortBy] = useState('iso'); // 'iso' | 'size_asc' | 'size_desc'
-    const [showTdiRef, setShowTdiRef] = useState(false);
+    const [showOnlyWeldedSpecs, setShowOnlyWeldedSpecs] = useState(false);
+    const [showRulesModal, setShowRulesModal] = useState(false);
     const [page, setPage] = useState(1);
 
     const project = projects.find((p) => String(p.id) === String(activeProjectId));
@@ -76,7 +77,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         return maps.filter((m) => (
             (!drawing || String(m.drawing_id) === drawing)
             && (!location || m.location === location)
-            && (!term || [m.iso_drawing_no, m.joint_no, m.line_no, m.spool_no, m.size]
+            && (!term || [m.iso_drawing_no, m.joint_no, m.line_no, m.spool_no, m.size, m.mat_a_spec, m.mat_b_spec]
                 .some((v) => String(v || '').toLowerCase().includes(term)))
         ));
     }, [maps, drawing, location, search]);
@@ -104,11 +105,20 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         () => Math.round(filtered.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100,
         [filtered]
     );
+    const shopCount = useMemo(() => filtered.filter((m) => m.location === 'Shop').length, [filtered]);
+    const fieldCount = useMemo(() => filtered.filter((m) => m.location === 'Field').length, [filtered]);
 
-    const bomTdiRows = useMemo(() => {
-        const scoped = drawing ? boms.filter((b) => String(b.drawing_id) === drawing) : boms;
-        const drawingLookup = new Map(projectDrawings.map((d) => [String(d.id), d]));
-        return scoped.map((b) => {
+    // Agregasi Total Dia-Inch per Specs Material yang digunakan (dari BOM aktif / terfilter ISO)
+    const specsTdiSummary = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        const scoped = boms.filter((b) => (
+            (!drawing || String(b.drawing_id) === drawing)
+            && (!term || [b.component_type, b.material_spec, b.size, b.rating_sch, b.class]
+                .some((v) => String(v || '').toLowerCase().includes(term)))
+        ));
+
+        const grouped = new Map();
+        scoped.forEach((b) => {
             const calc = calculateMaterialTdi({
                 category: b.component_type,
                 component_type: b.component_type || b.description,
@@ -116,29 +126,59 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 size: b.size,
                 qty: b.qty,
             });
-            const dwg = drawingLookup.get(String(b.drawing_id));
-            return {
-                id: b.id,
-                drawing_no: dwg?.drawing_no || b.iso_drawing_no || '-',
-                sheet: dwg?.sheet || '-',
-                component_type: b.component_type || '-',
-                material_spec: b.material_spec || '-',
-                size: b.size || '-',
-                rating_sch: b.rating_sch || '',
-                qty: calc.qty,
-                unit: b.unit || '',
-                ...calc,
-            };
-        }).sort((a, b) => (
-            naturalCompare(a.drawing_no, b.drawing_no)
-            || (sizeSortValue(a.size) - sizeSortValue(b.size))
-            || naturalCompare(a.component_type, b.component_type)
-        ));
-    }, [boms, drawing, projectDrawings]);
+            const key = [
+                b.component_type || '-',
+                b.material_spec || '-',
+                b.size || '-',
+                b.rating_sch || '',
+                b.class || '',
+                b.unit || '',
+            ].join('|');
+
+            if (!grouped.has(key)) {
+                grouped.set(key, {
+                    key,
+                    component_type: b.component_type || '-',
+                    material_spec: b.material_spec || '-',
+                    size: b.size || '-',
+                    rating_sch: b.rating_sch || '',
+                    material_class: b.class || '',
+                    unit: b.unit || '',
+                    formula: calc.formula,
+                    unitDi: calc.unitDi,
+                    qty: 0,
+                    totalDi: 0,
+                    itemCount: 0,
+                });
+            }
+            const g = grouped.get(key);
+            g.qty += calc.qty;
+            g.totalDi += calc.totalDi;
+            g.itemCount += 1;
+        });
+
+        return Array.from(grouped.values())
+            .map((g) => ({
+                ...g,
+                qty: Math.round(g.qty * 100) / 100,
+                totalDi: Math.round(g.totalDi * 100) / 100,
+            }))
+            .sort((a, b) => (
+                (b.totalDi - a.totalDi)
+                || (sizeSortValue(a.size) - sizeSortValue(b.size))
+                || naturalCompare(a.component_type, b.component_type)
+                || naturalCompare(a.material_spec, b.material_spec)
+            ));
+    }, [boms, drawing, search]);
+
+    const visibleSpecsTdi = useMemo(
+        () => (showOnlyWeldedSpecs ? specsTdiSummary.filter((s) => s.totalDi > 0) : specsTdiSummary),
+        [specsTdiSummary, showOnlyWeldedSpecs]
+    );
 
     const totalSpecTdi = useMemo(
-        () => Math.round(bomTdiRows.reduce((n, r) => n + r.totalDi, 0) * 100) / 100,
-        [bomTdiRows]
+        () => Math.round(specsTdiSummary.reduce((n, r) => n + r.totalDi, 0) * 100) / 100,
+        [specsTdiSummary]
     );
 
     const pages = Math.max(1, Math.ceil(sorted.length / 15));
@@ -175,12 +215,45 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 module="Engineering"
                 section="Welding Map"
                 project={project}
-                note="Joint berasal dari Isometric. Total Dia-Inch aktual dihitung per titik las untuk mencegah double-counting."
+                note="Ringkasan Dia-Inch aktual per Isometric/ukuran, estimasi TDI per specs material BOM, dan register sambungan las."
             />
 
+            {/* KPI Strip */}
+            <div className="row g-3 mb-3">
+                <div className="col-6 col-lg-3">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Total Joint Terfilter</div>
+                        <div className="fs-4 fw-bold mt-1" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{sorted.length}</div>
+                        <div className="pcm-cell-sub mt-1">Shop {shopCount} · Field {fieldCount}</div>
+                    </div>
+                </div>
+                <div className="col-6 col-lg-3">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Isometric Tercakup</div>
+                        <div className="fs-4 fw-bold mt-1" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{isoSizeSummary.length}</div>
+                        <div className="pcm-cell-sub mt-1">{drawing ? 'Filter 1 Isometric' : 'Semua Isometric'}</div>
+                    </div>
+                </div>
+                <div className="col-6 col-lg-3">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Total DI Aktual (Joint)</div>
+                        <div className="fs-4 fw-bold mt-1" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>{fmtDi(totalActualDi)} DI</div>
+                        <div className="pcm-cell-sub mt-1">Per titik las (anti double-count)</div>
+                    </div>
+                </div>
+                <div className="col-6 col-lg-3">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Total DI Specs Material</div>
+                        <div className="fs-4 fw-bold mt-1" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>{fmtDi(totalSpecTdi)} DI</div>
+                        <div className="pcm-cell-sub mt-1">{specsTdiSummary.length} grup spec BOM</div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Filter Toolbar */}
             <div className="pcm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.625rem' }}>
                 <div className="pcm-register-search" style={{ flex: '1 1 180px', minWidth: 160 }}>
-                    <label className="form-label" htmlFor="wm-search">Cari joint, ISO, atau ukuran</label>
+                    <label className="form-label" htmlFor="wm-search">Cari joint, ISO, atau spec</label>
                     <input
                         id="wm-search"
                         className="form-control"
@@ -243,26 +316,12 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
             {error && <div role="alert" className="alert alert-danger">{error}</div>}
 
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <p className="pcm-cell-sub mb-0">
-                    <strong>{sorted.length}</strong> joint · <strong>{isoSizeSummary.length}</strong> isometric · Total DI Aktual: <strong>{fmtDi(totalActualDi)} DI</strong>. Excel mengikuti filter dan urutan aktif.
-                </p>
-                <button
-                    type="button"
-                    className="btn btn-outline-primary btn-sm"
-                    aria-expanded={showTdiRef}
-                    onClick={() => setShowTdiRef((v) => !v)}
-                >
-                    {showTdiRef ? 'Tutup Referensi TDI per Specs' : `Referensi TDI per Specs (BOM: ${fmtDi(totalSpecTdi)} DI)`}
-                </button>
-            </div>
-
-            {/* Ringkasan Total DI per Isometric dibagi per Ukuran */}
+            {/* Ringkasan 1: Total DI per Isometric per Ukuran */}
             <div className="pcm-card mb-3">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
                     <div>
                         <h3 className="h6 mb-0 fw-semibold">Total DI per Isometric per Ukuran</h3>
-                        <div className="pcm-cell-sub">Urutan ukuran otomatis numerik (contoh: 1/8" → 1/4" → 2" → 3" → 4" → 10"). Klik baris ISO untuk memfilter tabel joint.</div>
+                        <div className="pcm-cell-sub">Urutan numerik ukuran (1/8" → 4" → 10"). Klik ISO untuk memfilter tabel dan specs.</div>
                     </div>
                     {drawing && (
                         <button
@@ -274,29 +333,26 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         </button>
                     )}
                 </div>
-                <div className="table-responsive">
+                <div className="table-responsive" style={{ maxHeight: 300, overflowY: 'auto' }}>
                     <table className="table pcm-table mb-0">
                         <thead>
                             <tr>
                                 <th style={{ minWidth: 210 }}>Isometric / Sheet</th>
                                 <th style={{ minWidth: 110 }}>Line No</th>
                                 <th>Rincian Ukuran &amp; Dia-Inch</th>
-                                <th className="text-end" style={{ width: 96 }}>Joint</th>
-                                <th className="text-end" style={{ width: 136 }}>Total Dia-Inch</th>
+                                <th className="text-end" style={{ width: 80 }}>Joint</th>
+                                <th className="text-end" style={{ width: 120 }}>Total DI</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5"><span role="status">Memuat ringkasan DI...</span></td></tr>
+                                <tr><td colSpan="5"><span role="status">Memuat ringkasan...</span></td></tr>
                             ) : !isoSizeSummary.length ? (
-                                <tr><td colSpan="5" className="pcm-cell-sub">Belum ada data joint untuk diringkas per ukuran.</td></tr>
+                                <tr><td colSpan="5" className="pcm-cell-sub">Belum ada data joint pada filter aktif.</td></tr>
                             ) : isoSizeSummary.map((row) => {
                                 const isSelected = row.drawing_id && String(row.drawing_id) === drawing;
                                 return (
-                                    <tr
-                                        key={row.key}
-                                        style={isSelected ? { background: '#f8fafc' } : undefined}
-                                    >
+                                    <tr key={row.key} style={isSelected ? { background: '#f8fafc' } : undefined}>
                                         <td>
                                             {row.drawing_id ? (
                                                 <button
@@ -317,7 +373,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                         </td>
                                         <td>{row.line_no}</td>
                                         <td>
-                                            <div className="d-flex flex-wrap gap-2">
+                                            <div className="d-flex flex-wrap gap-1">
                                                 {row.sizes.map((s) => (
                                                     <span
                                                         key={s.size}
@@ -325,14 +381,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                         style={{ fontVariantNumeric: 'tabular-nums' }}
                                                         title={`${s.joints} joint pada ukuran ${s.size}`}
                                                     >
-                                                        <strong>{s.size}</strong>: {fmtDi(s.total_di)} DI
-                                                        <span className="ms-1 text-muted">({s.joints}j)</span>
+                                                        <strong>{s.size}</strong>: {fmtDi(s.total_di)} DI <span className="text-muted">({s.joints}j)</span>
                                                     </span>
                                                 ))}
                                             </div>
                                         </td>
                                         <td className="text-end" style={{ fontVariantNumeric: 'tabular-nums' }}>{row.total_joints}</td>
-                                        <td className="text-end fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af' }}>
+                                        <td className="text-end fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af', whiteSpace: 'nowrap' }}>
                                             {fmtDi(row.total_di)} DI
                                         </td>
                                     </tr>
@@ -343,93 +398,111 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 </div>
             </div>
 
-            {/* Referensi Perhitungan TDI per Specs / Komponen BOM (tanpa double-count) */}
-            {showTdiRef && (
-                <div className="pcm-card mb-3">
-                    <div className="px-3 py-2 border-bottom">
-                        <h3 className="h6 mb-0 fw-semibold">Aturan &amp; Estimasi TDI per Specs (Komponen BOM)</h3>
-                        <div className="pcm-cell-sub">
-                            Referensi estimasi berdasarkan jumlah ujung las nyata setiap komponen. <strong>Tidak dijumlahkan ke Total DI aktual joint</strong> agar tidak terjadi double-counting.
-                        </div>
+            {/* Ringkasan 2: Total Dia-Inch per Specs Material yang Digunakan */}
+            <div className="pcm-card mb-3">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
+                    <div>
+                        <h3 className="h6 mb-0 fw-semibold">Total Dia-Inch per Specs Material yang Digunakan</h3>
+                        <div className="pcm-cell-sub">Dikelompokkan per material, spec &amp; ukuran dari BOM terpakai (terpisah dari DI joint aktual).</div>
                     </div>
-                    <div className="p-3 border-bottom">
-                        <div className="table-responsive">
-                            <table className="table table-sm pcm-table mb-0">
-                                <thead>
-                                    <tr>
-                                        <th style={{ minWidth: 230 }}>Kategori Material</th>
-                                        <th style={{ minWidth: 155 }}>Rumus TDI / Unit</th>
-                                        <th>Keterangan</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {TDI_RULES_REFERENCE.map((rule) => (
-                                        <tr key={rule.category}>
-                                            <td className="fw-medium">{rule.category}</td>
-                                            <td className="pcm-code" style={{ color: '#1e40af' }}>{rule.formula}</td>
-                                            <td className="pcm-cell-sub">{rule.note}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div className="p-3">
-                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <span className="fw-semibold small">Estimasi dari Data BOM {drawing ? 'Isometric Terpilih' : 'Project Aktif'} ({bomTdiRows.length} item)</span>
-                            <span className="small fw-semibold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
-                                Total Estimasi Komponen: {fmtDi(totalSpecTdi)} DI
-                            </span>
-                        </div>
-                        <div className="table-responsive" style={{ maxHeight: 360, overflowY: 'auto' }}>
-                            <table className="table table-sm pcm-table mb-0">
-                                <thead>
-                                    <tr>
-                                        <th style={{ minWidth: 170, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Isometric</th>
-                                        <th style={{ minWidth: 150, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Material</th>
-                                        <th style={{ width: 96, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Ukuran</th>
-                                        <th style={{ minWidth: 130, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Rumus</th>
-                                        <th className="text-end" style={{ width: 100, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Qty</th>
-                                        <th className="text-end" style={{ width: 96, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>DI / Unit</th>
-                                        <th className="text-end" style={{ width: 120, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>Est. TDI</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {!bomTdiRows.length ? (
-                                        <tr><td colSpan="7" className="pcm-cell-sub">Belum ada item BOM pada filter aktif.</td></tr>
-                                    ) : bomTdiRows.slice(0, 50).map((r) => (
-                                        <tr key={r.id}>
-                                            <td>
-                                                <span className="pcm-code">{r.drawing_no}</span>
-                                                <div className="pcm-cell-sub">{r.sheet}</div>
-                                            </td>
-                                            <td>
-                                                {r.component_type}
-                                                <div className="pcm-cell-sub">{r.material_spec}{r.rating_sch ? ` · ${r.rating_sch}` : ''}</div>
-                                            </td>
-                                            <td style={{ fontVariantNumeric: 'tabular-nums' }}>{r.size}</td>
-                                            <td className="pcm-cell-sub">{r.formula}</td>
-                                            <td className="text-end" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                                {r.qty > 0 ? `${fmtQty(r.qty)} ${r.unit}`.trim() : <span className="text-muted">Belum diisi</span>}
-                                            </td>
-                                            <td className="text-end" style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtDi(r.unitDi)}</td>
-                                            <td className="text-end fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtDi(r.totalDi)} DI</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        {bomTdiRows.length > 50 && (
-                            <div className="pcm-cell-sub mt-2">Menampilkan 50 dari {bomTdiRows.length} item BOM. Filter per Isometric untuk melihat lebih spesifik.</div>
-                        )}
+                    <div className="d-flex align-items-center gap-2">
+                        <button
+                            type="button"
+                            className={`btn btn-sm ${showOnlyWeldedSpecs ? 'btn-primary' : 'btn-outline-secondary'}`}
+                            onClick={() => setShowOnlyWeldedSpecs((v) => !v)}
+                        >
+                            {showOnlyWeldedSpecs ? 'Tampilkan Semua Specs' : 'Hanya TDI > 0'}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn-outline-primary btn-sm"
+                            aria-expanded={showRulesModal}
+                            onClick={() => setShowRulesModal((v) => !v)}
+                        >
+                            {showRulesModal ? 'Tutup Rumus TDI' : 'Lihat Rumus TDI'}
+                        </button>
                     </div>
                 </div>
-            )}
 
-            {/* Tabel Detail Welding Map dengan kolom Ukuran dan Total Dia-Inch terpisah */}
+                {showRulesModal && (
+                    <div className="p-3 border-bottom" style={{ background: '#f8fafc', maxHeight: 240, overflowY: 'auto' }}>
+                        <table className="table table-sm pcm-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th style={{ minWidth: 220 }}>Kategori Material</th>
+                                    <th style={{ minWidth: 140 }}>Rumus TDI / Unit</th>
+                                    <th>Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {TDI_RULES_REFERENCE.map((rule) => (
+                                    <tr key={rule.category}>
+                                        <td className="fw-medium">{rule.category}</td>
+                                        <td className="pcm-code" style={{ color: '#1e40af', whiteSpace: 'nowrap' }}>{rule.formula}</td>
+                                        <td className="pcm-cell-sub">{rule.note}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                <div className="table-responsive" style={{ maxHeight: 320, overflowY: 'auto' }}>
+                    <table className="table pcm-table mb-0">
+                        <thead>
+                            <tr>
+                                <th style={{ minWidth: 240 }}>Material &amp; Specs</th>
+                                <th style={{ width: 96 }}>Ukuran</th>
+                                <th style={{ minWidth: 130 }}>Rumus</th>
+                                <th style={{ width: 120 }}>Qty</th>
+                                <th className="text-end" style={{ width: 130 }}>Total Dia-Inch</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan="5"><span role="status">Memuat specs material...</span></td></tr>
+                            ) : !visibleSpecsTdi.length ? (
+                                <tr><td colSpan="5" className="pcm-cell-sub">Belum ada data BOM material pada filter aktif.</td></tr>
+                            ) : visibleSpecsTdi.map((r) => (
+                                <tr key={r.key}>
+                                    <td>
+                                        <div className="fw-medium">
+                                            {r.component_type}
+                                            {r.material_class ? <span className="ms-1 pcm-cell-sub">({r.material_class})</span> : null}
+                                        </div>
+                                        <div className="pcm-cell-sub">
+                                            {r.material_spec}{r.rating_sch ? ` · ${r.rating_sch}` : ''}
+                                        </div>
+                                    </td>
+                                    <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{r.size}</td>
+                                    <td className="pcm-cell-sub" style={{ whiteSpace: 'nowrap' }}>{r.formula}</td>
+                                    <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                        {r.qty > 0 ? `${fmtQty(r.qty)} ${r.unit}`.trim() : <span className="text-muted">Belum diisi</span>}
+                                    </td>
+                                    <td className="text-end fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', color: r.totalDi > 0 ? '#1e40af' : '#64748b', whiteSpace: 'nowrap' }}>
+                                        {fmtDi(r.totalDi)} DI
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="d-flex align-items-center justify-content-between px-3 py-2 border-top" style={{ background: '#f8fafc' }}>
+                    <span className="pcm-cell-sub">{visibleSpecsTdi.length} grup spec ditampilkan · Estimasi ujung las komponen (anti double-counting)</span>
+                    <span className="fw-semibold small" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                        Total DI Specs: {fmtDi(totalSpecTdi)} DI
+                    </span>
+                </div>
+            </div>
+
+            {/* Tabel Detail Welding Map — Total Dia-Inch rata kiri */}
             <div className="pcm-card">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
+                    <h3 className="h6 mb-0 fw-semibold">Daftar Joint Welding Map</h3>
+                    <span className="pcm-cell-sub">Excel mengikuti filter dan urutan ukuran aktif</span>
+                </div>
                 <div className="table-responsive">
-                    <table className="table pcm-table">
+                    <table className="table pcm-table mb-0">
                         <thead>
                             <tr>
                                 <th>Isometric / Sheet</th>
@@ -459,7 +532,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                         <span aria-hidden="true" style={{ color: sortBy === 'iso' ? '#94a3b8' : '#1e40af' }}>{sortIndicator}</span>
                                     </button>
                                 </th>
-                                <th className="text-end">Total Dia-Inch</th>
+                                <th>Total Dia-Inch</th>
                                 <th>Lokasi</th>
                                 <th>Aksi</th>
                             </tr>
@@ -487,7 +560,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                         {m.size || '-'}
                                     </td>
-                                    <td className="text-end fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                    <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                         {fmtDi(m.dia_inch)} DI
                                     </td>
                                     <td>{m.location}</td>

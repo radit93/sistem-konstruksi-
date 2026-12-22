@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api';
 
 /**
- * Popup kecil di atas form drawing untuk menambah data master dari kartu joint.
- *   kind="item" -> Item baru beserta Spec-nya (Master Material)
- *   kind="spec" -> Spec baru untuk Item yang sedang dipilih (Master Material)
- *   kind="size" -> Size (NPS) baru (Master Diameter)
- * Isian berupa teks biasa. Kolom master yang wajib di database tetapi tidak ditanyakan
- * diisi otomatis: Material Group dari Item yang sama bila ada, selain itu "N/A".
+ * Popup kecil di atas form drawing untuk menambah data master dari kartu joint
+ * maupun tabel Material Isometric.
+ *   kind="item"     -> Item baru beserta Spec & Material Group (Master Material)
+ *   kind="spec"     -> Spec baru untuk Item yang sedang dipilih (Master Material)
+ *   kind="size"     -> Size (NPS) baru + Schedule opsional (Master Diameter)
+ *   kind="schedule" -> Schedule baru untuk Size yang dipilih (Master Diameter)
  * Data yang sudah ada tidak dibuat ulang; nilainya langsung dipakai.
  */
 
@@ -25,17 +25,32 @@ const materialCode = (category, specification, standards) => {
 };
 
 const TITLES = {
-    item: 'Tambah Item Baru',
+    item: 'Tambah Material Baru',
     spec: 'Tambah Spec Baru',
     size: 'Tambah Size Baru',
+    schedule: 'Tambah Schedule Baru',
 };
 
-export function QuickMasterDialog({ kind, item = '', materialStandards = [], pipeStandards = [], onSaved, onClose }) {
-    const [form, setForm] = useState({ category: '', specification: '', nps: '' });
+const isClassedCategory = (item) => /flange|valve/.test(String(item || '').toLowerCase());
+
+export function QuickMasterDialog({ kind, item = '', nps: initialNps = '', materialStandards = [], pipeStandards = [], systemParameters = [], onSaved, onClose }) {
+    const [form, setForm] = useState({ category: '', specification: '', material_group: '', mat_class: '', nps: initialNps || '', schedule: '' });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const firstInput = useRef(null);
     const set = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+    const classOptions = useMemo(() => (
+        (systemParameters || [])
+            .filter((p) => p.category === 'flange_class' && p.is_active !== false && p.is_active !== 0)
+            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+            .map((p) => String(p.name || '').trim())
+            .filter(Boolean)
+    ), [systemParameters]);
+
+    const groupSuggestions = useMemo(() => (
+        Array.from(new Set((materialStandards || []).map((s) => String(s.material_group || '').trim()).filter((g) => g && g !== 'N/A'))).sort()
+    ), [materialStandards]);
 
     useEffect(() => {
         firstInput.current?.focus();
@@ -57,37 +72,46 @@ export function QuickMasterDialog({ kind, item = '', materialStandards = [], pip
         setError('');
         const category = kind === 'item' ? form.category.trim() : item;
         const specification = form.specification.trim();
-        const nps = form.nps.trim();
+        const nps = kind === 'schedule' ? String(initialNps || '').trim() : form.nps.trim();
+        const schedule = form.schedule.trim();
 
-        if (kind === 'item' && (!category || !specification)) return setError('Item dan Spec wajib diisi.');
+        if (kind === 'item' && (!category || !specification)) return setError('Komponen dan Spec wajib diisi.');
         if (kind === 'spec' && !specification) return setError('Spec wajib diisi.');
         if (kind === 'size' && !nps) return setError('Size wajib diisi.');
+        if (kind === 'schedule' && (!nps || !schedule)) return setError('Size dan Schedule wajib diisi.');
 
+        const matClass = kind === 'item' && isClassedCategory(category) ? form.mat_class.trim() : '';
         if (kind === 'size') {
-            const existing = pipeStandards.find((row) => norm(row.nps) === norm(nps));
+            const existing = pipeStandards.find((row) => norm(row.nps) === norm(nps) && (!schedule || norm(row.schedule) === norm(schedule)));
+            if (existing) return onSaved(existing, false);
+        } else if (kind === 'schedule') {
+            const existing = pipeStandards.find((row) => norm(row.nps) === norm(nps) && norm(row.schedule) === norm(schedule));
             if (existing) return onSaved(existing, false);
         } else {
             const existing = materialStandards.find((std) => norm(std.category) === norm(category)
-                && (norm(std.specification) === norm(specification) || norm(std.code) === norm(specification)));
+                && (norm(std.specification) === norm(specification) || norm(std.code) === norm(specification))
+                && (!matClass || norm(std.class) === norm(matClass)));
             if (existing) return onSaved(existing, false);
         }
 
-        const sameItem = materialStandards.find((std) => norm(std.category) === norm(category) && std.material_group);
-        const payload = kind === 'size'
-            ? { nps, schedule: 'N/A', standard_length_m: '6' }
+        const classNum = matClass.match(/\b(\d+)\b/)?.[1] || '';
+        const baseCode = materialCode(category, classNum ? `${specification}-${classNum}` : specification, materialStandards);
+        const sameItem = materialStandards.find((std) => norm(std.category) === norm(category) && std.material_group && std.material_group !== 'N/A');
+        const payload = (kind === 'size' || kind === 'schedule')
+            ? { nps, schedule: schedule || 'N/A', standard_length_m: '6' }
             : {
-                code: materialCode(category, specification, materialStandards),
+                code: baseCode,
                 category,
                 specification,
-                material_group: sameItem?.material_group || 'N/A',
-                class: 'N/A',
-                rating: 'N/A',
-                rating_class: 'N/A',
+                material_group: form.material_group.trim() || sameItem?.material_group || 'Carbon Steel',
+                class: matClass || 'N/A',
+                rating: classNum ? `${classNum}#` : 'N/A',
+                rating_class: classNum ? `Class ${classNum}#` : 'N/A',
             };
 
         setSaving(true);
         try {
-            const saved = await api.post(kind === 'size' ? '/pipe-standards' : '/material-standards', payload);
+            const saved = await api.post((kind === 'size' || kind === 'schedule') ? '/pipe-standards' : '/material-standards', payload);
             onSaved(saved && typeof saved === 'object' ? saved : payload, true);
         } catch (err) {
             setError(err.message || 'Gagal menyimpan ke master.');
@@ -97,7 +121,7 @@ export function QuickMasterDialog({ kind, item = '', materialStandards = [], pip
         return undefined;
     };
 
-    const field = (name, label, placeholder, ref) => (
+    const field = (name, label, placeholder, ref, listId) => (
         <div className="mb-3">
             <label className="form-label small fw-bold mb-1" htmlFor={`qm-${name}`}>{label}</label>
             <input
@@ -108,10 +132,13 @@ export function QuickMasterDialog({ kind, item = '', materialStandards = [], pip
                 value={form[name]}
                 onChange={set(name)}
                 placeholder={placeholder}
+                list={listId}
                 autoComplete="off"
             />
         </div>
     );
+
+    const isPipeMaster = kind === 'size' || kind === 'schedule';
 
     return createPortal(
         <div
@@ -134,8 +161,21 @@ export function QuickMasterDialog({ kind, item = '', materialStandards = [], pip
                 <div className="p-3">
                     {kind === 'item' && (
                         <>
-                            {field('category', 'Item', 'Isi Nama Item Baru', firstInput)}
-                            {field('specification', 'Spec', 'Isi Spec Untuk Item Ini')}
+                            {field('category', 'Komponen / Item', 'Isi Nama Komponen Baru', firstInput)}
+                            {field('specification', 'Spec', 'Isi Spec Untuk Komponen Ini')}
+                            {isClassedCategory(form.category) && classOptions.length > 0 && (
+                                <div className="mb-3">
+                                    <label className="form-label small fw-bold mb-1" htmlFor="qm-mat_class">Class (Flange / Valve)</label>
+                                    <select id="qm-mat_class" className="form-select" value={form.mat_class} onChange={set('mat_class')}>
+                                        <option value="">Pilih Class</option>
+                                        {classOptions.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                    </select>
+                                </div>
+                            )}
+                            {field('material_group', 'Material Group (opsional)', 'Pilih atau Isi Material Group', null, 'qm-group-list')}
+                            <datalist id="qm-group-list">
+                                {groupSuggestions.map((g) => <option key={g} value={g} />)}
+                            </datalist>
                         </>
                     )}
                     {kind === 'spec' && (
@@ -147,9 +187,23 @@ export function QuickMasterDialog({ kind, item = '', materialStandards = [], pip
                             {field('specification', 'Spec', 'Isi Spec Baru', firstInput)}
                         </>
                     )}
-                    {kind === 'size' && field('nps', 'Size (NPS)', 'Isi Ukuran NPS Baru', firstInput)}
+                    {kind === 'size' && (
+                        <>
+                            {field('nps', 'Size (NPS)', 'Isi Ukuran NPS Baru', firstInput)}
+                            {field('schedule', 'Schedule (opsional)', 'Isi Schedule Untuk Ukuran Ini')}
+                        </>
+                    )}
+                    {kind === 'schedule' && (
+                        <>
+                            <div className="mb-3">
+                                <div className="form-label small fw-bold mb-1">Size (NPS)</div>
+                                <div className="form-control bg-light" aria-readonly="true">{initialNps}</div>
+                            </div>
+                            {field('schedule', 'Schedule', 'Isi Schedule Baru', firstInput)}
+                        </>
+                    )}
                     <div className="pcm-cell-sub">
-                        {kind === 'size' ? 'Disimpan ke Master Diameter.' : 'Disimpan ke Master Material.'}
+                        {isPipeMaster ? 'Disimpan ke Master Diameter.' : 'Disimpan ke Master Material.'}
                     </div>
                     {error && <div className="text-danger small mt-2" role="alert">{error}</div>}
                 </div>

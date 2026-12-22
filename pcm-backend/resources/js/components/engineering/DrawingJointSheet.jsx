@@ -54,6 +54,12 @@ export const emptyJointRow = () => ({
 /** Item material Flange dan Valve punya Class di samping Schedule (sama dengan server). */
 export const hasClassItem = (item) => /flange|valve/.test(String(item || '').toLowerCase());
 
+/** Opsi Class Flange / Valve aktif dari Master Parameter (category=flange_class). */
+export const buildFlangeClassOptions = (systemParameters) => (systemParameters || [])
+    .filter((p) => p.category === 'flange_class' && p.is_active !== false && p.is_active !== 0)
+    .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
+    .map((p) => ({ value: p.name, label: p.name }));
+
 /** Spool diketik bebas lalu diseragamkan: "1", "sp1", "SP 01" -> "SP-01". */
 export const normalizeSpool = (value) => {
     const text = String(value || '').trim().toUpperCase();
@@ -300,7 +306,7 @@ export function DateField({ id, value, onChange, min, label, disabled = false, l
 }
 
 /** Pilihan dropdown dari master; nilai lama yang tidak ada di master tetap tampil. */
-const withCurrent = (options, value) => (value && !options.some((o) => o.value === value)
+export const withCurrent = (options, value) => (value && !options.some((o) => o.value === value)
     ? [{ value, label: value }, ...options]
     : options);
 
@@ -488,10 +494,10 @@ function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, 
                     <hr className="my-2" />
                     <div className="row gx-md-4 gy-0">
                         <div className="col-12 col-md-6">
-                            {isoMaterials ? <Field label="Material A"><SearchSelect value={row.mat_a_key || ''} disabled={row.joint_locked} ariaLabel="Material A dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${m.component_type} ${m.material_spec} ${m.size}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_a_key:key,mat_a_item:m.component_type,mat_a_spec:m.material_spec,mat_a_size:m.size,mat_a_sch:m.schedule,mat_a_class:m.class,mat_a_group:m.material_group,mat_a_category:m.category}); }} /></Field> : <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
+                            {isoMaterials ? <Field label="Material A"><SearchSelect value={row.mat_a_key || ''} disabled={row.joint_locked} ariaLabel="Material A dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${[m.component_type,m.material_spec,m.size,m.schedule,hasClassItem(m.component_type)?m.class:''].filter(Boolean).join(' ')}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_a_key:key,mat_a_item:m.component_type,mat_a_spec:m.material_spec,mat_a_size:m.size,mat_a_sch:m.schedule,mat_a_class:hasClassItem(m.component_type)?(m.class||''):'',mat_a_group:m.material_group,mat_a_category:m.category}); }} /></Field> : <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
                         </div>
                         <div className="col-12 col-md-6">
-                            {isoMaterials ? <Field label="Material B"><SearchSelect value={row.mat_b_key || ''} disabled={row.joint_locked} ariaLabel="Material B dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${m.component_type} ${m.material_spec} ${m.size}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_b_key:key,mat_b_item:m.component_type,mat_b_spec:m.material_spec,mat_b_size:m.size,mat_b_sch:m.schedule,mat_b_class:m.class,mat_b_group:m.material_group,mat_b_category:m.category}); }} /></Field> : <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
+                            {isoMaterials ? <Field label="Material B"><SearchSelect value={row.mat_b_key || ''} disabled={row.joint_locked} ariaLabel="Material B dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${[m.component_type,m.material_spec,m.size,m.schedule,hasClassItem(m.component_type)?m.class:''].filter(Boolean).join(' ')}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_b_key:key,mat_b_item:m.component_type,mat_b_spec:m.material_spec,mat_b_size:m.size,mat_b_sch:m.schedule,mat_b_class:hasClassItem(m.component_type)?(m.class||''):'',mat_b_group:m.material_group,mat_b_category:m.category}); }} /></Field> : <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
                         </div>
                     </div>
                     <hr className="my-2" />
@@ -554,10 +560,7 @@ export function DrawingJointSheet({ isoMaterials, rows, setRows, onRemoveUnmappe
         const used = Array.from(new Set(rows.map((row) => row.spool_no).filter(Boolean))).sort(naturalCompare);
         return used.length ? used : ['SP-01'];
     }, [rows]);
-    const flangeClasses = useMemo(() => (systemParameters || [])
-        .filter((p) => p.category === 'flange_class' && p.is_active !== false && p.is_active !== 0)
-        .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
-        .map((p) => ({ value: p.name, label: p.name })), [systemParameters]);
+    const flangeClasses = useMemo(() => buildFlangeClassOptions(systemParameters), [systemParameters]);
     const allCollapsed = rows.length > 0 && rows.every((row) => row.collapsed);
 
     // Joint baru ikut spool joint terakhir; nomornya = nomor terbesar di spool itu + 1.

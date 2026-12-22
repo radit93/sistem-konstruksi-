@@ -3,7 +3,7 @@ import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { localDate, formatDateId, toDateInput } from '../../dates';
 import { confirmDelete } from '../../confirm';
-import { ProjectPageHead } from '../ui/PageLayout';
+import { ProjectSummaryHeader } from '../ui/PageLayout';
 import { TablePagination } from '../qaqc/QcLayout';
 import { FilePreviewModal } from './FilePreviewModal';
 import { SearchSelect, PcmSelect } from '../SearchSelect';
@@ -12,19 +12,30 @@ import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 const TYPE_META = {
     GA: {
-        section: 'General Arrangement Drawing',
+        badge: 'General Arrangement',
         short: 'GA',
-        addLabel: '+ Tambah GA Drawing',
-        empty: 'Belum ada General Arrangement Drawing untuk project ini.',
-        note: 'Daftar General Arrangement (GA) Drawing sebagai referensi tata letak pipa per area project.',
+        addLabel: 'Tambah GA',
+        emptyTitle: 'Belum ada GA Drawing di project ini',
+        emptyText: 'Gunakan tombol Tambah GA untuk menambahkan General Arrangement Drawing pertama.',
     },
     PID: {
-        section: 'P&ID (Piping & Instrumentation Diagram)',
+        badge: 'P&ID',
         short: 'P&ID',
-        addLabel: '+ Tambah P&ID',
-        empty: 'Belum ada P&ID untuk project ini.',
-        note: 'Daftar Piping & Instrumentation Diagram (P&ID) sebagai acuan proses dan line untuk Isometric Drawing.',
+        addLabel: 'Tambah P&ID',
+        emptyTitle: 'Belum ada P&ID di project ini',
+        emptyText: 'Gunakan tombol Tambah P&ID untuk menambahkan Piping & Instrumentation Diagram pertama.',
     },
+};
+
+const SVG_PROPS = {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
 };
 
 const emptyRefForm = () => ({
@@ -45,6 +56,7 @@ export function ReferenceDrawingSection({
     drawings = [],
     systemParameters = [],
     activeProjectId = '',
+    onBack,
     onReload,
 }) {
     const meta = TYPE_META[drawingType] || TYPE_META.GA;
@@ -52,8 +64,6 @@ export function ReferenceDrawingSection({
     const project = projects.find((p) => String(p.id) === String(activeProjectId));
 
     const [search, setSearch] = useState('');
-    const [areaFilter, setAreaFilter] = useState('');
-    const [statusFilter, setStatusFilter] = useState('');
     const [page, setPage] = useState(1);
 
     const [showModal, setShowModal] = useState(false);
@@ -79,12 +89,10 @@ export function ReferenceDrawingSection({
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return scopedDrawings.filter((d) => (
-            (!areaFilter || d.area === areaFilter)
-            && (!statusFilter || d.status === statusFilter)
-            && (!q || [d.drawing_no, d.title, d.area, d.sheet, d.rev]
-                .some((v) => String(v || '').toLowerCase().includes(q)))
+            !q || [d.drawing_no, d.title, d.area, d.sheet, d.rev]
+                .some((v) => String(v || '').toLowerCase().includes(q))
         ));
-    }, [scopedDrawings, search, areaFilter, statusFilter]);
+    }, [scopedDrawings, search]);
 
     const pages = Math.max(1, Math.ceil(filtered.length / 15));
     const safe = Math.min(page, pages);
@@ -171,110 +179,119 @@ export function ReferenceDrawingSection({
 
     return (
         <div>
-            <ProjectPageHead
-                module="Engineering"
-                section={meta.section}
-                project={project}
-                note={meta.note}
-            />
+            {project && (
+                <ProjectSummaryHeader
+                    project={project}
+                    badge={meta.badge}
+                    onBack={onBack}
+                    stats={[
+                        { label: 'Drawing', value: scopedDrawings.length },
+                    ]}
+                />
+            )}
 
-            <div className="pcm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.625rem' }}>
-                <div className="pcm-register-search" style={{ flex: '1 1 200px', minWidth: 180 }}>
-                    <label className="form-label" htmlFor="ref-dwg-search">Cari nomor, judul, atau area</label>
-                    <input
-                        id="ref-dwg-search"
-                        className="form-control"
-                        type="search"
-                        value={search}
-                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                    />
+            <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
+                <div className="pcm-register-search">
+                    <div className="pcm-search w-100" style={{ maxWidth: '100%' }}>
+                        <span className="pcm-search__icon">
+                            <svg className="pcm-i pcm-i--sm" {...SVG_PROPS}>
+                                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </span>
+                        <input
+                            type="text"
+                            className="form-control form-control-sm pcm-filter-input w-100"
+                            placeholder={`Cari nomor ${meta.short}, area, judul...`}
+                            aria-label={`Cari ${meta.short}`}
+                            value={search}
+                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                        />
+                    </div>
                 </div>
-                <div style={{ flex: '0 1 170px', minWidth: 150 }}>
-                    <label className="form-label" htmlFor="ref-dwg-area">Plant Area</label>
-                    <select
-                        id="ref-dwg-area"
-                        className="form-select"
-                        value={areaFilter}
-                        onChange={(e) => { setAreaFilter(e.target.value); setPage(1); }}
-                    >
-                        <option value="">Semua Area</option>
-                        {areaOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                </div>
-                <div style={{ flex: '0 1 140px', minWidth: 130 }}>
-                    <label className="form-label" htmlFor="ref-dwg-status">Status</label>
-                    <select
-                        id="ref-dwg-status"
-                        className="form-select"
-                        value={statusFilter}
-                        onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                    >
-                        <option value="">Semua</option>
-                        <option value="active">Active</option>
-                        <option value="hold">Hold</option>
-                        <option value="superseded">Superseded</option>
-                    </select>
-                </div>
+
                 {canWrite && (
-                    <button type="button" className="btn btn-primary flex-shrink-0" onClick={openAdd}>
-                        {meta.addLabel}
+                    <button
+                        type="button"
+                        className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
+                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
+                        onClick={openAdd}
+                    >
+                        <svg className="pcm-i pcm-i--sm" {...SVG_PROPS}>
+                            <path d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>{meta.addLabel}</span>
                     </button>
                 )}
             </div>
 
             <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table pcm-table mb-0">
+                    <table className="table table-hover align-middle pcm-table mb-0">
                         <thead>
                             <tr>
-                                <th>Drawing No</th>
-                                <th>Judul</th>
-                                <th>Area</th>
-                                <th>Sheet</th>
-                                <th>Rev</th>
-                                <th>Status</th>
-                                <th>File PDF</th>
-                                <th>Aksi</th>
+                                <th scope="col" className="text-center" style={{ width: canWrite ? '32%' : '38%' }}>
+                                    <span className="pcm-th-title">Drawing Number</span>
+                                </th>
+                                <th scope="col" className="text-center" style={{ width: canWrite ? '22%' : '26%' }}>
+                                    <span className="pcm-th-title">Judul</span>
+                                </th>
+                                <th scope="col" className="text-center" style={{ width: '12%' }}>
+                                    <span className="pcm-th-title">Sheet</span>
+                                </th>
+                                <th scope="col" className="text-center" style={{ width: '18%' }}>
+                                    <span className="pcm-th-title">File PDF</span>
+                                </th>
+                                {canWrite && (
+                                    <th scope="col" className="text-center" style={{ width: '16%' }}>
+                                        <span className="pcm-th-title">Aksi</span>
+                                    </th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>
                             {!visible.length ? (
-                                <tr><td colSpan="8">{meta.empty}</td></tr>
+                                <tr>
+                                    <td colSpan={canWrite ? 5 : 4} className="py-5 text-center">
+                                        <div className="pcm-state border-0 bg-transparent py-4">
+                                            <span className="pcm-state__icon">
+                                                <svg className="pcm-i pcm-i--lg" {...SVG_PROPS}>
+                                                    <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                </svg>
+                                            </span>
+                                            <p className="pcm-state__title">{meta.emptyTitle}</p>
+                                            <p className="pcm-state__text">{meta.emptyText}</p>
+                                        </div>
+                                    </td>
+                                </tr>
                             ) : visible.map((d) => (
                                 <tr key={d.id}>
-                                    <td className="pcm-code fw-semibold">{d.drawing_no}</td>
-                                    <td>{d.title || '-'}</td>
-                                    <td>{d.area || '-'}</td>
-                                    <td>{d.sheet || '-'}</td>
-                                    <td>Rev {d.rev ?? '0'}</td>
-                                    <td>
-                                        <span className={`pcm-chip ${d.status === 'active' ? 'pcm-chip--success' : 'pcm-chip--neutral'}`}>
-                                            {d.status || 'active'}
-                                        </span>
+                                    <td className="text-center">
+                                        <span className="pcm-code fw-bold text-dark">{d.drawing_no}</span>
+                                        <div className="pcm-cell-sub">Rev {d.rev ?? '0'}{d.area ? ` · ${d.area}` : ''}</div>
                                     </td>
-                                    <td>
+                                    <td className="text-center">{d.title || '-'}</td>
+                                    <td className="text-center">{String(d.sheet || '-').replace(/^\s*sheet\s*/i, '').trim() || '-'}</td>
+                                    <td className="text-center">
                                         {d.scan_path ? (
                                             <button
                                                 type="button"
-                                                className="btn btn-outline-primary btn-sm"
+                                                className="btn btn-outline-primary btn-sm fw-bold"
                                                 onClick={() => setPreviewDrawing(d)}
                                             >
-                                                Preview PDF
+                                                Lihat File
                                             </button>
                                         ) : (
-                                            <span className="pcm-cell-sub">Belum ada file</span>
+                                            <span className="pcm-cell-sub">Tanpa file</span>
                                         )}
                                     </td>
-                                    <td>
-                                        {canWrite ? (
+                                    {canWrite && (
+                                        <td className="text-center">
                                             <ActionGroup>
                                                 <EditAction onClick={() => openEdit(d)} title={`Ubah ${meta.short}`} />
                                                 <DeleteAction onClick={() => handleDelete(d)} title={`Hapus ${meta.short}`} />
                                             </ActionGroup>
-                                        ) : (
-                                            <span className="pcm-cell-sub">Mode baca</span>
-                                        )}
-                                    </td>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>
@@ -289,120 +306,131 @@ export function ReferenceDrawingSection({
                         <div className="modal-content">
                             <div className="modal-header">
                                 <h5 className="modal-title fw-bold">
-                                    {editing ? `Ubah ${meta.section}` : `Tambah ${meta.section}`}
+                                    {editing ? `Edit ${meta.badge}` : `Tambah ${meta.badge}`}
                                 </h5>
                                 <button type="button" className="btn-close" onClick={() => setShowModal(false)} aria-label="Tutup" />
                             </div>
                             <form onSubmit={handleSave}>
                                 <div className="modal-body">
                                     {formError && <div className="alert alert-danger">{formError}</div>}
-                                    <div className="row g-3">
-                                        <div className="col-md-6">
-                                            <label className="form-label" htmlFor="ref-no">Nomor {meta.short} *</label>
-                                            <input
-                                                id="ref-no"
-                                                className="form-control"
-                                                value={form.drawing_no}
-                                                onChange={(e) => setForm((p) => ({ ...p, drawing_no: e.target.value }))}
-                                                placeholder={`Masukkan nomor ${meta.short}`}
-                                                required
-                                            />
+                                    <div className="pcm-form-section mb-3">
+                                        <div className="pcm-form-section__title mb-2">1. Identitas Drawing</div>
+                                        <div className="row g-3">
+                                            <div className="col-md-6">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-no">
+                                                    Nomor {meta.short} <span className="text-danger">*</span>
+                                                </label>
+                                                <input
+                                                    id="ref-no"
+                                                    className="form-control form-control-sm"
+                                                    value={form.drawing_no}
+                                                    onChange={(e) => setForm((p) => ({ ...p, drawing_no: e.target.value }))}
+                                                    placeholder={`Masukkan nomor ${meta.short}`}
+                                                    required
+                                                />
+                                            </div>
+                                            <div className="col-md-6">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-title">Drawing Title</label>
+                                                <input
+                                                    id="ref-title"
+                                                    className="form-control form-control-sm"
+                                                    value={form.title}
+                                                    onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                                                    placeholder="Isi Judul Drawing"
+                                                />
+                                            </div>
+                                            <div className="col-md-4">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-area">Plant Area</label>
+                                                <SearchSelect
+                                                    inputId="ref-area"
+                                                    options={areaOptions}
+                                                    value={form.area}
+                                                    onChange={(v) => setForm((p) => ({ ...p, area: v }))}
+                                                    placeholder="Pilih Area"
+                                                    allowCustom
+                                                />
+                                            </div>
+                                            <div className="col-md-4">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-sheet">Sheet</label>
+                                                <input
+                                                    id="ref-sheet"
+                                                    className="form-control form-control-sm"
+                                                    value={form.sheet}
+                                                    onChange={(e) => setForm((p) => ({ ...p, sheet: e.target.value }))}
+                                                />
+                                            </div>
+                                            <div className="col-md-2">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-rev">Revision</label>
+                                                <input
+                                                    id="ref-rev"
+                                                    className="form-control form-control-sm"
+                                                    value={form.rev}
+                                                    onChange={(e) => setForm((p) => ({ ...p, rev: e.target.value }))}
+                                                />
+                                            </div>
+                                            <div className="col-md-2">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-status">Status</label>
+                                                <PcmSelect
+                                                    inputId="ref-status"
+                                                    value={form.status}
+                                                    onChange={(v) => setForm((p) => ({ ...p, status: v }))}
+                                                    options={[
+                                                        { value: 'active', label: 'Active' },
+                                                        { value: 'hold', label: 'Hold' },
+                                                        { value: 'superseded', label: 'Superseded' },
+                                                    ]}
+                                                />
+                                            </div>
                                         </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label" htmlFor="ref-title">Judul Drawing</label>
-                                            <input
-                                                id="ref-title"
-                                                className="form-control"
-                                                value={form.title}
-                                                onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                                                placeholder="Judul atau deskripsi drawing"
-                                            />
-                                        </div>
-                                        <div className="col-md-4">
-                                            <label className="form-label" htmlFor="ref-area">Plant Area</label>
-                                            <SearchSelect
-                                                inputId="ref-area"
-                                                options={areaOptions}
-                                                value={form.area}
-                                                onChange={(v) => setForm((p) => ({ ...p, area: v }))}
-                                                placeholder="Pilih area"
-                                                allowCustom
-                                            />
-                                        </div>
-                                        <div className="col-md-4">
-                                            <label className="form-label" htmlFor="ref-sheet">Sheet</label>
-                                            <input
-                                                id="ref-sheet"
-                                                className="form-control"
-                                                value={form.sheet}
-                                                onChange={(e) => setForm((p) => ({ ...p, sheet: e.target.value }))}
-                                            />
-                                        </div>
-                                        <div className="col-md-2">
-                                            <label className="form-label" htmlFor="ref-rev">Rev</label>
-                                            <input
-                                                id="ref-rev"
-                                                className="form-control"
-                                                value={form.rev}
-                                                onChange={(e) => setForm((p) => ({ ...p, rev: e.target.value }))}
-                                            />
-                                        </div>
-                                        <div className="col-md-2">
-                                            <label className="form-label" htmlFor="ref-status">Status</label>
-                                            <PcmSelect
-                                                inputId="ref-status"
-                                                value={form.status}
-                                                onChange={(v) => setForm((p) => ({ ...p, status: v }))}
-                                                options={[
-                                                    { value: 'active', label: 'Active' },
-                                                    { value: 'hold', label: 'Hold' },
-                                                    { value: 'superseded', label: 'Superseded' },
-                                                ]}
-                                            />
-                                        </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label" htmlFor="ref-dist">Distribusi Kepada</label>
-                                            <input
-                                                id="ref-dist"
-                                                className="form-control"
-                                                value={form.distributed_to}
-                                                onChange={(e) => setForm((p) => ({ ...p, distributed_to: e.target.value }))}
-                                                placeholder="Tim / departemen penerima"
-                                            />
-                                        </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label" htmlFor="ref-date">Tanggal Distribusi</label>
-                                            <input
-                                                id="ref-date"
-                                                type="date"
-                                                className="form-control"
-                                                value={form.distribution_date}
-                                                onChange={(e) => setForm((p) => ({ ...p, distribution_date: e.target.value }))}
-                                            />
-                                        </div>
-                                        <div className="col-12">
-                                            <label className="form-label" htmlFor="ref-file">Berkas PDF / Scan (opsional)</label>
-                                            <input
-                                                id="ref-file"
-                                                type="file"
-                                                className="form-control"
-                                                accept=".pdf,.png,.jpg,.jpeg,.dwg"
-                                                onChange={(e) => setFile(e.target.files?.[0] || null)}
-                                            />
-                                            {editing?.scan_original_name && (
-                                                <div className="pcm-cell-sub mt-1">
-                                                    File saat ini: {editing.scan_original_name} ({formatDateId(editing.updated_at)})
-                                                </div>
-                                            )}
+                                    </div>
+
+                                    <div className="pcm-form-section">
+                                        <div className="pcm-form-section__title mb-2">2. Berkas &amp; Distribusi</div>
+                                        <div className="row g-3">
+                                            <div className="col-md-6">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-dist">Distribution Target</label>
+                                                <input
+                                                    id="ref-dist"
+                                                    className="form-control form-control-sm"
+                                                    value={form.distributed_to}
+                                                    onChange={(e) => setForm((p) => ({ ...p, distributed_to: e.target.value }))}
+                                                    placeholder="Tim / departemen penerima"
+                                                />
+                                            </div>
+                                            <div className="col-md-6">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-date">Distribution Date</label>
+                                                <input
+                                                    id="ref-date"
+                                                    type="date"
+                                                    className="form-control form-control-sm"
+                                                    value={form.distribution_date}
+                                                    onChange={(e) => setForm((p) => ({ ...p, distribution_date: e.target.value }))}
+                                                />
+                                            </div>
+                                            <div className="col-12">
+                                                <label className="form-label pcm-form-label" htmlFor="ref-file">Drawing File (PDF / Scan)</label>
+                                                <input
+                                                    id="ref-file"
+                                                    type="file"
+                                                    className="form-control form-control-sm"
+                                                    accept=".pdf,.png,.jpg,.jpeg,.dwg"
+                                                    onChange={(e) => setFile(e.target.files?.[0] || null)}
+                                                />
+                                                {editing?.scan_original_name && (
+                                                    <div className="pcm-cell-sub mt-1">
+                                                        File saat ini: {editing.scan_original_name} ({formatDateId(editing.updated_at)})
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                                 <div className="modal-footer">
-                                    <button type="button" className="btn btn-outline-secondary" onClick={() => setShowModal(false)}>
+                                    <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={() => setShowModal(false)}>
                                         Batal
                                     </button>
-                                    <button type="submit" className="btn btn-primary" disabled={busy}>
-                                        {busy ? 'Menyimpan...' : 'Simpan'}
+                                    <button type="submit" className="btn btn-primary btn-sm fw-bold" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={busy}>
+                                        {busy ? 'Menyimpan...' : (editing ? 'Simpan Perubahan' : 'Simpan Drawing')}
                                     </button>
                                 </div>
                             </form>

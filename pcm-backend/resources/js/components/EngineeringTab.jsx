@@ -1507,6 +1507,10 @@ export function EngineeringTab({
                     drawings={drawings}
                     systemParameters={systemParameters}
                     activeProjectId={selectedProjectId}
+                    onBack={() => {
+                        setSelectedProjectId(null);
+                        if (onSelectTab) onSelectTab('project_list');
+                    }}
                     onReload={onReload}
                 />
             )}
@@ -1519,6 +1523,10 @@ export function EngineeringTab({
                     drawings={drawings}
                     systemParameters={systemParameters}
                     activeProjectId={selectedProjectId}
+                    onBack={() => {
+                        setSelectedProjectId(null);
+                        if (onSelectTab) onSelectTab('project_list');
+                    }}
                     onReload={onReload}
                 />
             )}

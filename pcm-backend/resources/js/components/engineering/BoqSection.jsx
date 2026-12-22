@@ -6,6 +6,7 @@ import { formatRupiah } from '../../currency';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
 import { EngineeringRates } from './EngineeringRates';
+import { SHOW_ENGINEERING_COST } from './featureFlags';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 
 export function BoqSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
@@ -235,52 +236,56 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                 <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
             )}
 
-            {canEdit && <EngineeringRates projectId={activeProjectId} rows={scopedBoq} onSaved={loadData} />}
+            {SHOW_ENGINEERING_COST && canEdit && <EngineeringRates projectId={activeProjectId} rows={scopedBoq} onSaved={loadData} />}
             {scopedBoq.some((b)=>b.needs_review) && <div className="alert alert-warning">Ada BOQ yang perlu ditinjau setelah perubahan Isometric. Estimasi lama dari Welding Map tidak digabungkan dengan volume ISO.</div>}
-            {/* Summary Metrics - 6 Tiles Simetris */}
+            {/* Summary Metrics */}
             <div className="row g-3 mb-4">
-                <div className="col-6 col-md-2">
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Volume DI</span>
                         <strong className="pcm-tile__value pcm-tile__value--primary">{stats.totalDI.toFixed(1)}</strong>
                         <span className="pcm-tile__unit">Dia-Inch</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2">
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Joints</span>
                         <strong className="pcm-tile__value text-success">{stats.totalJoints}</strong>
                         <span className="pcm-tile__unit">joints</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2">
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Spools</span>
                         <strong className="pcm-tile__value">{stats.totalSpools}</strong>
                         <span className="pcm-tile__unit">spools</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2">
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Weight</span>
                         <strong className="pcm-tile__value text-dark">{stats.totalWeight.toFixed(0)}</strong>
                         <span className="pcm-tile__unit">kg</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Electrode Cost</span>
-                        <strong className="pcm-tile__value text-success">{formatRupiah(stats.totalWeldingCost)}</strong>
-                        <span className="pcm-tile__unit">consumables</span>
-                    </div>
-                </div>
-                <div className="col-6 col-md-2">
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Total BOQ Value</span>
-                        <strong className="pcm-tile__value text-primary">{formatRupiah(stats.totalAmount)}</strong>
-                        <span className="pcm-tile__unit">labor + electrodes</span>
-                    </div>
-                </div>
+                {SHOW_ENGINEERING_COST && (
+                    <>
+                        <div className="col-6 col-md-2">
+                            <div className="pcm-tile">
+                                <span className="pcm-tile__label">Electrode Cost</span>
+                                <strong className="pcm-tile__value text-success">{formatRupiah(stats.totalWeldingCost)}</strong>
+                                <span className="pcm-tile__unit">consumables</span>
+                            </div>
+                        </div>
+                        <div className="col-6 col-md-2">
+                            <div className="pcm-tile">
+                                <span className="pcm-tile__label">Total BOQ Value</span>
+                                <strong className="pcm-tile__value text-primary">{formatRupiah(stats.totalAmount)}</strong>
+                                <span className="pcm-tile__unit">labor + electrodes</span>
+                            </div>
+                        </div>
+                    </>
+                )}
             </div>
 
             {/* Search & Project Filter Toolbar */}
@@ -313,27 +318,27 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
             {/* Table */}
             <div className="pcm-card">
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '820px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '820px' : '680px' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: '22%' }}>Item &amp; Scope</th>
-                                <th className="py-3" style={{ width: '15%' }}>Material &amp; Status</th>
-                                <th className="py-3" style={{ width: '16%' }}>Technical Volume</th>
-                                <th className="py-3" style={{ width: '14%' }}>Material Weight</th>
-                                <th className="py-3" style={{ width: '21%' }}>Contract Value</th>
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '29%' }}>Item &amp; Scope</th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '20%' }}>Material &amp; Status</th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '21%' }}>Technical Volume</th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '14%' : '18%' }}>Material Weight</th>
+                                {SHOW_ENGINEERING_COST && <th className="py-3" style={{ width: '21%' }}>Contract Value</th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '12%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 6 : 5} className="text-center py-4 pcm-cell-sub">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 5 : 4) + (canEdit ? 1 : 0)} className="text-center py-4 pcm-cell-sub">
                                         Memuat data BOQ Engineering...
                                     </td>
                                 </tr>
                             ) : filteredBoq.length === 0 ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 6 : 5} className="text-center py-4 pcm-cell-sub">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 5 : 4) + (canEdit ? 1 : 0)} className="text-center py-4 pcm-cell-sub">
                                         Tidak ada item BOQ yang cocok. Klik "Sinkron dari Welding Map" untuk menghitung otomatis dari joint welding aktif.
                                     </td>
                                 </tr>
@@ -390,15 +395,17 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                 </span>
                                             )}
                                         </td>
-                                        <td>
-                                            <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.9375rem' }}>
-                                                {b.total_amount ? formatRupiah(b.total_amount) : '-'}
-                                            </div>
-                                            <div className="pcm-cell-sub small">
-                                                Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '-'}/DI
-                                                {b.welding_cost_total > 0 && ` · Las: ${formatRupiah(b.welding_cost_total)}`}
-                                            </div>
-                                        </td>
+                                        {SHOW_ENGINEERING_COST && (
+                                            <td>
+                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.9375rem' }}>
+                                                    {b.total_amount ? formatRupiah(b.total_amount) : '-'}
+                                                </div>
+                                                <div className="pcm-cell-sub small">
+                                                    Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '-'}/DI
+                                                    {b.welding_cost_total > 0 && ` · Las: ${formatRupiah(b.welding_cost_total)}`}
+                                                </div>
+                                            </td>
+                                        )}
                                         {canEdit && (
                                             <td className="text-center text-nowrap pcm-action-cell">
                                                 <ActionGroup>
@@ -502,66 +509,70 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                                                 onChange={(e) => setForm({ ...form, weight_kg: parseFloat(e.target.value) || 0 })}
                                             />
                                         </div>
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Rate per DI (Rp)</label>
-                                            <input
-                                                type="number"
-                                                step="1000"
-                                                className="form-control pcm-code"
-                                                placeholder="55000"
-                                                value={form.rate_per_di}
-                                                onChange={(e) => {
-                                                    const r = parseFloat(e.target.value) || 0;
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        rate_per_di: r,
-                                                        total_amount: Math.round(((prev.dia_inch_total || 0) * r) + (prev.welding_cost_total || 0))
-                                                    }));
-                                                }}
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Electrode Cost (Rp)</label>
-                                            <input
-                                                type="number"
-                                                step="100"
-                                                className="form-control pcm-code"
-                                                placeholder="0"
-                                                value={form.welding_cost_total}
-                                                onChange={(e) => {
-                                                    const wc = parseFloat(e.target.value) || 0;
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        welding_cost_total: wc,
-                                                        total_amount: Math.round(((prev.dia_inch_total || 0) * (prev.rate_per_di || 0)) + wc)
-                                                    }));
-                                                }}
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Total Work Value (Rp)</label>
-                                            <input
-                                                type="number"
-                                                step="100"
-                                                className="form-control pcm-code fw-bold text-primary"
-                                                value={Number(form.rate_per_di) > 0
-                                                    ? Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))
-                                                    : (form.total_amount || 0)}
-                                                onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
-                                                readOnly={Number(form.rate_per_di) > 0}
-                                                title={Number(form.rate_per_di) > 0 ? 'Dihitung server: DI × tarif + biaya las' : 'Lump sum tanpa tarif per DI'}
-                                            />
-                                        </div>
-                                        <div className="col-12">
-                                            <div className="p-2.5 rounded d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                                                <div className="small text-muted">
-                                                    Calculation: <span className="font-monospace fw-semibold">{form.dia_inch_total || 0} DI × {formatRupiah(form.rate_per_di || 0)}</span> + Electrode Cost <span className="font-monospace fw-semibold">{formatRupiah(form.welding_cost_total || 0)}</span>
+                                        {SHOW_ENGINEERING_COST && (
+                                            <>
+                                                <div className="col-12 col-md-4">
+                                                    <label className="form-label small fw-bold">Rate per DI (Rp)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="1000"
+                                                        className="form-control pcm-code"
+                                                        placeholder="55000"
+                                                        value={form.rate_per_di}
+                                                        onChange={(e) => {
+                                                            const r = parseFloat(e.target.value) || 0;
+                                                            setForm((prev) => ({
+                                                                ...prev,
+                                                                rate_per_di: r,
+                                                                total_amount: Math.round(((prev.dia_inch_total || 0) * r) + (prev.welding_cost_total || 0))
+                                                            }));
+                                                        }}
+                                                    />
                                                 </div>
-                                                <span className="fw-bolder pcm-code text-primary" style={{ fontSize: '0.95rem' }}>
-                                                    = {formatRupiah(form.total_amount || (((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0)))}
-                                                </span>
-                                            </div>
-                                        </div>
+                                                <div className="col-12 col-md-4">
+                                                    <label className="form-label small fw-bold">Electrode Cost (Rp)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="100"
+                                                        className="form-control pcm-code"
+                                                        placeholder="0"
+                                                        value={form.welding_cost_total}
+                                                        onChange={(e) => {
+                                                            const wc = parseFloat(e.target.value) || 0;
+                                                            setForm((prev) => ({
+                                                                ...prev,
+                                                                welding_cost_total: wc,
+                                                                total_amount: Math.round(((prev.dia_inch_total || 0) * (prev.rate_per_di || 0)) + wc)
+                                                            }));
+                                                        }}
+                                                    />
+                                                </div>
+                                                <div className="col-12 col-md-4">
+                                                    <label className="form-label small fw-bold">Total Work Value (Rp)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="100"
+                                                        className="form-control pcm-code fw-bold text-primary"
+                                                        value={Number(form.rate_per_di) > 0
+                                                            ? Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))
+                                                            : (form.total_amount || 0)}
+                                                        onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
+                                                        readOnly={Number(form.rate_per_di) > 0}
+                                                        title={Number(form.rate_per_di) > 0 ? 'Dihitung server: DI × tarif + biaya las' : 'Lump sum tanpa tarif per DI'}
+                                                    />
+                                                </div>
+                                                <div className="col-12">
+                                                    <div className="p-2.5 rounded d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                                                        <div className="small text-muted">
+                                                            Calculation: <span className="font-monospace fw-semibold">{form.dia_inch_total || 0} DI × {formatRupiah(form.rate_per_di || 0)}</span> + Electrode Cost <span className="font-monospace fw-semibold">{formatRupiah(form.welding_cost_total || 0)}</span>
+                                                        </div>
+                                                        <span className="fw-bolder pcm-code text-primary" style={{ fontSize: '0.95rem' }}>
+                                                            = {formatRupiah(form.total_amount || (((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0)))}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </>
+                                        )}
                                         <div className="col-12 col-md-6">
                                             <label className="form-label small fw-bold">Estimate Status</label>
                                             <PcmSelect

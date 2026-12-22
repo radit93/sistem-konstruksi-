@@ -8,6 +8,7 @@ import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from '
 import { PcmSelect } from '../SearchSelect';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 import { drawingLabel } from '../drawingRef';
+import { SHOW_ENGINEERING_COST } from './featureFlags';
 
 /* Palet warna solid master komponen perpipaan standar industri (R-01, R-29) */
 export const getComponentBadgeStyle = (compType) => {
@@ -42,8 +43,7 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
-    const [filterDrawing, setFilterDrawing] = useState('ALL');
-    const [filterSpool, setFilterSpool] = useState('ALL');
+    const [filterDrawing, setFilterDrawing] = useState('');
     const [filterType, setFilterType] = useState('ALL');
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
@@ -77,6 +77,7 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
         description: 'Pipe Seamless BE ASTM A106 Gr. B',
         size: '4"',
         rating_sch: 'Sch 40',
+        class: '',
         material_spec: 'ASTM A106 Gr. B',
         material_standard_id: '',
         qty: 6.0,
@@ -112,13 +113,12 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
     }, [loadData]);
 
     useEffect(() => {
-        setFilterDrawing('ALL');
-        setFilterSpool('ALL');
+        setFilterDrawing('');
         setFilterType('ALL');
     }, [activeProjectId]);
 
     useEffect(() => {
-        setFilterSpool('ALL');
+        setFilterType('ALL');
     }, [filterDrawing]);
 
     useEffect(() => {
@@ -205,19 +205,29 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
         );
     }, [scopedBom, scopedDrawings]);
 
-    const spoolOptions = useMemo(() => {
-        const source = filterDrawing === 'ALL'
-            ? scopedBom
-            : scopedBom.filter(b => String(b.drawing_id) === String(filterDrawing));
-        return Array.from(new Set(source.map(b => b.spool_no).filter(Boolean))).sort();
-    }, [scopedBom, filterDrawing]);
+    useEffect(() => {
+        if (!drawingOptions.length) {
+            if (filterDrawing !== '') setFilterDrawing('');
+            return;
+        }
+        const stillValid = drawingOptions.some((d) => String(d.id) === String(filterDrawing));
+        if (!stillValid) setFilterDrawing(String(drawingOptions[0].id));
+    }, [drawingOptions, filterDrawing]);
 
-    const typeOptions = useMemo(() => {
-        const source = filterDrawing === 'ALL'
-            ? scopedBom
-            : scopedBom.filter(b => String(b.drawing_id) === String(filterDrawing));
-        return Array.from(new Set(source.map(b => b.component_type).filter(Boolean))).sort();
-    }, [scopedBom, filterDrawing]);
+    const selectedDrawing = useMemo(
+        () => drawingOptions.find((d) => String(d.id) === String(filterDrawing)) || null,
+        [drawingOptions, filterDrawing]
+    );
+
+    // BOM selalu terpisah per satu Isometric Drawing (tidak pernah dicampur).
+    const isoBom = useMemo(
+        () => (filterDrawing ? scopedBom.filter((b) => String(b.drawing_id) === String(filterDrawing)) : []),
+        [scopedBom, filterDrawing]
+    );
+
+    const typeOptions = useMemo(() => (
+        Array.from(new Set(isoBom.map(b => b.component_type).filter(Boolean))).sort()
+    ), [isoBom]);
 
     const bomDrawingOptions = useMemo(() => {
         if (!form.project_id) return drawings;
@@ -226,50 +236,57 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
     }, [drawings, form.project_id]);
 
     const stats = useMemo(() => {
-        const totalItems = scopedBom.length;
-        const totalPipe = scopedBom
+        const totalItems = isoBom.length;
+        const totalPipe = isoBom
             .filter(b => (b.component_type || '').toLowerCase().includes('pipe'))
             .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalFittings = scopedBom
+        const totalFittings = isoBom
             .filter(b => ['elbow', 'tee', 'reducer', 'flange'].some(t => (b.component_type || '').toLowerCase().includes(t)))
             .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalValves = scopedBom
+        const totalValves = isoBom
             .filter(b => (b.component_type || '').toLowerCase().includes('valve'))
             .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalAmount = scopedBom.reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
+        const totalAmount = isoBom.reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
         return { totalItems, totalPipe, totalFittings, totalValves, totalAmount };
-    }, [scopedBom]);
+    }, [isoBom]);
 
     const exportCsvMto = () => {
-        if (scopedBom.length === 0) {
-            alert('Belum ada data BOM untuk diekspor.');
+        if (!selectedDrawing) {
+            alert('Pilih Isometric Drawing terlebih dahulu.');
+            return;
+        }
+        if (isoBom.length === 0) {
+            alert('Belum ada data BOM untuk Isometric ini.');
             return;
         }
 
-        const headers = ['No', 'Spool', 'Type', 'Component Description', 'Size', 'Sch/Rating', 'Material Spec', 'Std Code', 'Qty', 'Unit', 'Weight (kg)', 'Unit Price (IDR)', 'Total Amount (IDR)', 'Tag No'];
-        const rows = scopedBom.map((b) => [
-            b.item_no || '',
-            b.spool_no || '',
-            b.component_type || '',
+        const headers = [
+            'Desc Item', 'Type', 'Size', 'Sch', 'Class', 'Specs', 'Std Code', 'Qty', 'Unit', 'Weight (kg)',
+            ...(SHOW_ENGINEERING_COST ? ['Unit Price (IDR)', 'Total Amount (IDR)'] : []),
+            'Tag No',
+        ];
+        const rows = isoBom.map((b) => [
             `"${(b.description || '').replace(/"/g, '""')}"`,
+            b.component_type || '',
             `"${b.size || ''}"`,
             b.rating_sch || '',
+            b.class || '',
             `"${b.material_spec || ''}"`,
             b.material_standard?.code || '',
             b.qty || 0,
             b.unit || '',
             b.weight_kg != null ? b.weight_kg : '',
-            b.unit_price || 0,
-            b.total_price || 0,
+            ...(SHOW_ENGINEERING_COST ? [b.unit_price || 0, b.total_price || 0] : []),
             b.tag_number || ''
         ]);
 
+        const safeName = String(selectedDrawing.drawing_no || 'ISO').replace(/[^A-Za-z0-9_-]+/g, '_');
         const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.setAttribute('href', url);
-        link.setAttribute('download', `MTO_BOM_${activeProjectId || 'ALL'}_${localDate()}.csv`);
+        link.setAttribute('download', `MTO_BOM_${safeName}_${localDate()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -277,21 +294,17 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
 
     const filteredBom = useMemo(() => {
         const q = search.toLowerCase();
-        return scopedBom.filter(b => {
-            const matchDrawing = filterDrawing === 'ALL' || String(b.drawing_id) === String(filterDrawing);
-            const matchSpool = filterSpool === 'ALL' || b.spool_no === filterSpool;
+        return isoBom.filter(b => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
             const matchSearch = !q ||
                 (b.description || '').toLowerCase().includes(q) ||
                 (b.component_type || '').toLowerCase().includes(q) ||
                 (b.material_spec || '').toLowerCase().includes(q) ||
                 (b.material_standard?.code || '').toLowerCase().includes(q) ||
-                (b.spool_no || '').toLowerCase().includes(q) ||
-                (b.drawing?.drawing_no || '').toLowerCase().includes(q) ||
                 (b.tag_number || '').toLowerCase().includes(q);
-            return matchDrawing && matchSpool && matchType && matchSearch;
+            return matchType && matchSearch;
         });
-    }, [scopedBom, search, filterDrawing, filterSpool, filterType]);
+    }, [isoBom, search, filterType]);
 
     const handleOpenModal = (item = null) => {
         setFormError('');
@@ -304,6 +317,7 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                 description: item.description || '',
                 size: item.size || '4"',
                 rating_sch: item.rating_sch || 'Sch 40',
+                class: item.class || '',
                 material_spec: item.material_spec || 'ASTM A106 Gr. B',
                 material_standard_id: item.material_standard_id || '',
                 qty: item.qty || 1,
@@ -323,6 +337,7 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                 description: 'Pipe Seamless BE ASTM A106 Gr. B',
                 size: '4"',
                 rating_sch: 'Sch 40',
+                class: '',
                 material_spec: 'ASTM A106 Gr. B',
                 material_standard_id: '',
                 qty: 6.0,
@@ -526,48 +541,50 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                 )}
             </div>
 
-            {scopedBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
+            {isoBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
             {deleteError && (
                 <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
             )}
 
-            {/* Metric Summary Cards - 5 Tiles Simetris */}
+            {/* Metric Summary Cards */}
             <div className="row g-3 mb-4">
-                <div className="col-6 col-md-2" style={{ flex: '1 1 20%' }}>
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total BOM Parts</span>
                         <strong className="pcm-tile__value pcm-tile__value--primary">{stats.totalItems}</strong>
                         <span className="pcm-tile__unit">registered items</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2" style={{ flex: '1 1 20%' }}>
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Pipe Length</span>
                         <strong className="pcm-tile__value text-success">{stats.totalPipe.toFixed(1)}</strong>
                         <span className="pcm-tile__unit">meters</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2" style={{ flex: '1 1 20%' }}>
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Fitting &amp; Flange</span>
                         <strong className="pcm-tile__value">{stats.totalFittings}</strong>
                         <span className="pcm-tile__unit">pcs</span>
                     </div>
                 </div>
-                <div className="col-6 col-md-2" style={{ flex: '1 1 20%' }}>
+                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Valve &amp; Accessories</span>
                         <strong className="pcm-tile__value text-dark">{stats.totalValves}</strong>
                         <span className="pcm-tile__unit">units</span>
                     </div>
                 </div>
-                <div className="col-12 col-md-3" style={{ flex: '1 1 20%' }}>
-                    <div className="pcm-tile">
-                        <span className="pcm-tile__label">Total Material Cost</span>
-                        <strong className="pcm-tile__value text-primary">{formatRupiah(stats.totalAmount)}</strong>
-                        <span className="pcm-tile__unit">MTO estimate</span>
+                {SHOW_ENGINEERING_COST && (
+                    <div className="col-12 col-md-3" style={{ flex: '1 1 20%' }}>
+                        <div className="pcm-tile">
+                            <span className="pcm-tile__label">Total Material Cost</span>
+                            <strong className="pcm-tile__value text-primary">{formatRupiah(stats.totalAmount)}</strong>
+                            <span className="pcm-tile__unit">MTO estimate</span>
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
 
             {/* Filter Toolbar */}
@@ -596,38 +613,31 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                         ))}
                     </PcmSelect>
                 )}
-                {/* Filter Isometric Drawing & Sheet */}
+                {/* Filter Isometric Drawing & Sheet (wajib satu ISO, tidak dicampur) */}
                 <PcmSelect
                     value={filterDrawing}
                     onChange={(e) => setFilterDrawing(e.target.value)}
-                    style={{ width: 'auto' }}
+                    style={{ width: 'auto', minWidth: 220 }}
                     aria-label="Filter Isometric Drawing & Sheet"
-                    searchable={false}
+                    searchable
                     menuAlign="right"
-                    menuWidth={320}
+                    menuWidth={340}
+                    disabled={drawingOptions.length === 0}
                 >
-                    <option value="ALL">Isometric Drawing</option>
-                    {drawingOptions.map((d) => {
-                        const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
-                        const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
-                        const sheetLabel = `(${current} of ${total})`;
-                        return (
-                            <option key={d.id} value={d.id}>
-                                {d.drawing_no} {sheetLabel}
-                            </option>
-                        );
-                    })}
-                </PcmSelect>
-                {/* Filter Spool */}
-                <PcmSelect
-                    value={filterSpool}
-                    onChange={(e) => setFilterSpool(e.target.value)}
-                    style={{ width: 'auto' }}
-                    aria-label="Filter Spool"
-                    searchable={false}
-                >
-                    <option value="ALL">Spool</option>
-                    {spoolOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                    {drawingOptions.length === 0 ? (
+                        <option value="">Belum ada Isometric Drawing</option>
+                    ) : (
+                        drawingOptions.map((d) => {
+                            const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
+                            const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
+                            const sheetLabel = `(${current} of ${total})`;
+                            return (
+                                <option key={d.id} value={d.id}>
+                                    {d.drawing_no} {sheetLabel}
+                                </option>
+                            );
+                        })
+                    )}
                 </PcmSelect>
                 {/* Filter Component Type */}
                 <PcmSelect
@@ -644,67 +654,73 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
 
             {/* Table */}
             <div className="pcm-card">
+                {selectedDrawing && (
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
+                        <div className="small text-muted">
+                            Isometric:{' '}
+                            <span className="pcm-code fw-bold text-dark">{drawingLabel(selectedDrawing)}</span>
+                            {selectedDrawing.line_no ? ` · ${selectedDrawing.line_no}` : ''}
+                            {selectedDrawing.title ? ` — ${selectedDrawing.title}` : ''}
+                        </div>
+                        <span className="pcm-cell-sub">{filteredBom.length} item</span>
+                    </div>
+                )}
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '940px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '920px' : '780px' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: '13%' }}>Part &amp; Spool</th>
-                                <th className="py-3" style={{ width: '27%' }}>Component &amp; Description</th>
-                                <th className="py-3" style={{ width: '13%' }}>Dimension (Size/Sch)</th>
-                                <th className="py-3" style={{ width: '15%' }}>Material Spec</th>
-                                <th className="py-3" style={{ width: '14%' }}>Quantity &amp; Weight</th>
-                                <th className="py-3" style={{ width: '18%' }}>Estimated Cost</th>
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '24%' : '29%' }}>Desc Item</th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>Size</th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Sch</th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Class</th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '18%' }}>Specs</th>
+                                <th className="py-3 text-end" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>Qty</th>
+                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}>Estimated Cost</th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}>Aksi</th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 7 : 6} className="text-center py-4 text-muted">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
                                         Memuat data Bill of Materials...
+                                    </td>
+                                </tr>
+                            ) : !selectedDrawing ? (
+                                <tr>
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
+                                        Belum ada Isometric Drawing pada project ini.
                                     </td>
                                 </tr>
                             ) : filteredBom.length === 0 ? (
                                 <tr>
-                                    <td colSpan={canEdit ? 7 : 6} className="text-center py-4 text-muted">
-                                        Tidak ada item BOM yang cocok.
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
+                                        Belum ada item BOM untuk Isometric {drawingLabel(selectedDrawing)}.
                                     </td>
                                 </tr>
                             ) : (
                                 filteredBom.map((b) => (
                                     <tr key={b.id}>
                                         <td className="ps-3">
-                                            <div className="d-flex align-items-center gap-1.5">
-                                                <span className="font-monospace fw-bold text-dark" style={{ fontSize: '0.875rem' }}>
-                                                    #{b.item_no}
-                                                </span>
-                                                <span className="badge bg-light text-dark border font-monospace" style={{ fontSize: '0.6875rem' }}>
-                                                    {b.spool_no || 'SP-01'}
-                                                </span>
-                                            </div>
-                                            {b.drawing?.drawing_no && (
-                                                <div className="text-muted small font-monospace mt-0.5 text-truncate" style={{ maxWidth: '140px' }} title={b.drawing.drawing_no}>
-                                                    {(() => {
-                                                        const d = b.drawing;
-                                                        const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
-                                                        const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
-                                                        return `${d.drawing_no} (${current} of ${total})`;
-                                                    })()}
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td>
                                             <div className="fw-semibold text-dark text-truncate" style={{ maxWidth: '280px' }} title={b.description}>
                                                 {b.description}
                                             </div>
-                                            <div className="d-flex align-items-center gap-1.5 mt-0.5">
+                                            <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
                                                 <span
                                                     className="pcm-chip fw-bold border"
                                                     style={{ ...getComponentBadgeStyle(b.component_type), fontSize: '0.6875rem', padding: '0.15rem 0.5rem' }}
                                                 >
                                                     {b.component_type}
                                                 </span>
-                                                {b.source === 'FITUP_AUTO' ? (
+                                                {b.source === 'ISOMETRIC' ? (
+                                                    <span
+                                                        className="pcm-chip fw-semibold border"
+                                                        style={{ backgroundColor: '#eff6ff', borderColor: '#93c5fd', color: '#1e3a8a', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
+                                                        title="Tersinkron langsung dari Material Isometric"
+                                                    >
+                                                        Isometric
+                                                    </span>
+                                                ) : b.source === 'FITUP_AUTO' ? (
                                                     <span
                                                         className="pcm-chip fw-semibold border"
                                                         style={{ backgroundColor: '#ecfdf5', borderColor: '#6ee7b7', color: '#065f46', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
@@ -721,6 +737,15 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                         Auto
                                                     </span>
                                                 ) : null}
+                                                {b.needs_review && (
+                                                    <span
+                                                        className="pcm-chip fw-semibold border"
+                                                        style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
+                                                        title="Kebutuhan ISO berubah setelah pengeluaran gudang"
+                                                    >
+                                                        Perlu tinjau
+                                                    </span>
+                                                )}
                                                 {b.tag_number && (
                                                     <span className="text-muted small font-monospace">
                                                         Tag: {b.tag_number}
@@ -728,17 +753,18 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 )}
                                             </div>
                                         </td>
-                                        <td>
-                                            <div className="font-monospace fw-bold text-dark" style={{ fontSize: '0.875rem' }}>
-                                                {b.size}
-                                            </div>
-                                            <div className="pcm-cell-sub small">
-                                                {b.rating_sch || '-'}
-                                            </div>
+                                        <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                            {b.size || '-'}
+                                        </td>
+                                        <td className="text-center font-monospace small text-dark text-nowrap">
+                                            {b.rating_sch || <span className="text-muted">-</span>}
+                                        </td>
+                                        <td className="text-center font-monospace small text-dark text-nowrap">
+                                            {b.class || <span className="text-muted">-</span>}
                                         </td>
                                         <td>
                                             <div className="small fw-semibold text-dark text-truncate" style={{ maxWidth: '160px' }} title={b.material_spec}>
-                                                {b.material_spec}
+                                                {b.material_spec || '-'}
                                             </div>
                                             {b.material_standard?.code && (
                                                 <span className="badge bg-light text-muted border font-monospace mt-0.5" style={{ fontSize: '0.6875rem' }}>
@@ -746,9 +772,9 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 </span>
                                             )}
                                         </td>
-                                        <td>
-                                            <div className="fw-bold text-dark pcm-code" style={{ fontSize: '0.875rem' }}>
-                                                {parseFloat(b.qty).toFixed(1)} {b.unit}
+                                        <td className="text-end">
+                                            <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
                                             </div>
                                             {b.weight_kg != null && (
                                                 <div className="pcm-cell-sub small">
@@ -757,16 +783,18 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 </div>
                                             )}
                                         </td>
-                                        <td>
-                                            <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
-                                                {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
-                                            </div>
-                                            {b.unit_price > 0 && (
-                                                <div className="pcm-cell-sub small">
-                                                    @{formatRupiah(b.unit_price)}/{b.unit}
+                                        {SHOW_ENGINEERING_COST && (
+                                            <td className="text-end">
+                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
+                                                    {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
                                                 </div>
-                                            )}
-                                        </td>
+                                                {b.unit_price > 0 && (
+                                                    <div className="pcm-cell-sub small">
+                                                        @{formatRupiah(b.unit_price)}/{b.unit}
+                                                    </div>
+                                                )}
+                                            </td>
+                                        )}
                                         {canEdit && (
                                             <td className="text-center text-nowrap pcm-action-cell">
                                                 <ActionGroup>
@@ -1122,7 +1150,7 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 required
                                             />
                                         </div>
-                                        <div className="col-6 col-md-3">
+                                        <div className="col-6 col-md-2">
                                             <label className="form-label small fw-bold">Size</label>
                                             <input
                                                 type="text"
@@ -1131,8 +1159,8 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 onChange={(e) => setForm({ ...form, size: e.target.value })}
                                             />
                                         </div>
-                                        <div className="col-6 col-md-3">
-                                            <label className="form-label small fw-bold">Rating / Sch</label>
+                                        <div className="col-6 col-md-2">
+                                            <label className="form-label small fw-bold">Sch</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -1140,8 +1168,18 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 onChange={(e) => setForm({ ...form, rating_sch: e.target.value })}
                                             />
                                         </div>
+                                        <div className="col-6 col-md-2">
+                                            <label className="form-label small fw-bold">Class</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                placeholder="Flange/Valve"
+                                                value={form.class}
+                                                onChange={(e) => setForm({ ...form, class: e.target.value })}
+                                            />
+                                        </div>
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Material Spec</label>
+                                            <label className="form-label small fw-bold">Specs</label>
                                             <input
                                                 type="text"
                                                 className="form-control"
@@ -1227,46 +1265,50 @@ export function BomSection({ onOpenDrawing, user, projects = [], drawings = [], 
                                                 onChange={(e) => setForm({ ...form, tag_number: e.target.value })}
                                             />
                                         </div>
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Unit Price (Rp)</label>
-                                            <input
-                                                type="number"
-                                                step="1000"
-                                                className="form-control pcm-code"
-                                                placeholder="0"
-                                                value={form.unit_price}
-                                                onChange={(e) => {
-                                                    const p = parseFloat(e.target.value) || 0;
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        unit_price: p,
-                                                        total_price: Math.round((prev.qty || 0) * p)
-                                                    }));
-                                                }}
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Total Material Cost (Rp)</label>
-                                            <input
-                                                type="number"
-                                                step="100"
-                                                className="form-control pcm-code fw-bold text-primary"
-                                                value={Math.round((form.qty || 0) * (form.unit_price || 0))}
-                                                readOnly
-                                                title="Dihitung server: qty × harga satuan"
-                                            />
-                                        </div>
-                                        {Number(form.unit_price) > 0 && (
-                                            <div className="col-12">
-                                                <div className="p-2.5 rounded d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                                                    <div className="small text-muted">
-                                                        Calculation: <span className="font-monospace fw-semibold">{form.qty || 0} {form.unit} × {formatRupiah(form.unit_price || 0)}</span>
-                                                    </div>
-                                                    <span className="fw-bolder pcm-code text-success" style={{ fontSize: '0.95rem' }}>
-                                                        = {formatRupiah(form.total_price || ((form.qty || 0) * (form.unit_price || 0)))}
-                                                    </span>
+                                        {SHOW_ENGINEERING_COST && (
+                                            <>
+                                                <div className="col-12 col-md-6">
+                                                    <label className="form-label small fw-bold">Unit Price (Rp)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="1000"
+                                                        className="form-control pcm-code"
+                                                        placeholder="0"
+                                                        value={form.unit_price}
+                                                        onChange={(e) => {
+                                                            const p = parseFloat(e.target.value) || 0;
+                                                            setForm((prev) => ({
+                                                                ...prev,
+                                                                unit_price: p,
+                                                                total_price: Math.round((prev.qty || 0) * p)
+                                                            }));
+                                                        }}
+                                                    />
                                                 </div>
-                                            </div>
+                                                <div className="col-12 col-md-6">
+                                                    <label className="form-label small fw-bold">Total Material Cost (Rp)</label>
+                                                    <input
+                                                        type="number"
+                                                        step="100"
+                                                        className="form-control pcm-code fw-bold text-primary"
+                                                        value={Math.round((form.qty || 0) * (form.unit_price || 0))}
+                                                        readOnly
+                                                        title="Dihitung server: qty × harga satuan"
+                                                    />
+                                                </div>
+                                                {Number(form.unit_price) > 0 && (
+                                                    <div className="col-12">
+                                                        <div className="p-2.5 rounded d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                                                            <div className="small text-muted">
+                                                                Calculation: <span className="font-monospace fw-semibold">{form.qty || 0} {form.unit} × {formatRupiah(form.unit_price || 0)}</span>
+                                                            </div>
+                                                            <span className="fw-bolder pcm-code text-success" style={{ fontSize: '0.95rem' }}>
+                                                                = {formatRupiah(form.total_price || ((form.qty || 0) * (form.unit_price || 0)))}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 </div>

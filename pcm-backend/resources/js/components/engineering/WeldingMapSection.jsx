@@ -42,7 +42,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
     const [search, setSearch] = useState('');
     const [drawing, setDrawing] = useState('');
     const [location, setLocation] = useState('');
-    const [sortBy, setSortBy] = useState('iso'); // 'iso' | 'size_asc' | 'size_desc'
+    const [sortBy, setSortBy] = useState('default'); // 'default' | 'size_asc' | 'size_desc'
     const [page, setPage] = useState(1);
 
     const project = projects.find((p) => String(p.id) === String(activeProjectId));
@@ -62,7 +62,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         setSearch('');
         setDrawing('');
         setLocation('');
-        setSortBy('iso');
+        setSortBy('default');
         setPage(1);
 
         const loadMaps = api.get(`/welding-maps?project_id=${activeProjectId}`);
@@ -86,60 +86,56 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         return () => { live = false; };
     }, [activeProjectId, user]);
 
-    const filtered = useMemo(() => {
+    // Filter untuk Tab 1 (Daftar Joint) — bisa difilter pencarian, lokasi, atau klik "Lihat Joint" dari Tab 2
+    const filteredJoints = useMemo(() => {
         const term = search.trim().toLowerCase();
         return maps.filter((m) => (
             (!drawing || String(m.drawing_id) === drawing)
             && (!location || m.location === location)
-            && (!term || [m.iso_drawing_no, m.joint_no, m.line_no, m.spool_no, m.size, m.mat_a_spec, m.mat_b_spec]
+            && (!term || [m.spool_no, m.joint_no, m.joint_type, m.size, m.mat_a_item, m.mat_b_item, m.mat_a_spec, m.mat_b_spec]
                 .some((v) => String(v || '').toLowerCase().includes(term)))
         ));
     }, [maps, drawing, location, search]);
 
-    const sorted = useMemo(() => {
-        const list = [...filtered];
-        const byIsoOrder = (a, b) => (
-            naturalCompare(a.iso_drawing_no || '', b.iso_drawing_no || '')
-            || naturalCompare(a.sheet || '', b.sheet || '')
-            || naturalCompare(a.spool_no || '', b.spool_no || '')
+    const sortedJoints = useMemo(() => {
+        const list = [...filteredJoints];
+        const bySpoolJoint = (a, b) => (
+            naturalCompare(a.spool_no || '', b.spool_no || '')
             || naturalCompare(a.joint_no || '', b.joint_no || '')
+            || ((a.id || 0) - (b.id || 0))
         );
         if (sortBy === 'size_asc' || sortBy === 'size_desc') {
             const dir = sortBy === 'size_desc' ? -1 : 1;
             return list.sort((a, b) => {
                 const diff = sizeSortValue(a.size) - sizeSortValue(b.size);
-                return (diff !== 0 ? diff * dir : 0) || byIsoOrder(a, b);
+                return (diff !== 0 ? diff * dir : 0) || bySpoolJoint(a, b);
             });
         }
-        return list.sort(byIsoOrder);
-    }, [filtered, sortBy]);
+        return list.sort(bySpoolJoint);
+    }, [filteredJoints, sortBy]);
 
-    const isoSizeSummary = useMemo(() => summarizeDiByDrawingAndSize(filtered), [filtered]);
-
-    const sizeTotals = useMemo(() => {
-        const map = new Map();
-        filtered.forEach((m) => {
-            const sz = String(m.size || '').trim() || '-';
-            const entry = map.get(sz) || { size: sz, inch: sizeSortValue(sz), di: 0 };
-            entry.di += Number(m.dia_inch || 0);
-            map.set(sz, entry);
-        });
-        return Array.from(map.values())
-            .map((e) => ({ ...e, di: Math.round(e.di * 100) / 100 }))
-            .sort((a, b) => (a.inch - b.inch) || naturalCompare(a.size, b.size));
-    }, [filtered]);
+    // Filter untuk Tab 2 (Total Joint di setiap ISO)
+    const isoSizeSummary = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        const scoped = maps.filter((m) => (
+            (!drawing || String(m.drawing_id) === drawing)
+            && (!term || [m.iso_drawing_no, m.sheet, m.line_no, m.size]
+                .some((v) => String(v || '').toLowerCase().includes(term)))
+        ));
+        return summarizeDiByDrawingAndSize(scoped);
+    }, [maps, drawing, search]);
 
     const totalActualDi = useMemo(
-        () => Math.round(filtered.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100,
-        [filtered]
+        () => Math.round(filteredJoints.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100,
+        [filteredJoints]
     );
 
-    const specsTdiSummary = useMemo(() => {
+    // Tab 3: Project-wide gabungan semua ISO, dikumpulkan berdasarkan Specs Material
+    const projectSpecsSummary = useMemo(() => {
         const term = search.trim().toLowerCase();
         const scoped = boms.filter((b) => (
-            (!drawing || String(b.drawing_id) === drawing)
-            && (!term || [b.component_type, b.material_spec, b.size, b.rating_sch, b.class]
-                .some((v) => String(v || '').toLowerCase().includes(term)))
+            !term || [b.component_type, b.material_spec, b.size, b.rating_sch, b.class]
+                .some((v) => String(v || '').toLowerCase().includes(term))
         ));
 
         const grouped = new Map();
@@ -169,11 +165,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                     rating_sch: b.rating_sch || '',
                     material_class: b.class || '',
                     unit: b.unit || '',
+                    drawingIds: new Set(),
                     qty: 0,
                     totalDi: 0,
                 });
             }
             const g = grouped.get(key);
+            if (b.drawing_id) g.drawingIds.add(String(b.drawing_id));
             g.qty += calc.qty;
             g.totalDi += calc.totalDi;
         });
@@ -181,6 +179,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         return Array.from(grouped.values())
             .map((g) => ({
                 ...g,
+                isoCount: g.drawingIds.size,
                 qty: Math.round(g.qty * 100) / 100,
                 totalDi: Math.round(g.totalDi * 100) / 100,
             }))
@@ -189,19 +188,19 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 || (sizeSortValue(a.size) - sizeSortValue(b.size))
                 || naturalCompare(a.component_type, b.component_type)
             ));
-    }, [boms, drawing, search]);
+    }, [boms, search]);
 
-    const totalSpecTdi = useMemo(
-        () => Math.round(specsTdiSummary.reduce((n, r) => n + r.totalDi, 0) * 100) / 100,
-        [specsTdiSummary]
+    const totalProjectSpecDi = useMemo(
+        () => Math.round(projectSpecsSummary.reduce((n, r) => n + r.totalDi, 0) * 100) / 100,
+        [projectSpecsSummary]
     );
 
-    const pages = Math.max(1, Math.ceil(sorted.length / 15));
+    const pages = Math.max(1, Math.ceil(sortedJoints.length / 15));
     const safe = Math.min(page, pages);
-    const visible = sorted.slice((safe - 1) * 15, safe * 15);
+    const visibleJoints = sortedJoints.slice((safe - 1) * 15, safe * 15);
 
     const toggleSizeSort = () => {
-        setSortBy((prev) => (prev === 'size_asc' ? 'size_desc' : prev === 'size_desc' ? 'iso' : 'size_asc'));
+        setSortBy((prev) => (prev === 'size_asc' ? 'size_desc' : prev === 'size_desc' ? 'default' : 'size_asc'));
         setPage(1);
     };
 
@@ -215,12 +214,21 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             if (drawing) q.set('drawing_id', drawing);
             if (location) q.set('location', location);
             if (search) q.set('search', search);
-            if (sortBy !== 'iso') q.set('sort', sortBy);
+            if (sortBy !== 'default') q.set('sort', sortBy);
             await api.download(`/projects/${activeProjectId}/welding-map/excel?${q}`, 'Welding_Map.xlsx');
         } catch (e) {
             setError(e.message);
         } finally {
             setBusy(false);
+        }
+    };
+
+    const switchView = (nextView) => {
+        setView(nextView);
+        setSearch('');
+        setPage(1);
+        if (nextView === 'specs') {
+            setDrawing('');
         }
     };
 
@@ -239,7 +247,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 note="Joint berasal dari Isometric. Perubahan dilakukan pada drawing pemiliknya."
             />
 
-            {/* Navigasi 3 Tab Biru-Putih yang Tegas & Jelas */}
+            {/* Navigasi 3 Tab: 1. Joint | 2. Total Joint per ISO | 3. Ringkasan Specs Project */}
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <div className="d-flex flex-wrap align-items-center gap-2" role="tablist" aria-label="Tampilan Welding Map">
                     <button
@@ -247,40 +255,46 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         role="tab"
                         aria-selected={view === 'joints'}
                         style={tabButtonStyle(view === 'joints')}
-                        onClick={() => setView('joints')}
+                        onClick={() => switchView('joints')}
                     >
-                        Daftar Joint ({sorted.length})
+                        Daftar Joint ({sortedJoints.length})
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={view === 'iso'}
                         style={tabButtonStyle(view === 'iso')}
-                        onClick={() => setView('iso')}
+                        onClick={() => switchView('iso')}
                     >
-                        Total DI per Isometric ({isoSizeSummary.length})
+                        Total Joint per ISO ({isoSizeSummary.length})
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={view === 'specs'}
                         style={tabButtonStyle(view === 'specs')}
-                        onClick={() => setView('specs')}
+                        onClick={() => switchView('specs')}
                     >
-                        Total DI per Specs Material ({fmtDi(totalSpecTdi)} DI)
+                        Specs Material Project ({fmtDi(totalProjectSpecDi)} DI)
                     </button>
                 </div>
 
                 <div className="d-flex align-items-center gap-3 pcm-cell-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
                     <span>Total DI Joint: <strong style={{ color: '#0f172a' }}>{fmtDi(totalActualDi)} DI</strong></span>
-                    <span>Total DI Specs: <strong style={{ color: '#1e40af' }}>{fmtDi(totalSpecTdi)} DI</strong></span>
+                    <span>Total DI Specs: <strong style={{ color: '#1e40af' }}>{fmtDi(totalProjectSpecDi)} DI</strong></span>
                 </div>
             </div>
 
-            {/* Filter Toolbar */}
+            {/* Toolbar disesuaikan per tab agar akurat */}
             <div className="pcm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.625rem' }}>
-                <div className="pcm-register-search" style={{ flex: '1 1 180px', minWidth: 160 }}>
-                    <label className="form-label" htmlFor="wm-search">Cari joint, ISO, atau spec</label>
+                <div className="pcm-register-search" style={{ flex: '1 1 200px', minWidth: 180 }}>
+                    <label className="form-label" htmlFor="wm-search">
+                        {view === 'joints'
+                            ? 'Cari spool, joint, atau material'
+                            : view === 'iso'
+                                ? 'Cari Isometric, sheet, atau line'
+                                : 'Cari material atau spec'}
+                    </label>
                     <input
                         id="wm-search"
                         className="form-control"
@@ -289,23 +303,27 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                     />
                 </div>
-                <div style={{ flex: '1 1 180px', minWidth: 160 }}>
-                    <label className="form-label" htmlFor="wm-iso">Isometric / Sheet</label>
-                    <select
-                        id="wm-iso"
-                        className="form-select"
-                        value={drawing}
-                        onChange={(e) => { setDrawing(e.target.value); setPage(1); }}
-                    >
-                        <option value="">Semua Isometric</option>
-                        {projectDrawings.map((d) => (
-                            <option key={d.id} value={d.id}>{d.drawing_no} ({d.sheet || '-'})</option>
-                        ))}
-                    </select>
-                </div>
+
+                {view === 'iso' && (
+                    <div style={{ flex: '1 1 200px', minWidth: 180 }}>
+                        <label className="form-label" htmlFor="wm-iso">Isometric / Sheet</label>
+                        <select
+                            id="wm-iso"
+                            className="form-select"
+                            value={drawing}
+                            onChange={(e) => { setDrawing(e.target.value); setPage(1); }}
+                        >
+                            <option value="">Semua Isometric</option>
+                            {projectDrawings.map((d) => (
+                                <option key={d.id} value={d.id}>{d.drawing_no} ({d.sheet || '-'})</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
                 {view === 'joints' && (
                     <>
-                        <div style={{ flex: '0 1 148px', minWidth: 145 }}>
+                        <div style={{ flex: '0 1 155px', minWidth: 145 }}>
                             <label className="form-label" htmlFor="wm-location">Lokasi</label>
                             <select
                                 id="wm-location"
@@ -318,21 +336,22 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                 <option>Field</option>
                             </select>
                         </div>
-                        <div style={{ flex: '0 1 175px', minWidth: 160 }}>
-                            <label className="form-label" htmlFor="wm-sort">Urutkan</label>
+                        <div style={{ flex: '0 1 185px', minWidth: 170 }}>
+                            <label className="form-label" htmlFor="wm-sort">Urutkan Ukuran</label>
                             <select
                                 id="wm-sort"
                                 className="form-select"
                                 value={sortBy}
                                 onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
                             >
-                                <option value="iso">Sesuai Isometric</option>
+                                <option value="default">Urutan Spool &amp; Joint</option>
                                 <option value="size_asc">Ukuran (Kecil → Besar)</option>
                                 <option value="size_desc">Ukuran (Besar → Kecil)</option>
                             </select>
                         </div>
                     </>
                 )}
+
                 <button
                     type="button"
                     className="btn btn-primary flex-shrink-0"
@@ -345,47 +364,30 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 </button>
             </div>
 
-            {selectedDrawingObj && (
+            {view === 'joints' && selectedDrawingObj && (
                 <div className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 mb-3 rounded-2 bg-white border">
                     <span className="small">
-                        Filter aktif: <strong className="pcm-code">{selectedDrawingObj.drawing_no}</strong> ({selectedDrawingObj.sheet || '-'})
+                        Menampilkan joint untuk Isometric: <strong className="pcm-code">{selectedDrawingObj.drawing_no}</strong> ({selectedDrawingObj.sheet || '-'})
                     </span>
                     <button
                         type="button"
                         className="btn btn-outline-primary btn-sm"
                         onClick={() => { setDrawing(''); setPage(1); }}
                     >
-                        Reset Filter ISO
+                        Tampilkan Semua Joint
                     </button>
                 </div>
             )}
 
             {error && <div role="alert" className="alert alert-danger">{error}</div>}
 
-            {/* VIEW 1: DAFTAR JOINT */}
+            {/* TAB 1: DAFTAR JOINT (Murni Joint, tanpa kolom ISO, Total Dia-Inch rata kiri) */}
             {view === 'joints' && (
                 <div className="pcm-card">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                        <div className="pcm-cell-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                            {sizeTotals.length > 0 ? (
-                                <>
-                                    Per Ukuran:{' '}
-                                    {sizeTotals.map((s, idx) => (
-                                        <span key={s.size}>
-                                            {idx > 0 ? ' · ' : ''}
-                                            <strong style={{ color: '#0f172a' }}>{s.size}</strong> = {fmtDi(s.di)} DI
-                                        </span>
-                                    ))}
-                                </>
-                            ) : 'Belum ada data ukuran'}
-                        </div>
-                        <span className="pcm-cell-sub">Excel mengikuti filter &amp; urutan aktif</span>
-                    </div>
                     <div className="table-responsive">
                         <table className="table pcm-table mb-0">
                             <thead>
                                 <tr>
-                                    <th>Isometric / Sheet</th>
                                     <th>Spool</th>
                                     <th>Joint</th>
                                     <th>Connection</th>
@@ -406,10 +408,10 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             }}
                                             onClick={toggleSizeSort}
                                             title="Urutkan berdasarkan ukuran pipa secara numerik"
-                                            aria-label={`Urutkan Ukuran (${sortBy === 'size_asc' ? 'saat ini kecil ke besar' : sortBy === 'size_desc' ? 'saat ini besar ke kecil' : 'saat ini sesuai isometric'})`}
+                                            aria-label={`Urutkan Ukuran (${sortBy === 'size_asc' ? 'saat ini kecil ke besar' : sortBy === 'size_desc' ? 'saat ini besar ke kecil' : 'saat ini default'})`}
                                         >
                                             <span>Ukuran</span>
-                                            <span aria-hidden="true" style={{ color: sortBy === 'iso' ? '#94a3b8' : '#1e40af' }}>{sortIndicator}</span>
+                                            <span aria-hidden="true" style={{ color: sortBy === 'default' ? '#94a3b8' : '#1e40af' }}>{sortIndicator}</span>
                                         </button>
                                     </th>
                                     <th>Total Dia-Inch</th>
@@ -419,17 +421,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan="8"><span role="status">Memuat Welding Map...</span></td></tr>
-                                ) : !visible.length ? (
-                                    <tr><td colSpan="8">Belum ada joint yang sesuai. Tambahkan joint melalui form Isometric.</td></tr>
-                                ) : visible.map((m) => (
+                                    <tr><td colSpan="7"><span role="status">Memuat Daftar Joint...</span></td></tr>
+                                ) : !visibleJoints.length ? (
+                                    <tr><td colSpan="7">Belum ada joint yang sesuai. Tambahkan joint melalui form Isometric.</td></tr>
+                                ) : visibleJoints.map((m) => (
                                     <tr key={m.id}>
-                                        <td>
-                                            <span className="pcm-code">{m.iso_drawing_no}</span>
-                                            <div className="pcm-cell-sub">{m.sheet || '-'} / {m.line_no || '-'}</div>
-                                        </td>
-                                        <td>{m.spool_no}</td>
-                                        <td>{m.joint_no}</td>
+                                        <td className="fw-medium">{m.spool_no}</td>
+                                        <td className="pcm-code">{m.joint_no}</td>
                                         <td>
                                             {[
                                                 m.mat_a_item ? `${m.mat_a_item}${m.mat_a_class ? ` (${m.mat_a_class})` : ''}` : '-',
@@ -462,16 +460,16 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                             </tbody>
                         </table>
                     </div>
-                    <TablePagination page={safe} totalItems={sorted.length} onPageChange={setPage} />
+                    <TablePagination page={safe} totalItems={sortedJoints.length} onPageChange={setPage} />
                 </div>
             )}
 
-            {/* VIEW 2: TOTAL DI PER ISOMETRIC DIBAGI PER UKURAN */}
+            {/* TAB 2: TOTAL JOINT DI SETIAP ISO */}
             {view === 'iso' && (
                 <div className="pcm-card">
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                        <span className="pcm-cell-sub">Rincian Dia-Inch aktual per Isometric dan ukuran (urut numerik inci)</span>
-                        <span className="pcm-cell-sub">Klik &ldquo;Lihat Joint&rdquo; untuk langsung memfilter Daftar Joint</span>
+                        <span className="pcm-cell-sub">Total joint &amp; Dia-Inch per Isometric dibagi per ukuran</span>
+                        <span className="pcm-cell-sub">Klik &ldquo;Lihat Joint&rdquo; untuk membuka daftar joint ISO terkait</span>
                     </div>
                     <div className="table-responsive">
                         <table className="table pcm-table mb-0">
@@ -480,7 +478,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     <th>Isometric / Sheet</th>
                                     <th>Line No</th>
                                     <th>Rincian per Ukuran</th>
-                                    <th>Joint</th>
+                                    <th>Total Joint</th>
                                     <th>Total Dia-Inch</th>
                                     <th>Aksi</th>
                                 </tr>
@@ -489,7 +487,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                 {loading ? (
                                     <tr><td colSpan="6"><span role="status">Memuat ringkasan Isometric...</span></td></tr>
                                 ) : !isoSizeSummary.length ? (
-                                    <tr><td colSpan="6">Belum ada data joint pada filter aktif.</td></tr>
+                                    <tr><td colSpan="6">Belum ada data Isometric pada filter aktif.</td></tr>
                                 ) : isoSizeSummary.map((row) => (
                                     <tr key={row.key}>
                                         <td>
@@ -501,12 +499,12 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             <div className="d-flex flex-wrap gap-2">
                                                 {row.sizes.map((s) => (
                                                     <span key={s.size} className="pcm-chip pcm-chip--neutral" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                                        <strong>{s.size}</strong>: {fmtDi(s.total_di)} DI ({s.joints}j)
+                                                        <strong>{s.size}</strong>: {fmtDi(s.total_di)} DI ({s.joints} joint)
                                                     </span>
                                                 ))}
                                             </div>
                                         </td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums' }}>{row.total_joints}</td>
+                                        <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>{row.total_joints}</td>
                                         <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af', whiteSpace: 'nowrap' }}>
                                             {fmtDi(row.total_di)} DI
                                         </td>
@@ -531,15 +529,15 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 </div>
             )}
 
-            {/* VIEW 3: TOTAL DI PER SPECS MATERIAL YANG DIGUNAKAN */}
+            {/* TAB 3: GABUNGAN PROJECT BANYAK ISO DIKUMPULKAN PER SPECS */}
             {view === 'specs' && (
                 <div className="pcm-card">
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
                         <span className="pcm-cell-sub">
-                            Total Dia-Inch per material &amp; specs BOM yang digunakan ({specsTdiSummary.length} grup)
+                            Gabungan seluruh Isometric pada project <strong>{project?.name || '-'}</strong>, dikumpulkan per specs material ({projectSpecsSummary.length} grup)
                         </span>
                         <span className="fw-semibold small" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
-                            Total: {fmtDi(totalSpecTdi)} DI
+                            Total Project: {fmtDi(totalProjectSpecDi)} DI
                         </span>
                     </div>
                     <div className="table-responsive">
@@ -549,16 +547,17 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     <th>Material</th>
                                     <th>Specs &amp; Sch / Class</th>
                                     <th>Ukuran</th>
+                                    <th>Dipakai di ISO</th>
                                     <th>Qty</th>
                                     <th>Total Dia-Inch</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan="5"><span role="status">Memuat specs material...</span></td></tr>
-                                ) : !specsTdiSummary.length ? (
-                                    <tr><td colSpan="5">Belum ada specs material pada filter aktif.</td></tr>
-                                ) : specsTdiSummary.map((r) => (
+                                    <tr><td colSpan="6"><span role="status">Memuat specs material project...</span></td></tr>
+                                ) : !projectSpecsSummary.length ? (
+                                    <tr><td colSpan="6">Belum ada specs material pada project ini.</td></tr>
+                                ) : projectSpecsSummary.map((r) => (
                                     <tr key={r.key}>
                                         <td className="fw-medium">{r.component_type}</td>
                                         <td>
@@ -570,6 +569,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             )}
                                         </td>
                                         <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{r.size}</td>
+                                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                            {r.isoCount > 0 ? `${r.isoCount} ISO` : <span className="pcm-cell-sub">BOM Project</span>}
+                                        </td>
                                         <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                                             {r.qty > 0 ? `${fmtQty(r.qty)} ${r.unit}`.trim() : <span className="text-muted">Belum diisi</span>}
                                         </td>

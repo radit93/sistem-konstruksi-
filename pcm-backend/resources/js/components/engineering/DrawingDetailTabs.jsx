@@ -290,7 +290,7 @@ export function DrawingMaterialTab({ detail, loading, error }) {
                         <th className="text-center">Sch</th>
                         <th className="text-center">Class</th>
                         <th>Specs</th>
-                        <th className="text-end">Qty</th>
+                        <th className="text-start">Qty</th>
                         <th>Tag</th>
                     </tr>
                 </thead>
@@ -314,7 +314,7 @@ export function DrawingMaterialTab({ detail, loading, error }) {
                             <td className="text-center pcm-code">{row.rating_sch || '-'}</td>
                             <td className="text-center pcm-code">{row.class || '-'}</td>
                             <td>{row.material_spec || '-'}</td>
-                            <td className="text-end pcm-code text-nowrap">{Number(parseFloat(row.qty || 0).toFixed(2))} {row.unit || ''}</td>
+                            <td className="text-start pcm-code text-nowrap">{Number(parseFloat(row.qty || 0).toFixed(2))} {row.unit || ''}</td>
                             <td className="pcm-code">{row.tag_number || '-'}</td>
                         </tr>
                     ))}

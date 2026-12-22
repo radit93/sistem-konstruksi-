@@ -812,7 +812,7 @@ export function BomSection({
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Sch</th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Class</th>
                                 <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '18%' }}>Specs</th>
-                                <th className="py-3 text-end" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>Qty</th>
+                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>Qty</th>
                                 {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}>Estimated Cost</th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}>Aksi</th>}
                             </tr>
@@ -910,7 +910,7 @@ export function BomSection({
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="text-end">
+                                        <td className="text-start">
                                             <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
                                                 {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
                                             </div>

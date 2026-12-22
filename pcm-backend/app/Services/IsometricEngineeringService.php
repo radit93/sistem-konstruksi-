@@ -83,6 +83,8 @@ class IsometricEngineeringService
             $class = CrudController::hasClassItem($material['component_type'] ?? null)
                 ? (trim((string) ($material['class'] ?? '')) ?: null)
                 : null;
+            $hasQty = array_key_exists('qty', $material) && $material['qty'] !== null && $material['qty'] !== '';
+            $hasUnit = array_key_exists('unit', $material) && trim((string) $material['unit']) !== '';
             $attributes = [
                 'project_id' => $drawing->project_id, 'drawing_id' => $drawing->id,
                 'material_standard_id' => $material['material_standard_id'] ?? null,
@@ -90,11 +92,16 @@ class IsometricEngineeringService
                 'description' => trim($material['component_type'].' '.$material['material_spec'].' '.$material['size']),
                 'size' => $material['size'], 'rating_sch' => $material['schedule'] ?? null,
                 'class' => $class,
-                'qty' => $material['qty'], 'unit' => $material['unit'],
                 'spool_no' => $material['spool_no'] ?? null,
                 'source' => 'ISOMETRIC', 'iso_material_key' => $material['key'],
                 'department_id' => $drawing->department_id,
             ];
+            if ($hasQty) {
+                $attributes['qty'] = $material['qty'];
+            }
+            if ($hasUnit) {
+                $attributes['unit'] = trim((string) $material['unit']);
+            }
             if ($row) {
                 $kept[] = $row->id;
                 $changed = (clone $row)->fill($attributes)->isDirty(array_diff(array_keys($attributes), ['source', 'iso_material_key']));
@@ -105,7 +112,13 @@ class IsometricEngineeringService
                 }
                 $row->fill($attributes)->forceFill(['needs_review' => false])->save();
             } else {
-                $created = BillOfMaterial::create($attributes + ['unit_price' => 0, 'needs_review' => false]);
+                $defaults = [
+                    'qty' => $hasQty ? $material['qty'] : 0,
+                    'unit' => $hasUnit ? trim((string) $material['unit']) : '',
+                    'unit_price' => 0,
+                    'needs_review' => false,
+                ];
+                $created = BillOfMaterial::create($attributes + $defaults);
                 $kept[] = $created->id;
             }
         }

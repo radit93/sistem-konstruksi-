@@ -1523,7 +1523,24 @@ class CrudController extends Controller
 
         $data = $request->all();
         if ($res === 'bill-of-materials' && $obj->iso_material_key) {
-            throw ValidationException::withMessages(['drawing' => 'Ubah material melalui Isometric pemiliknya.']);
+            // Spesifikasi teknis tetap milik Isometric; Qty, Satuan, Tag, dan harga dikelola langsung di BOM.
+            $allowed = ['qty' => true, 'unit' => true, 'tag_number' => true, 'unit_price' => true, 'total_price' => true];
+            $data = array_intersect_key($data, $allowed);
+            if ($data === []) {
+                throw ValidationException::withMessages(['drawing' => 'Ubah spesifikasi material melalui Isometric pemiliknya. Di BOM hanya Qty, Satuan, Tag, dan harga yang dapat diubah.']);
+            }
+            $validated = validator($data, [
+                'qty' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:99999999'],
+                'unit' => ['sometimes', 'required', 'string', 'max:32'],
+                'tag_number' => ['sometimes', 'nullable', 'string', 'max:64'],
+                'unit_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'total_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            ], [
+                'qty.required' => 'Qty wajib diisi.',
+                'qty.gt' => 'Qty harus lebih dari 0.',
+                'unit.required' => 'Satuan wajib dipilih.',
+            ])->validate();
+            $data = $validated;
         }
         if ($res === 'engineering-boqs' && $obj->source === 'ISO') {
             if ($request->input('status') === 'APPROVED' && ($obj->needs_review || $obj->rate_per_di <= 0)) {
@@ -2660,8 +2677,8 @@ class CrudController extends Controller
             'materials.*.material_group' => ['required', 'string', 'max:64'],
             'materials.*.category' => ['nullable', 'string', 'max:64'],
             'materials.*.spool_no' => ['nullable', 'string', 'max:64'],
-            'materials.*.qty' => ['required', 'numeric', 'gt:0', 'max:99999999'],
-            'materials.*.unit' => ['required', 'string', 'max:32'],
+            'materials.*.qty' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
+            'materials.*.unit' => ['nullable', 'string', 'max:32'],
             'joints.*.mat_a_item' => $text, 'joints.*.mat_a_group' => $text, 'joints.*.mat_a_category' => $text,
             'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text, 'joints.*.mat_a_class' => $text,
             'joints.*.mat_b_item' => $text, 'joints.*.mat_b_group' => $text, 'joints.*.mat_b_category' => $text,

@@ -4,20 +4,10 @@ import { buildFlangeClassOptions, hasClassItem, newSheetKey, normalizeSpool, wit
 import { QuickMasterDialog } from './QuickMasterDialog';
 import { naturalCompare, parseInch } from './materialCascade';
 
-const FALLBACK_UNITS = ['Box', 'Drum', 'Kilogram', 'Meter', 'Pieces', 'Set'];
-
 const matchOption = (raw, options) => {
     const text = String(raw || '').trim().toLowerCase();
     if (!text) return '';
     return options.find((opt) => String(opt.value || '').trim().toLowerCase() === text)?.value || '';
-};
-
-const defaultUnitForCategory = (category, unitOptions) => {
-    const c = String(category || '').toLowerCase();
-    let preferred = 'Pieces';
-    if (c.includes('pipe')) preferred = 'Meter';
-    else if (c.includes('gasket') || c.includes('fastener') || c.includes('bolt')) preferred = 'Set';
-    return matchOption(preferred, unitOptions) || unitOptions[0]?.value || preferred;
 };
 
 const rowSignature = (item) => [
@@ -112,14 +102,6 @@ export function IsometricMaterials({
 
     const flangeClasses = useMemo(() => buildFlangeClassOptions(systemParameters), [systemParameters]);
 
-    const unitOptions = useMemo(() => {
-        const fromParam = (systemParameters || [])
-            .filter((p) => p.category === 'material_unit' && p.is_active !== false && p.is_active !== 0)
-            .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
-            .map((p) => ({ value: p.name, label: p.name }));
-        return fromParam.length ? fromParam : FALLBACK_UNITS.map((u) => ({ value: u, label: u }));
-    }, [systemParameters]);
-
     const mergedSpools = useMemo(() => (
         Array.from(new Set([
             ...(spoolOptions || []),
@@ -150,7 +132,6 @@ export function IsometricMaterials({
             material_group: std.material_group || 'Carbon Steel',
             schedule: autoSchedule || currentItem.schedule || '',
             class: isClassed ? matchOption(std.class, flangeClasses) : '',
-            unit: currentItem.unit || defaultUnitForCategory(std.category, unitOptions),
         });
     };
 
@@ -164,13 +145,11 @@ export function IsometricMaterials({
         size: '',
         schedule: '',
         class: '',
-        qty: '',
-        unit: '',
         spool_no: '',
     }]);
 
     const duplicateRow = (item) => {
-        const copy = { ...item, key: newSheetKey(), bom_id: undefined };
+        const copy = { ...item, key: newSheetKey(), bom_id: undefined, qty: undefined, unit: undefined };
         setItems((rows) => {
             const idx = rows.findIndex((r) => r.key === item.key);
             if (idx === -1) return [...rows, copy];
@@ -201,12 +180,12 @@ export function IsometricMaterials({
         <section className="pcm-form-section mt-4">
             <div className="pcm-form-section__title">4. Material Isometric</div>
             <p className="pcm-cell-sub mb-3">
-                Pilih dari Master Material &amp; Diameter untuk mencegah salah ketik. Data otomatis sinkron ke BOM dan pilihan joint.
+                Pilih dari Master Material &amp; Diameter untuk mencegah salah ketik. Qty &amp; satuan wajib diisi di menu <strong>Bill of Materials</strong>.
             </p>
 
             {duplicateKeys.size > 0 && (
                 <div className="alert alert-warning py-2 small mb-3" role="status">
-                    Ada item material yang identik (komponen, spec, size, sch, class, dan spool sama). Sebaiknya gabungkan jumlahnya (Qty) di satu baris.
+                    Ada item material yang identik (komponen, spec, size, sch, class, dan spool sama). Hapus salah satu agar tidak ganda di BOM.
                 </div>
             )}
 
@@ -277,7 +256,7 @@ export function IsometricMaterials({
 
                                 <div className="p-3">
                                     <div className="row g-3">
-                                        <div className="col-12 col-md-6">
+                                        <div className="col-12">
                                             <FieldLabel
                                                 htmlFor={`${item.key}-std`}
                                                 label="Material Standard"
@@ -304,35 +283,6 @@ export function IsometricMaterials({
                                             {!item.material_standard_id && !metaSummary && (
                                                 <input type="text" className="visually-hidden" required value="" onChange={() => {}} aria-hidden="true" tabIndex={-1} />
                                             )}
-                                        </div>
-
-                                        <div className="col-6 col-md-3">
-                                            <FieldLabel htmlFor={`${item.key}-qty`} label="Qty" required />
-                                            <input
-                                                id={`${item.key}-qty`}
-                                                className="form-control pcm-code"
-                                                type="number"
-                                                min="0.01"
-                                                step="0.01"
-                                                aria-label={`Jumlah item ${index + 1}`}
-                                                placeholder="Isi Qty"
-                                                value={item.qty ?? ''}
-                                                onChange={(e) => update(item.key, { qty: e.target.value })}
-                                                required
-                                            />
-                                        </div>
-
-                                        <div className="col-6 col-md-3">
-                                            <FieldLabel htmlFor={`${item.key}-unit`} label="Satuan" required />
-                                            <SearchSelect
-                                                inputId={`${item.key}-unit`}
-                                                value={item.unit || ''}
-                                                options={withCurrent(unitOptions, item.unit)}
-                                                ariaLabel={`Satuan item ${index + 1}`}
-                                                placeholder="Pilih Satuan"
-                                                emptyText="Belum ada di Master Parameter > Satuan Material"
-                                                onChange={(val) => update(item.key, { unit: val || '' })}
-                                            />
                                         </div>
 
                                         <div className="col-6 col-md-3">

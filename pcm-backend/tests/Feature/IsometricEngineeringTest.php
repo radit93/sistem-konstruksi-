@@ -85,4 +85,40 @@ class IsometricEngineeringTest extends TestCase
             DB::rollBack();
         }
     }
+
+    public function test_iso_without_qty_and_unit_leaves_bom_to_be_filled_and_preserves_it_on_resave(): void
+    {
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create(['role' => 'superadmin']), 'sanctum');
+            $project = Project::create(['name' => 'ISO Qty In BOM']);
+            $drawing = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'ISO-QTY-BOM', 'sheet' => '1 of 1']);
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $pipe = ['key' => 'p-noqty', 'component_type' => 'Pipe', 'material_spec' => 'ASTM A106 Gr. B', 'size' => '4"', 'schedule' => 'Sch 40', 'material_group' => 'Carbon Steel'];
+            $this->putJson($url, ['materials' => [$pipe], 'joints' => []])->assertOk();
+
+            $bom = BillOfMaterial::where('drawing_id', $drawing->id)->where('iso_material_key', 'p-noqty')->sole();
+            $this->assertEquals(0, (float) $bom->qty);
+            $this->assertSame('', $bom->unit);
+
+            // Engineer fills Qty & Unit in BOM.
+            $this->putJson("/api/bill-of-materials/{$bom->id}", [
+                'qty' => 12.5,
+                'unit' => 'Meter',
+            ])->assertOk();
+            $this->assertEquals(12.5, (float) $bom->fresh()->qty);
+            $this->assertSame('Meter', $bom->fresh()->unit);
+
+            // Re-saving Isometric without qty/unit preserves BOM qty/unit.
+            $pipe['schedule'] = 'Sch 80';
+            $this->putJson($url, ['materials' => [$pipe], 'joints' => []])->assertOk();
+            $fresh = $bom->fresh();
+            $this->assertSame('Sch 80', $fresh->rating_sch);
+            $this->assertEquals(12.5, (float) $fresh->qty);
+            $this->assertSame('Meter', $fresh->unit);
+        } finally {
+            DB::rollBack();
+        }
+    }
 }

@@ -418,8 +418,8 @@ export function BomSection({
                 class: item.class || '',
                 material_spec: item.material_spec || 'ASTM A106 Gr. B',
                 material_standard_id: item.material_standard_id || '',
-                qty: item.qty || 1,
-                unit: item.unit || 'meter',
+                qty: item.qty !== null && item.qty !== undefined && Number(item.qty) > 0 ? item.qty : '',
+                unit: item.unit || '',
                 unit_price: item.unit_price || 0,
                 total_price: item.total_price || 0,
                 tag_number: item.tag_number || '',
@@ -513,16 +513,37 @@ export function BomSection({
             setFormError('Size (NPS) wajib dipilih.');
             return;
         }
+        const parsedQty = parseFloat(form.qty);
+        if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+            setFormError('Qty wajib diisi dan lebih dari 0.');
+            return;
+        }
+        if (!String(form.unit || '').trim()) {
+            setFormError('Satuan wajib dipilih.');
+            return;
+        }
 
-        const payload = {
-            ...form,
-            description: computedDesc,
-            class: hasClassItem(form.component_type) ? (form.class || null) : null,
-            total_price: form.total_price || Math.round((form.qty || 0) * (form.unit_price || 0)),
-            material_standard_id: form.material_standard_id || null,
-            drawing_id: form.drawing_id || null,
-            project_id: form.project_id || null,
-        };
+        const payload = editingItem?.iso_material_key
+            ? {
+                qty: parsedQty,
+                unit: String(form.unit).trim(),
+                tag_number: form.tag_number || null,
+                ...(SHOW_ENGINEERING_COST ? {
+                    unit_price: form.unit_price || 0,
+                    total_price: form.total_price || Math.round(parsedQty * (form.unit_price || 0)),
+                } : {}),
+            }
+            : {
+                ...form,
+                qty: parsedQty,
+                unit: String(form.unit).trim(),
+                description: computedDesc,
+                class: hasClassItem(form.component_type) ? (form.class || null) : null,
+                total_price: form.total_price || Math.round(parsedQty * (form.unit_price || 0)),
+                material_standard_id: form.material_standard_id || null,
+                drawing_id: form.drawing_id || null,
+                project_id: form.project_id || null,
+            };
 
         setFormLoading(true);
         try {
@@ -680,6 +701,14 @@ export function BomSection({
             </div>
 
             {isoBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
+            {(() => {
+                const pendingCount = isoBom.filter((b) => Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()).length;
+                return pendingCount > 0 ? (
+                    <div className="alert alert-warning py-2 small mb-3" role="status">
+                        Ada <strong>{pendingCount} item</strong> dari Isometric yang <strong>Qty &amp; Satuannya belum diisi</strong>. Klik ikon edit pada baris terkait untuk melengkapi.
+                    </div>
+                ) : null;
+            })()}
             {deleteError && (
                 <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
             )}
@@ -911,9 +940,21 @@ export function BomSection({
                                             )}
                                         </td>
                                         <td className="text-start">
-                                            <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
-                                                {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
-                                            </div>
+                                            {(Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()) ? (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm fw-semibold border py-0 px-2"
+                                                    style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.75rem' }}
+                                                    onClick={() => handleOpenModal(b)}
+                                                    disabled={!canEdit}
+                                                >
+                                                    Isi Qty
+                                                </button>
+                                            ) : (
+                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                    {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
+                                                </div>
+                                            )}
                                             {b.weight_kg != null && (
                                                 <div className="pcm-cell-sub small">
                                                     {parseFloat(b.weight_kg).toFixed(1)} kg
@@ -936,7 +977,7 @@ export function BomSection({
                                         {canEdit && (
                                             <td className="text-center text-nowrap pcm-action-cell">
                                                 <ActionGroup>
-                                                    {b.iso_material_key ? <button type="button" className="btn btn-outline-primary" onClick={() => onOpenDrawing?.(scopedDrawings.find((d) => d.id === b.drawing_id))}>Buka ISO</button> : <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />}
+                                                    <EditAction onClick={() => handleOpenModal(b)} title={b.iso_material_key ? 'Isi Qty & Satuan / Ubah' : 'Ubah'} />
                                                     {!b.iso_material_key && <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />}
                                                 </ActionGroup>
                                             </td>
@@ -1189,7 +1230,7 @@ export function BomSection({
                             <form onSubmit={handleSave}>
                                 <div className="modal-header">
                                     <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Ubah Item BOM' : 'Tambah Item BOM Baru'}
+                                        {editingItem?.iso_material_key ? 'Isi Qty & Satuan BOM' : (editingItem ? 'Ubah Item BOM' : 'Tambah Item BOM Baru')}
                                     </h5>
                                     <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
                                 </div>
@@ -1197,11 +1238,17 @@ export function BomSection({
                                     {formError && (
                                         <div className="alert alert-danger py-2 small mb-3">{formError}</div>
                                     )}
+                                    {editingItem?.iso_material_key && (
+                                        <div className="alert alert-info py-2 small mb-3">
+                                            Spesifikasi teknis (Material, Size, Schedule, Class) terkunci mengikuti Isometric. Lengkapi <strong>Qty</strong>, <strong>Satuan</strong>, dan <strong>Tag Number</strong> di bawah ini.
+                                        </div>
+                                    )}
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
                                             <label className="form-label pcm-form-label mb-1">Project</label>
                                             <PcmSelect
                                                 value={form.project_id}
+                                                disabled={Boolean(editingItem?.iso_material_key)}
                                                 onChange={(e) => setForm({
                                                     ...form,
                                                     project_id: e.target.value,
@@ -1218,6 +1265,7 @@ export function BomSection({
                                             <label className="form-label pcm-form-label mb-1">Drawing Isometrik</label>
                                             <PcmSelect
                                                 value={form.drawing_id}
+                                                disabled={Boolean(editingItem?.iso_material_key)}
                                                 onChange={(e) => setForm({ ...form, drawing_id: e.target.value })}
                                             >
                                                 <option value="">Tanpa drawing</option>
@@ -1234,7 +1282,7 @@ export function BomSection({
                                                 <label className="form-label pcm-form-label mb-0" htmlFor="bom-std">
                                                     Material Standard <span className="text-danger">*</span>
                                                 </label>
-                                                {canEdit && (
+                                                {canEdit && !editingItem?.iso_material_key && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-link p-0 fw-semibold text-decoration-none"
@@ -1249,6 +1297,7 @@ export function BomSection({
                                                 inputId="bom-std"
                                                 value={form.material_standard_id ? String(form.material_standard_id) : ''}
                                                 options={standardOptions}
+                                                disabled={Boolean(editingItem?.iso_material_key)}
                                                 ariaLabel="Material Standard BOM"
                                                 placeholder="Cari atau Pilih Material Standard"
                                                 emptyText={canEdit ? 'Belum ada di master. Klik + Baru di atas.' : 'Tidak ada di Master Material'}
@@ -1304,7 +1353,7 @@ export function BomSection({
                                                 <label className="form-label pcm-form-label mb-0" htmlFor="bom-size">
                                                     Size (NPS) <span className="text-danger">*</span>
                                                 </label>
-                                                {canEdit && (
+                                                {canEdit && !editingItem?.iso_material_key && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-link p-0 fw-semibold text-decoration-none"
@@ -1319,6 +1368,7 @@ export function BomSection({
                                                 inputId="bom-size"
                                                 value={form.size || ''}
                                                 options={withCurrent(sizeOptions, form.size)}
+                                                disabled={Boolean(editingItem?.iso_material_key)}
                                                 ariaLabel="Size BOM"
                                                 placeholder="Pilih Size"
                                                 emptyText={canEdit ? 'Klik + Baru untuk tambah Size' : 'Belum ada di Master Diameter'}
@@ -1338,7 +1388,7 @@ export function BomSection({
                                                 <label className="form-label pcm-form-label mb-0" htmlFor="bom-sch">
                                                     Schedule
                                                 </label>
-                                                {canEdit && (
+                                                {canEdit && !editingItem?.iso_material_key && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-link p-0 fw-semibold text-decoration-none"
@@ -1355,6 +1405,7 @@ export function BomSection({
                                                 inputId="bom-sch"
                                                 value={form.rating_sch || ''}
                                                 options={withCurrent(schedulesForSize(form.size), form.rating_sch)}
+                                                disabled={Boolean(editingItem?.iso_material_key)}
                                                 ariaLabel="Schedule BOM"
                                                 placeholder="Pilih Schedule"
                                                 emptyText={canEdit && form.size ? 'Klik + Baru untuk tambah Schedule' : 'Pilih Size dulu'}
@@ -1369,6 +1420,7 @@ export function BomSection({
                                                     inputId="bom-class"
                                                     value={form.class || ''}
                                                     options={withCurrent(flangeClasses, form.class)}
+                                                    disabled={Boolean(editingItem?.iso_material_key)}
                                                     ariaLabel="Class BOM"
                                                     placeholder="Pilih Class"
                                                     emptyText="Belum ada di Master Parameter > Class Flange / Valve"

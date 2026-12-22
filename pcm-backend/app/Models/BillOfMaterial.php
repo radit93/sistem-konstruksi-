@@ -21,6 +21,7 @@ class BillOfMaterial extends Model
         'description',
         'size',
         'rating_sch',
+        'class',
         'material_spec',
         'qty',
         'unit',

@@ -20,7 +20,11 @@ import { DocumentControlSection } from './engineering/DocumentControlSection';
 import { FilePreviewModal } from './engineering/FilePreviewModal';
 import {
     useDrawingDetail,
+    DrawingDetailTabbar,
     DrawingSummaryExtra,
+    DrawingJointsTab,
+    DrawingMaterialTab,
+    DrawingDocumentsTab,
 } from './engineering/DrawingDetailTabs';
 import { DrawingJointSheet, jointSheetPayload, newSheetKey, validateJointRows } from './engineering/DrawingJointSheet';
 import {
@@ -369,8 +373,10 @@ export function EngineeringTab({
     // Modal Drawing
     const [showDrawingModal, setShowDrawingModal] = useState(false);
     const [selectedDrawing, setSelectedDrawing] = useState(null);
-    // Modal detail isometrik: data terkait dari /drawings/{id}/detail.
+    // Modal detail isometrik: tab aktif + data terkait dari /drawings/{id}/detail.
+    const [detailTab, setDetailTab] = useState('summary');
     const drawingDetail = useDrawingDetail(selectedDrawing?.id);
+    useEffect(() => { setDetailTab('summary'); }, [selectedDrawing?.id]);
 
     // Modal Fit-Up Specs Terpisah (setelah drawing dibuat)
     const [fitupModalDrawing, setFitupModalDrawing] = useState(null);
@@ -404,13 +410,30 @@ export function EngineeringTab({
         setJointRowsLoading(true);
         try {
             const [rows, drawingData, bom] = await Promise.all([api.get(`/drawings/${drawingId}/joint-sheet`), api.get(`/drawings/${drawingId}`), api.get(`/bill-of-materials?drawing_id=${drawingId}`)]);
-            const materials = drawingData.material_items ?? bom.map((b) => ({key:`bom-${b.id}`,bom_id:b.id,material_standard_id:b.material_standard_id,component_type:b.component_type,category:b.component_type,material_spec:b.material_spec,material_group:b.materialStandard?.material_group || b.material_standard?.material_group || '',size:b.size,schedule:b.rating_sch,qty:b.qty,unit:b.unit,spool_no:b.spool_no}));
+            const rowList = Array.isArray(rows) ? rows : [];
+            const findJointClass = (b) => {
+                for (const r of rowList) {
+                    for (const side of ['a', 'b']) {
+                        if (r[`mat_${side}_item`] === b.component_type && r[`mat_${side}_spec`] === b.material_spec && r[`mat_${side}_size`] === b.size && r[`mat_${side}_class`]) {
+                            return r[`mat_${side}_class`];
+                        }
+                    }
+                }
+                return '';
+            };
+            const materials = drawingData.material_items ?? bom.map((b) => ({key:`bom-${b.id}`,bom_id:b.id,material_standard_id:b.material_standard_id,component_type:b.component_type,category:b.component_type,material_spec:b.material_spec,material_group:b.materialStandard?.material_group || b.material_standard?.material_group || '',size:b.size,schedule:b.rating_sch,class:b.class || findJointClass(b),qty:b.qty,unit:b.unit,spool_no:b.spool_no}));
             if (requestId !== jointSheetRequest.current) return;
             setSheetReady(true);
             setIsoMaterials(materials);
-            setJointRows((Array.isArray(rows) ? rows : []).map((row) => {
+            setJointRows(rowList.map((row) => {
                 const clean = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? '']));
-                ['a','b'].forEach((side) => { if(!clean[`mat_${side}_key`]) clean[`mat_${side}_key`] = materials.find((m) => m.component_type === clean[`mat_${side}_item`] && m.material_spec === clean[`mat_${side}_spec`] && m.size === clean[`mat_${side}_size`])?.key || ''; });
+                ['a','b'].forEach((side) => {
+                    if (!clean[`mat_${side}_key`]) {
+                        const same = materials.filter((m) => m.component_type === clean[`mat_${side}_item`] && m.material_spec === clean[`mat_${side}_spec`] && m.size === clean[`mat_${side}_size`]);
+                        const exact = same.find((m) => (m.class || '') === (clean[`mat_${side}_class`] || ''));
+                        clean[`mat_${side}_key`] = (exact || same[0])?.key || '';
+                    }
+                });
                 return { ...clean, _key: newSheetKey(), id: row.id, joint_locked: Boolean(row.joint_locked), collapsed: true };
             }));
         } catch (err) {
@@ -1786,7 +1809,19 @@ export function EngineeringTab({
                                     </div>
                                 </div>
 
-                                <IsometricMaterials items={isoMaterials} setItems={setIsoMaterials} standards={materialStandards} loading={jointRowsLoading} />
+                                <IsometricMaterials
+                                    items={isoMaterials}
+                                    setItems={setIsoMaterials}
+                                    standards={materialStandards}
+                                    pipeStandards={pipeStandards}
+                                    systemParameters={systemParameters}
+                                    spoolOptions={Array.from(new Set(jointRows.map((r) => r.spool_no).filter(Boolean)))}
+                                    canAddMaster={canEdit}
+                                    onMasterAdded={(kind, saved) => (kind === 'material'
+                                        ? setMaterialStandards((prev) => [...prev, saved])
+                                        : setPipeStandards((prev) => [...prev, saved]))}
+                                    loading={jointRowsLoading}
+                                />
                                 <DrawingJointSheet
                                     isoMaterials={isoMaterials}
                                     rows={jointRows}
@@ -2054,6 +2089,11 @@ export function EngineeringTab({
                             </div>
 
                             <div className="modal-body">
+                                <DrawingDetailTabbar active={detailTab} onChange={setDetailTab} detail={drawingDetail.detail} />
+                                {detailTab === 'joints' && <DrawingJointsTab {...drawingDetail} />}
+                                {detailTab === 'material' && <DrawingMaterialTab {...drawingDetail} />}
+                                {detailTab === 'documents' && <DrawingDocumentsTab {...drawingDetail} />}
+                                {detailTab === 'summary' && (<>
                                 <div className="pcm-form-section__title mb-2">Identitas Drawing</div>
                                 <div className="row g-3">
                                     {/* Baris 1: Identitas Pokok & Lokasi (3 Kolom) */}
@@ -2153,6 +2193,7 @@ export function EngineeringTab({
                                         </button>
                                     )}
                                 </div>
+                                </>)}
                             </div>
 
                             <div className="modal-footer d-flex justify-content-end gap-2">

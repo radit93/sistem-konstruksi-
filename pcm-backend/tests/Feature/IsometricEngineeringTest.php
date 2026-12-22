@@ -6,6 +6,7 @@ use App\Models\BillOfMaterial;
 use App\Models\Drawing;
 use App\Models\EngineeringBoq;
 use App\Models\Project;
+use App\Models\SystemParameter;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -35,6 +36,51 @@ class IsometricEngineeringTest extends TestCase
             $saved[0]['mat_a_key'] = 'from-another-iso';
             $this->putJson($url, ['materials' => [$material], 'joints' => $saved])->assertUnprocessable();
             $this->assertSame('pipe-1', $drawing->fresh()->material_items[0]['key']);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    public function test_iso_material_qty_and_flange_class_sync_directly_to_bom_and_detail(): void
+    {
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create(['role' => 'superadmin']), 'sanctum');
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'flange_class', 'name' => 'Class 150'],
+                ['code' => 'CL150-ISO', 'is_active' => true]
+            );
+            $project = Project::create(['name' => 'ISO BOM Class']);
+            $drawing = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'ISO-BOM-CLASS', 'sheet' => '1 of 1']);
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $pipe = ['key' => 'p1', 'component_type' => 'Pipe', 'material_spec' => 'ASTM A106 Gr. B', 'size' => '4"', 'schedule' => 'Sch 40', 'class' => 'Class 150', 'material_group' => 'Carbon Steel', 'qty' => 6, 'unit' => 'meter'];
+            $flange = ['key' => 'f1', 'component_type' => 'Flange', 'material_spec' => 'ASTM A105', 'size' => '4"', 'schedule' => 'Sch 40', 'class' => 'Class 150', 'material_group' => 'Carbon Steel', 'qty' => 2, 'unit' => 'pcs'];
+
+            // Invalid class rejected even without joints.
+            $bad = $flange;
+            $bad['class'] = 'Class 9999';
+            $this->putJson($url, ['materials' => [$bad], 'joints' => []])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('materials.0.class');
+
+            $this->putJson($url, ['materials' => [$pipe, $flange], 'joints' => []])->assertOk();
+            $bomPipe = BillOfMaterial::where('drawing_id', $drawing->id)->where('iso_material_key', 'p1')->sole();
+            $bomFlange = BillOfMaterial::where('drawing_id', $drawing->id)->where('iso_material_key', 'f1')->sole();
+            $this->assertNull($bomPipe->class);
+            $this->assertSame('Sch 40', $bomPipe->rating_sch);
+            $this->assertEquals(6, (float) $bomPipe->qty);
+            $this->assertSame('Class 150', $bomFlange->class);
+            $this->assertEquals(2, (float) $bomFlange->qty);
+
+            // Editing qty in ISO updates BOM directly.
+            $flange['qty'] = 4.5;
+            $this->putJson($url, ['materials' => [$pipe, $flange], 'joints' => []])->assertOk();
+            $this->assertEquals(4.5, (float) $bomFlange->fresh()->qty);
+
+            $this->getJson("/api/drawings/{$drawing->id}/detail")
+                ->assertOk()
+                ->assertJsonFragment(['component_type' => 'Flange', 'class' => 'Class 150', 'rating_sch' => 'Sch 40', 'material_spec' => 'ASTM A105']);
         } finally {
             DB::rollBack();
         }

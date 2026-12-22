@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\CrudController;
 use App\Models\BillOfMaterial;
 use App\Models\Drawing;
 use App\Models\EngineeringBoq;
@@ -79,12 +80,16 @@ class IsometricEngineeringService
                     throw ValidationException::withMessages(['materials' => 'Material BOM bukan milik Isometric ini. Muat ulang form.']);
                 }
             }
+            $class = CrudController::hasClassItem($material['component_type'] ?? null)
+                ? (trim((string) ($material['class'] ?? '')) ?: null)
+                : null;
             $attributes = [
                 'project_id' => $drawing->project_id, 'drawing_id' => $drawing->id,
                 'material_standard_id' => $material['material_standard_id'] ?? null,
                 'component_type' => $material['component_type'], 'material_spec' => $material['material_spec'],
                 'description' => trim($material['component_type'].' '.$material['material_spec'].' '.$material['size']),
                 'size' => $material['size'], 'rating_sch' => $material['schedule'] ?? null,
+                'class' => $class,
                 'qty' => $material['qty'], 'unit' => $material['unit'],
                 'spool_no' => $material['spool_no'] ?? null,
                 'source' => 'ISOMETRIC', 'iso_material_key' => $material['key'],

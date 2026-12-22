@@ -2680,6 +2680,7 @@ class CrudController extends Controller
             $payload['materials'] = $drawing->material_items;
         }
         if (array_key_exists('materials', $payload)) {
+            $this->assertMaterialClasses($payload['materials']);
             $rows = app(IsometricEngineeringService::class)->resolveMaterials($rows, $payload['materials']);
             foreach ($rows as &$row) {
                 $sizes = array_values(array_unique(array_filter([$row['mat_a_size'] ?? null, $row['mat_b_size'] ?? null])));
@@ -2818,6 +2819,32 @@ class CrudController extends Controller
         $item = strtolower((string) $item);
 
         return str_contains($item, 'flange') || str_contains($item, 'valve');
+    }
+
+    /**
+     * Class hanya untuk item Flange/Valve di daftar material ISO dan harus ada di master.
+     *
+     * @param  array<int, array<string, mixed>>  $materials
+     */
+    private function assertMaterialClasses(array &$materials): void
+    {
+        $classes = SystemParameter::query()->where('category', 'flange_class')->where('is_active', true)->pluck('name')
+            ->map(fn ($name) => strtolower(trim((string) $name)))->flip();
+        $errors = [];
+        foreach ($materials as $index => $material) {
+            if (! self::hasClassItem($material['component_type'] ?? null)) {
+                $materials[$index]['class'] = null;
+
+                continue;
+            }
+            $value = trim((string) ($material['class'] ?? ''));
+            if ($value !== '' && ! $classes->has(strtolower($value))) {
+                $errors["materials.{$index}.class"] = "Class {$value} tidak ada di Master Parameter > Class Flange / Valve.";
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /**
@@ -3075,8 +3102,8 @@ class CrudController extends Controller
             ? $this->scope($request, BillOfMaterial::query(), 'bill-of-materials')
                 ->where('drawing_id', $drawing->id)
                 ->orderBy('spool_no')->orderBy('item_no')
-                ->get(['id', 'spool_no', 'item_no', 'component_type', 'description', 'size', 'rating_sch',
-                    'material_spec', 'qty', 'unit', 'tag_number'])
+                ->get(['id', 'spool_no', 'item_no', 'component_type', 'description', 'size', 'rating_sch', 'class',
+                    'material_spec', 'qty', 'unit', 'tag_number', 'source', 'needs_review'])
             : null;
 
         $documents = $this->canRead($request, 'document-controls')

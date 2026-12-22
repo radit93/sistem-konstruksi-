@@ -159,7 +159,7 @@ class WeldingMapExcelExport
                 ->setFitToWidth(1)
                 ->setFitToHeight(0);
             $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(1, 3);
-            $sheet->getStyle('A3:'.$end.$last)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
+            $sheet->getStyle('A3:'.$end.$last)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
             $sheet->getStyle('A3:'.$end.$last)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('9AA5B1');
         }
 
@@ -197,7 +197,7 @@ class WeldingMapExcelExport
         $this->row($sheet, 3, $columns, false);
         $sheet->getStyle('A3:'.$end.'3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::HEADER_FILL);
         $sheet->getStyle('A3:'.$end.'3')->getFont()->setBold(true);
-        $sheet->getStyle('A3:'.$end.'3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('A3:'.$end.'3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
         $sheet->getRowDimension(3)->setRowHeight(22);
 
         foreach ($columns as $i => $label) {

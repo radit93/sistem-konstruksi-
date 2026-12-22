@@ -121,6 +121,19 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         return summarizeDiByDrawingAndSize(scoped);
     }, [maps, drawing, search]);
 
+    const projectJointSummary = useMemo(() => {
+        const shop = maps.filter((m) => m.location === 'Shop').length;
+        const field = maps.filter((m) => m.location === 'Field').length;
+        const di = Math.round(maps.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100;
+        const isoCount = summarizeDiByDrawingAndSize(maps).length;
+        return { total: maps.length, shop, field, di, isoCount };
+    }, [maps]);
+
+    const selectedIsoObj = useMemo(
+        () => projectDrawings.find((d) => String(d.id) === drawing) || null,
+        [projectDrawings, drawing]
+    );
+
     const totalJointsDi = useMemo(
         () => Math.round(filteredJoints.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100,
         [filteredJoints]
@@ -254,6 +267,44 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 project={project}
                 note="Joint berasal dari Isometric. Perubahan dilakukan pada drawing pemiliknya."
             />
+
+            {/* 2 Kotak Ringkas: Total Joint Project & Total Joint per ISO */}
+            <div className="row g-3 mb-3">
+                <div className="col-12 col-md-6">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Total Joint Project</div>
+                        <div className="d-flex align-items-baseline justify-content-between gap-2 mt-1">
+                            <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+                                {projectJointSummary.total} Joint
+                            </div>
+                            <div className="fw-semibold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                                {fmtDi(projectJointSummary.di)} DI
+                            </div>
+                        </div>
+                        <div className="pcm-cell-sub mt-1">
+                            Shop {projectJointSummary.shop} · Field {projectJointSummary.field} · {projectJointSummary.isoCount} Isometric
+                        </div>
+                    </div>
+                </div>
+                <div className="col-12 col-md-6">
+                    <div className="pcm-card p-3 h-100">
+                        <div className="pcm-cell-sub">Total Joint per ISO</div>
+                        <div className="d-flex align-items-baseline justify-content-between gap-2 mt-1">
+                            <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+                                {selectedIsoObj ? `${sortedJoints.length} Joint` : `${isoSizeSummary.length} Isometric`}
+                            </div>
+                            <div className="fw-semibold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                                {fmtDi(activeJointDi)} DI
+                            </div>
+                        </div>
+                        <div className="pcm-cell-sub mt-1 text-truncate">
+                            {selectedIsoObj
+                                ? `${selectedIsoObj.drawing_no} (${selectedIsoObj.sheet || '-'})`
+                                : `${sortedJoints.length} joint terfilter · Pilih ISO di filter atau tab Total DI per ISO`}
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             {/* Navigasi 3 Tab: 1. Joint | 2. Total Joint per ISO | 3. Ringkasan Specs Project */}
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">

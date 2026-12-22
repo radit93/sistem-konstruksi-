@@ -336,9 +336,11 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
 
     // 1. Material Standards State
     const [standards, setStandards] = useState([]);
+    const [flangeClasses, setFlangeClasses] = useState([]);
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterCategory, setFilterCategory] = useState('ALL');
+    const [filterClass, setFilterClass] = useState('ALL');
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [formLoading, setFormLoading] = useState(false);
@@ -481,8 +483,17 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
     const loadData = useCallback(async () => {
         setLoading(true);
         try {
-            const data = await api.get('/material-standards');
+            const [data, params] = await Promise.all([
+                api.get('/material-standards'),
+                api.get('/system-parameters?category=flange_class').catch(() => []),
+            ]);
             setStandards(Array.isArray(data) ? data : []);
+            const opts = (Array.isArray(params) ? params : [])
+                .filter((p) => p.category === 'flange_class' && p.is_active !== false && p.is_active !== 0)
+                .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
+                .map((p) => String(p.name || '').trim())
+                .filter(Boolean);
+            setFlangeClasses(opts);
         } catch (err) {
             notify(err.message || 'Gagal memuat master material.');
         } finally {
@@ -554,20 +565,32 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
     const showCategoryTabs = materialScope === 'all'
         || (MATERIAL_SCOPE_CATEGORIES[materialScope] || []).length > 1;
 
+    const classFilterOptions = useMemo(() => {
+        const set = new Set(flangeClasses);
+        standards.forEach((s) => {
+            const c = getPressureClassDisplay(s);
+            if (c && c !== '-' && c !== 'N/A') set.add(c);
+        });
+        return Array.from(set).sort(naturalCompare);
+    }, [flangeClasses, standards]);
+
     const filteredStandards = useMemo(() => {
         const q = search.toLowerCase();
         const rows = standards.filter(s => {
             const matchCat = filterCategory === 'ALL' || s.category === filterCategory;
             const matchScope = !materialScopeSet || materialScopeSet.has(s.category);
+            const cls = getPressureClassDisplay(s);
+            const matchClass = filterClass === 'ALL' || cls === filterClass;
             const matchSearch = !q ||
                 (s.code || '').toLowerCase().includes(q) ||
                 (s.specification || '').toLowerCase().includes(q) ||
                 (s.material_group || '').toLowerCase().includes(q) ||
+                (s.class || '').toLowerCase().includes(q) ||
                 (s.schedule || '').toLowerCase().includes(q);
-            return matchCat && matchScope && matchSearch;
+            return matchCat && matchScope && matchClass && matchSearch;
         });
         return rows.sort((a, b) => naturalCompare(a.code, b.code));
-    }, [standards, search, filterCategory, materialScope]);
+    }, [standards, search, filterCategory, filterClass, materialScope]);
 
     const filteredPipes = useMemo(() => {
         const q = pipeSearch.toLowerCase();
@@ -591,7 +614,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [search, filterCategory]);
+    }, [search, filterCategory, filterClass]);
 
     useEffect(() => {
         setPipeCurrentPage(1);
@@ -806,17 +829,31 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     </div>
                     )}
 
-                    {/* Search di Kiri & Tambah Standar Material di Kanan Sejajar dengan Cari */}
+                    {/* Search di Kiri & Filter Class & Tambah Standar Material di Kanan */}
                     <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
                         <div className="flex-grow-1" style={{ flexBasis: '16rem' }}>
                             <input
                                 type="text"
                                 className="form-control form-control-sm pcm-filter-input w-100"
-                                placeholder="Cari kode standar, spesifikasi ASTM, grup material..."
+                                placeholder="Cari kode standar, spesifikasi ASTM, class, grup material..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
                         </div>
+                        {(materialScope === 'additional' || materialScope === 'all') && classFilterOptions.length > 0 && (
+                            <PcmSelect
+                                value={filterClass}
+                                onChange={(e) => setFilterClass(e.target.value)}
+                                style={{ width: 'auto', minWidth: 140 }}
+                                aria-label="Filter Pressure Class"
+                                searchable={false}
+                            >
+                                <option value="ALL">Semua Class</option>
+                                {classFilterOptions.map((c) => (
+                                    <option key={c} value={c}>{c}</option>
+                                ))}
+                            </PcmSelect>
+                        )}
                         {canEdit && (
                             <button
                                 type="button"
@@ -832,13 +869,13 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     {/* Table Material Standards */}
                     <div className="pcm-card" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column' }}>
                         <div className="table-responsive flex-grow-1" style={{ minHeight: '440px' }}>
-                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1170px', width: '100%' }}>
+                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1235px', width: '100%' }}>
                                 <colgroup>
-                                    <col style={{ width: '160px' }} />
+                                    <col style={{ width: '205px' }} />
                                     <col style={{ width: '130px' }} />
                                     <col style={{ width: '220px' }} />
                                     <col style={{ width: '140px' }} />
-                                    <col style={{ width: '120px' }} />
+                                    <col style={{ width: '140px' }} />
                                     <col style={{ width: '130px' }} />
                                     <col style={{ width: '130px' }} />
                                     {canEdit && <col style={{ width: '140px' }} />}
@@ -893,7 +930,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
 
                                             return (
                                                 <tr key={s.id}>
-                                                    <td className="ps-3 text-start fw-bold pcm-code text-nowrap" style={{ color: '#0f172a', verticalAlign: 'middle', padding: '0.45rem 0.65rem', fontSize: '0.78rem', whiteSpace: 'nowrap' }} title={s.code}>
+                                                    <td className="ps-3 text-start fw-bold pcm-code text-nowrap" style={{ color: '#0f172a', verticalAlign: 'middle', padding: '0.45rem 0.65rem', fontSize: '0.78rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={s.code}>
                                                         {s.code}
                                                     </td>
                                                     <td className="text-center text-nowrap" style={{ verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
@@ -1382,13 +1419,30 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-bold">Pressure Class</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="e.g. Class 150, Class 300, or N/A"
-                                                value={form.pressure_class || ''}
-                                                onChange={(e) => setForm({ ...form, pressure_class: e.target.value })}
-                                            />
+                                            {/flange|valve/i.test(String(form.category || '')) && flangeClasses.length > 0 ? (
+                                                <PcmSelect
+                                                    value={form.pressure_class || ''}
+                                                    onChange={(e) => setForm({ ...form, pressure_class: e.target.value })}
+                                                    aria-label="Pressure Class"
+                                                    searchable={false}
+                                                >
+                                                    <option value="">Pilih Class</option>
+                                                    {form.pressure_class && !flangeClasses.includes(form.pressure_class) && (
+                                                        <option value={form.pressure_class}>{form.pressure_class}</option>
+                                                    )}
+                                                    {flangeClasses.map((c) => (
+                                                        <option key={c} value={c}>{c}</option>
+                                                    ))}
+                                                </PcmSelect>
+                                            ) : (
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    placeholder="Pilih Class atau N/A"
+                                                    value={form.pressure_class || ''}
+                                                    onChange={(e) => setForm({ ...form, pressure_class: e.target.value })}
+                                                />
+                                            )}
                                         </div>
                                         <div className="col-12 col-md-4">
                                             <label className="form-label small fw-bold">Schedule / Wall Thickness</label>

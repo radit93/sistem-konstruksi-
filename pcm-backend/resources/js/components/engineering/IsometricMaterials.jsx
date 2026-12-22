@@ -231,7 +231,7 @@ export function IsometricMaterials({
                             : '';
                         const rowSchedules = schedulesForSize(item.size);
                         const isDup = duplicateKeys.has(item.key);
-                        const metaSummary = [item.component_type, item.material_spec, item.material_group].filter(Boolean).join(' · ');
+                        const metaSummary = [item.component_type, item.material_spec, hasClassItem(item.component_type) ? item.class : '', item.material_group].filter(Boolean).join(' · ');
 
                         return (
                             <div

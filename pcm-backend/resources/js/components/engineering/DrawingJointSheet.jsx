@@ -412,7 +412,10 @@ function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, 
     const messages = rowErrors(errors, index);
     const id = (field) => `js-${index}-${field}`;
     const summary = [
-        [row.mat_a_item, row.mat_b_item].filter(Boolean).join(' – '),
+        [
+            row.mat_a_item ? `${row.mat_a_item}${hasClassItem(row.mat_a_item) && row.mat_a_class ? ` (${row.mat_a_class})` : ''}` : '',
+            row.mat_b_item ? `${row.mat_b_item}${hasClassItem(row.mat_b_item) && row.mat_b_class ? ` (${row.mat_b_class})` : ''}` : '',
+        ].filter(Boolean).join(' – '),
         row.mat_a_size || row.mat_b_size,
         row.joint_type,
         row.welder,

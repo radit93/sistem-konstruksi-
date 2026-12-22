@@ -125,10 +125,17 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         return summarizeDiByDrawingAndSize(scoped);
     }, [maps, drawing, search]);
 
-    const totalActualDi = useMemo(
+    const totalJointsDi = useMemo(
         () => Math.round(filteredJoints.reduce((n, m) => n + Number(m.dia_inch || 0), 0) * 100) / 100,
         [filteredJoints]
     );
+
+    const totalIsoDi = useMemo(
+        () => Math.round(isoSizeSummary.reduce((n, row) => n + Number(row.total_di || 0), 0) * 100) / 100,
+        [isoSizeSummary]
+    );
+
+    const activeJointDi = view === 'iso' ? totalIsoDi : totalJointsDi;
 
     // Tab 3: Project-wide gabungan semua ISO, dikumpulkan berdasarkan Specs Material
     const projectSpecsSummary = useMemo(() => {
@@ -211,10 +218,10 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         setError('');
         try {
             const q = new URLSearchParams();
-            if (drawing) q.set('drawing_id', drawing);
-            if (location) q.set('location', location);
-            if (search) q.set('search', search);
-            if (sortBy !== 'default') q.set('sort', sortBy);
+            if (view !== 'specs' && drawing) q.set('drawing_id', drawing);
+            if (view === 'joints' && location) q.set('location', location);
+            if (view !== 'specs' && search.trim()) q.set('search', search.trim());
+            if (view === 'joints' && sortBy !== 'default') q.set('sort', sortBy);
             await api.download(`/projects/${activeProjectId}/welding-map/excel?${q}`, 'Welding_Map.xlsx');
         } catch (e) {
             setError(e.message);
@@ -227,13 +234,18 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
         setView(nextView);
         setSearch('');
         setPage(1);
-        if (nextView === 'specs') {
+        if (nextView === 'iso') {
+            setLocation('');
+        } else if (nextView === 'specs') {
             setDrawing('');
+            setLocation('');
         }
     };
 
     const openIsoJoints = (drawingId) => {
         setDrawing(String(drawingId));
+        setSearch('');
+        setLocation('');
         setView('joints');
         setPage(1);
     };
@@ -280,7 +292,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 </div>
 
                 <div className="d-flex align-items-center gap-3 pcm-cell-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    <span>Total DI Joint: <strong style={{ color: '#0f172a' }}>{fmtDi(totalActualDi)} DI</strong></span>
+                    <span>Total DI Joint: <strong style={{ color: '#0f172a' }}>{fmtDi(activeJointDi)} DI</strong></span>
                     <span>Total DI Specs: <strong style={{ color: '#1e40af' }}>{fmtDi(totalProjectSpecDi)} DI</strong></span>
                 </div>
             </div>

@@ -2589,7 +2589,9 @@ class CrudController extends Controller
             $term = $filters['search'];
             $query->where(fn (Builder $q) => $q->where('iso_drawing_no', 'like', "%{$term}%")
                 ->orWhere('joint_no', 'like', "%{$term}%")->orWhere('line_no', 'like', "%{$term}%")
-                ->orWhere('spool_no', 'like', "%{$term}%"));
+                ->orWhere('spool_no', 'like', "%{$term}%")->orWhere('size', 'like', "%{$term}%")
+                ->orWhere('mat_a_item', 'like', "%{$term}%")->orWhere('mat_b_item', 'like', "%{$term}%")
+                ->orWhere('mat_a_spec', 'like', "%{$term}%")->orWhere('mat_b_spec', 'like', "%{$term}%"));
         }
         $maps = $query->orderBy('drawing_id')->orderBy('spool_no')->orderBy('joint_no')->get();
         $sort = $filters['sort'] ?? 'iso';

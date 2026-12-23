@@ -35,15 +35,14 @@ function JointAddLink({ title, disabled, onClick }) {
             className="d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
             style={{
                 height: 22,
-                padding: '0 8px',
-                fontSize: '0.72rem',
+                padding: '0 4px',
+                fontSize: '0.75rem',
                 lineHeight: 1,
-                borderRadius: 4,
-                border: '1px solid #1e40af',
-                background: '#1e40af',
-                color: '#ffffff',
+                border: 0,
+                background: 'transparent',
+                color: '#334155',
                 cursor: disabled ? 'not-allowed' : 'pointer',
-                opacity: disabled ? 0.5 : 1,
+                opacity: disabled ? 0.45 : 1,
             }}
             title={title}
             aria-label={title}
@@ -64,19 +63,18 @@ function JointEditLink({ title, disabled, onClick }) {
                 width: 22,
                 height: 22,
                 padding: 0,
-                borderRadius: 4,
-                border: '1px solid #1e40af',
-                background: '#ffffff',
-                color: '#1e40af',
+                border: 0,
+                background: 'transparent',
+                color: '#334155',
                 cursor: disabled ? 'not-allowed' : 'pointer',
-                opacity: disabled ? 0.5 : 1,
+                opacity: disabled ? 0.45 : 1,
             }}
             title={title}
             aria-label={title}
             disabled={disabled}
             onClick={onClick}
         >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
             </svg>
@@ -716,7 +714,7 @@ function JointIsoMaterialSelector({
     const pipeRec = findPipeRecord(currentSize, currentSch);
 
     return (
-        <div className="p-3 rounded-2 h-100" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div>
             <div className="mb-2">
                 <JointFieldLabel
                     htmlFor={inputId}

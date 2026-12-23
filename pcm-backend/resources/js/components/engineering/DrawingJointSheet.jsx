@@ -1028,7 +1028,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                                     <span className="pcm-form-label" style={{ fontSize: '0.72rem' }}>{lbl}</span>
                                     <span className="pcm-chip pcm-chip--neutral" style={{ fontSize: '0.65rem', padding: '0.05rem 0.35rem' }}>{owner}</span>
                                 </div>
-                                <div className="form-control form-control-sm bg-light pcm-code text-truncate" aria-readonly="true">{val || '-'}</div>
+                                <div className="form-control bg-light pcm-code text-truncate" aria-readonly="true">{val || '-'}</div>
                             </div>
                         ))}
                     </div>

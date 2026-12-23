@@ -27,7 +27,7 @@ import {
     DrawingMaterialTab,
     DrawingDocumentsTab,
 } from './engineering/DrawingDetailTabs';
-import { DrawingJointSheet, jointSheetPayload, newSheetKey, validateJointRows } from './engineering/DrawingJointSheet';
+import { DrawingJointSheet, jointSheetPayload, newSheetKey, syncJointMaterialsToPoint4, validateJointRows } from './engineering/DrawingJointSheet';
 import {
     buildAttributeLabels,
     buildMaterialIndex,
@@ -955,7 +955,14 @@ export function EngineeringTab({
             const savedId = savedDrawing?.id || editingDrawing?.id;
             if (savedId) {
                 try {
-                    await api.put(`/drawings/${savedId}/joint-sheet`, { joints: jointSheetPayload(jointRows), materials: isoMaterials, removed_joint_ids: removedJointIds });
+                    const synced = syncJointMaterialsToPoint4(jointRows, isoMaterials);
+                    if (synced.materials !== isoMaterials) setIsoMaterials(synced.materials);
+                    if (synced.joints !== jointRows) setJointRows(synced.joints);
+                    await api.put(`/drawings/${savedId}/joint-sheet`, {
+                        joints: jointSheetPayload(synced.joints),
+                        materials: synced.materials,
+                        removed_joint_ids: removedJointIds,
+                    });
                 } catch (err) {
                     // Drawing sudah tersimpan: form beralih ke mode ubah agar joint bisa diperbaiki lalu disimpan ulang.
                     if (!editingDrawing && savedDrawing) setEditingDrawing(savedDrawing);

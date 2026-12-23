@@ -35,8 +35,19 @@ function AddLink({ label = '+ Baru', title, disabled, onClick }) {
     return (
         <button
             type="button"
-            className="btn btn-link p-0 fw-semibold text-decoration-none flex-shrink-0"
-            style={{ fontSize: '0.75rem', lineHeight: 1.2, color: '#1e40af' }}
+            className="d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
+            style={{
+                height: 22,
+                padding: '0 8px',
+                fontSize: '0.72rem',
+                lineHeight: 1,
+                borderRadius: 4,
+                border: '1px solid #1e40af',
+                background: '#1e40af',
+                color: '#ffffff',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled ? 0.5 : 1,
+            }}
             title={title}
             aria-label={title}
             disabled={disabled}
@@ -51,8 +62,18 @@ function EditLink({ title, disabled, onClick }) {
     return (
         <button
             type="button"
-            className="btn btn-link p-0 text-decoration-none flex-shrink-0 d-inline-flex align-items-center justify-content-center"
-            style={{ fontSize: '0.75rem', lineHeight: 1.2, width: 16, height: 16, color: '#1e40af' }}
+            className="d-inline-flex align-items-center justify-content-center flex-shrink-0"
+            style={{
+                width: 22,
+                height: 22,
+                padding: 0,
+                borderRadius: 4,
+                border: '1px solid #1e40af',
+                background: '#ffffff',
+                color: '#1e40af',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled ? 0.5 : 1,
+            }}
             title={title}
             aria-label={title}
             disabled={disabled}

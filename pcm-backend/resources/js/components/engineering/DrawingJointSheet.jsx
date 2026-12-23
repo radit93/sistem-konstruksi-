@@ -32,8 +32,19 @@ function JointAddLink({ title, disabled, onClick }) {
     return (
         <button
             type="button"
-            className="btn btn-link p-0 fw-semibold text-decoration-none flex-shrink-0"
-            style={{ fontSize: '0.75rem', lineHeight: 1.2, color: '#1e40af' }}
+            className="d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
+            style={{
+                height: 22,
+                padding: '0 8px',
+                fontSize: '0.72rem',
+                lineHeight: 1,
+                borderRadius: 4,
+                border: '1px solid #1e40af',
+                background: '#1e40af',
+                color: '#ffffff',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled ? 0.5 : 1,
+            }}
             title={title}
             aria-label={title}
             disabled={disabled}
@@ -48,8 +59,18 @@ function JointEditLink({ title, disabled, onClick }) {
     return (
         <button
             type="button"
-            className="btn btn-link p-0 text-decoration-none flex-shrink-0 d-inline-flex align-items-center justify-content-center"
-            style={{ fontSize: '0.75rem', lineHeight: 1.2, width: 16, height: 16, color: '#1e40af' }}
+            className="d-inline-flex align-items-center justify-content-center flex-shrink-0"
+            style={{
+                width: 22,
+                height: 22,
+                padding: 0,
+                borderRadius: 4,
+                border: '1px solid #1e40af',
+                background: '#ffffff',
+                color: '#1e40af',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled ? 0.5 : 1,
+            }}
             title={title}
             aria-label={title}
             disabled={disabled}
@@ -180,8 +201,68 @@ export const validateJointRows = (rows) => {
         required.forEach(([field, message]) => {
             if (!String(row[field] || '').trim()) errors[`joints.${index}.${field}`] = [message];
         });
+        if (row.mat_a_item && !String(row.mat_a_size || '').trim()) {
+            errors[`joints.${index}.mat_a_size`] = ['Pilih Size (NPS) untuk Material A.'];
+        }
+        if (row.mat_b_item && !String(row.mat_b_size || '').trim()) {
+            errors[`joints.${index}.mat_b_size`] = ['Pilih Size (NPS) untuk Material B.'];
+        }
     });
     return errors;
+};
+
+/**
+ * Sinkronkan material yang dipilih dari Master (atau + Baru) pada Material A/B
+ * ke daftar Point 4 (4. Material Isometric) hanya saat drawing disimpan.
+ */
+export const syncJointMaterialsToPoint4 = (jointRows = [], isoMaterials = []) => {
+    const materials = [...(isoMaterials || [])];
+    const sig = (m) => [
+        m.component_type,
+        m.material_spec,
+        m.size,
+        m.schedule,
+        hasClassItem(m.component_type) ? m.class : '',
+        m.spool_no,
+    ].map((v) => String(v || '').trim().toLowerCase()).join('|');
+
+    const joints = (jointRows || []).map((row) => {
+        let nextRow = null;
+        ['a', 'b'].forEach((side) => {
+            const k = `mat_${side}_key`;
+            const curKey = row[k] || '';
+            const item = row[`mat_${side}_item`] || '';
+            const spec = row[`mat_${side}_spec`] || '';
+            if (!item && !spec) return;
+
+            const existingByKey = curKey && !String(curKey).startsWith('std:')
+                ? materials.find((m) => m.key === curKey)
+                : null;
+            if (existingByKey) return;
+
+            const candidate = {
+                material_standard_id: row[`mat_${side}_std_id`] || null,
+                component_type: item,
+                category: row[`mat_${side}_category`] || item,
+                material_spec: spec,
+                material_group: row[`mat_${side}_group`] || 'Carbon Steel',
+                size: row[`mat_${side}_size`] || '',
+                schedule: row[`mat_${side}_sch`] || '',
+                class: hasClassItem(item) ? (row[`mat_${side}_class`] || '') : '',
+                spool_no: row.spool_no || '',
+            };
+            const matched = materials.find((m) => sig(m) === sig(candidate));
+            const targetKey = matched ? matched.key : newSheetKey();
+            if (!matched) {
+                materials.push({ ...candidate, key: targetKey });
+            }
+            nextRow = nextRow || { ...row };
+            nextRow[k] = targetKey;
+        });
+        return nextRow || row;
+    });
+
+    return { materials, joints };
 };
 
 /** Pesan error server per baris: kunci `joints.{i}.{field}`. */
@@ -463,7 +544,7 @@ function JointIsoMaterialSelector({
     onMasterAdded,
     canAddMaster,
 }) {
-    const [dialog, setDialog] = useState(null); // { kind: 'item'|'size', mode: 'create'|'edit', initialRecord }
+    const [dialog, setDialog] = useState(null); // { kind: 'item'|'size'|'schedule', mode: 'create'|'edit', initialRecord }
     const key = (field) => `mat_${side}_${field}`;
     const inputId = `js-${rowIndex}-${side}-iso-mat`;
     const selectedKey = row[key('key')] || '';
@@ -473,8 +554,9 @@ function JointIsoMaterialSelector({
     );
 
     const matchedStd = useMemo(() => {
-        if (linkedIsoItem?.material_standard_id) {
-            const byId = (materialStandards || []).find((s) => String(s.id) === String(linkedIsoItem.material_standard_id));
+        const stdId = row[key('std_id')] || linkedIsoItem?.material_standard_id;
+        if (stdId) {
+            const byId = (materialStandards || []).find((s) => String(s.id) === String(stdId));
             if (byId) return byId;
         }
         const comp = String(row[key('item')] || linkedIsoItem?.component_type || '').trim().toLowerCase();
@@ -503,7 +585,7 @@ function JointIsoMaterialSelector({
                     hasClassItem(s.category) && s.class && s.class !== 'N/A' ? s.class : '',
                     s.code ? `(${s.code})` : '',
                 ].filter(Boolean).join(' · '),
-                hint: 'Master Material · tambah ke Point 4',
+                hint: 'Master Material · otomatis sinkron ke Point 4 saat simpan',
             }))
             .sort((a, b) => naturalCompare(a.label, b.label));
         return [...isoOpts, ...masterOpts];
@@ -513,6 +595,7 @@ function JointIsoMaterialSelector({
         if (!m) return;
         update({
             [key('key')]: m.key,
+            [key('std_id')]: m.material_standard_id || '',
             [key('item')]: m.component_type || '',
             [key('spec')]: m.material_spec || '',
             [key('size')]: m.size || '',
@@ -523,27 +606,22 @@ function JointIsoMaterialSelector({
         });
     };
 
-    const appendMasterToPoint4 = (std) => {
-        if (!std) return null;
+    const applyMasterToJoint = (std) => {
+        if (!std) return;
         const isClassed = hasClassItem(std.category);
         const autoSchedule = matchOption(std.schedule, masterOptions.schedules || []);
         const autoClass = isClassed ? matchOption(std.class, masterOptions.flangeClasses || []) : '';
-        const newItem = {
-            key: newSheetKey(),
-            material_standard_id: std.id,
-            component_type: std.category || '',
-            category: std.category || '',
-            material_spec: std.specification || std.code || '',
-            material_group: std.material_group || 'Carbon Steel',
-            size: '',
-            schedule: autoSchedule || (std.schedule && std.schedule !== 'N/A' ? std.schedule : ''),
-            class: autoClass || '',
-            spool_no: row.spool_no || '',
-        };
-        if (setIsoMaterials) {
-            setIsoMaterials((prev) => [...prev, newItem]);
-        }
-        return newItem;
+        update({
+            [key('key')]: `std:${std.id}`,
+            [key('std_id')]: std.id,
+            [key('item')]: std.category || '',
+            [key('category')]: std.category || '',
+            [key('spec')]: std.specification || std.code || '',
+            [key('group')]: std.material_group || 'Carbon Steel',
+            [key('size')]: row[key('size')] || '',
+            [key('sch')]: autoSchedule || (std.schedule && std.schedule !== 'N/A' ? std.schedule : ''),
+            [key('class')]: autoClass || '',
+        });
     };
 
     const handleSelectMaterial = (val) => {
@@ -551,30 +629,32 @@ function JointIsoMaterialSelector({
         if (String(val).startsWith('std:')) {
             const stdId = String(val).slice(4);
             const std = (materialStandards || []).find((s) => String(s.id) === stdId);
-            if (!std) return;
-            const createdItem = appendMasterToPoint4(std);
-            if (createdItem) applyIsoItemToJoint(createdItem);
+            if (std) applyMasterToJoint(std);
             return;
         }
         const m = (isoMaterials || []).find((item) => item.key === val);
         if (m) applyIsoItemToJoint(m);
     };
 
-    const updateLinkedIsoItem = (patch) => {
-        if (!linkedIsoItem || !setIsoMaterials) return;
-        const updated = { ...linkedIsoItem, ...patch };
-        setIsoMaterials((prev) => prev.map((m) => (m.key === linkedIsoItem.key ? updated : m)));
-        applyIsoItemToJoint(updated);
+    const findPipeRecord = (nps, schedule) => {
+        const cleanNps = String(nps || '').trim().toLowerCase();
+        const cleanSch = String(schedule || '').trim().toLowerCase();
+        if (!cleanNps) return null;
+        return (pipeStandards || []).find((p) => (
+            String(p.nps || '').trim().toLowerCase() === cleanNps
+            && (!cleanSch || String(p.schedule || '').trim().toLowerCase() === cleanSch)
+        )) || (pipeStandards || []).find((p) => String(p.nps || '').trim().toLowerCase() === cleanNps) || null;
     };
 
     const handleQuickMasterSaved = (saved, created) => {
         if (!dialog) return;
-        if (dialog.kind === 'size') {
-            if (created) onMasterAdded?.('pipe', saved, created);
-            updateLinkedIsoItem({
-                size: saved.nps || '',
-                ...(saved.schedule && saved.schedule !== 'N/A' ? { schedule: saved.schedule } : {}),
-            });
+        if (dialog.kind === 'size' || dialog.kind === 'schedule') {
+            if (created || dialog.mode === 'edit') onMasterAdded?.('pipe', saved, created);
+            const patch = {
+                [key('size')]: saved.nps || row[key('size')] || '',
+                ...(saved.schedule && saved.schedule !== 'N/A' ? { [key('sch')]: saved.schedule } : {}),
+            };
+            update(patch);
             setDialog(null);
             return;
         }
@@ -585,10 +665,10 @@ function JointIsoMaterialSelector({
         if (isEdit) {
             const nextClass = hasClassItem(saved.category) ? matchOption(saved.class, masterOptions.flangeClasses || []) : '';
             const nextSch = matchOption(saved.schedule, masterOptions.schedules || []) || (saved.schedule && saved.schedule !== 'N/A' ? saved.schedule : '');
-            if (setIsoMaterials) {
+            if (setIsoMaterials && linkedIsoItem) {
                 setIsoMaterials((prev) => prev.map((m) => {
                     const matchById = m.material_standard_id && String(m.material_standard_id) === String(saved.id);
-                    const matchByKey = linkedIsoItem && m.key === linkedIsoItem.key;
+                    const matchByKey = m.key === linkedIsoItem.key;
                     if (!matchById && !matchByKey) return m;
                     return {
                         ...m,
@@ -602,11 +682,14 @@ function JointIsoMaterialSelector({
                     };
                 }));
             }
-            if (setRows && linkedIsoItem) {
+            if (setRows) {
                 setRows((prev) => prev.map((r) => {
                     const next = { ...r };
                     ['a', 'b'].forEach((s) => {
-                        if (r[`mat_${s}_key`] === linkedIsoItem.key) {
+                        const sameKey = selectedKey && r[`mat_${s}_key`] === selectedKey;
+                        const sameStd = r[`mat_${s}_std_id`] && String(r[`mat_${s}_std_id`]) === String(saved.id);
+                        if (sameKey || sameStd) {
+                            next[`mat_${s}_std_id`] = saved.id;
                             next[`mat_${s}_item`] = saved.category || r[`mat_${s}_item`];
                             next[`mat_${s}_category`] = saved.category || r[`mat_${s}_category`];
                             next[`mat_${s}_spec`] = saved.specification || saved.code || r[`mat_${s}_spec`];
@@ -619,73 +702,139 @@ function JointIsoMaterialSelector({
                 }));
             }
         } else {
-            const newItem = appendMasterToPoint4(saved);
-            if (newItem) applyIsoItemToJoint(newItem);
+            applyMasterToJoint(saved);
         }
         setDialog(null);
     };
 
+    const currentItem = row[key('item')] || '';
+    const currentSize = row[key('size')] || '';
+    const currentSch = row[key('sch')] || '';
+    const currentClass = row[key('class')] || '';
+    const showClass = hasClassItem(currentItem) || Boolean(currentClass);
+    const isFromPoint4 = Boolean(linkedIsoItem);
+    const pipeRec = findPipeRecord(currentSize, currentSch);
+
     return (
-        <div className="mb-2">
-            <JointFieldLabel
-                htmlFor={inputId}
-                label={title}
-                action={canAddMaster ? (
-                    <span className="d-inline-flex align-items-center gap-2">
-                        <JointAddLink
-                            title={`Tambah Master Material Baru (${title})`}
-                            disabled={row.joint_locked}
-                            onClick={() => setDialog({ kind: 'item', mode: 'create', initialRecord: null })}
-                        />
-                        {matchedStd && (
-                            <JointEditLink
-                                title={`Edit Master ${matchedStd.code || matchedStd.specification}`}
+        <div className="p-3 rounded-2 h-100" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+            <div className="mb-2">
+                <JointFieldLabel
+                    htmlFor={inputId}
+                    label={title}
+                    action={canAddMaster ? (
+                        <span className="d-inline-flex align-items-center gap-1">
+                            <JointAddLink
+                                title={`Tambah Master Material Baru (${title})`}
                                 disabled={row.joint_locked}
-                                onClick={() => setDialog({ kind: 'item', mode: 'edit', initialRecord: matchedStd })}
+                                onClick={() => setDialog({ kind: 'item', mode: 'create', initialRecord: null })}
                             />
-                        )}
-                    </span>
-                ) : null}
-            />
-            <SearchSelect
-                inputId={inputId}
-                value={selectedKey}
-                disabled={row.joint_locked}
-                ariaLabel={`${title} dari Isometric atau Master`}
-                placeholder="Pilih dari Point 4 atau Master Material"
-                options={combinedOptions}
-                emptyText={canAddMaster ? 'Klik + Baru untuk tambah ke Master' : 'Belum ada material'}
-                onChange={handleSelectMaterial}
-            />
-            {linkedIsoItem && (!linkedIsoItem.size || !linkedIsoItem.schedule) && (
-                <div className="row g-2 mt-1">
-                    <div className="col-6">
-                        <SearchSelect
-                            value={linkedIsoItem.size || ''}
-                            disabled={row.joint_locked}
-                            options={withCurrent(masterOptions.sizes || [], linkedIsoItem.size)}
-                            placeholder="Pilih Size (NPS) *"
-                            ariaLabel={`Size ${title}`}
-                            onChange={(val) => updateLinkedIsoItem({ size: val || '' })}
-                        />
-                    </div>
-                    <div className="col-6">
-                        <SearchSelect
-                            value={linkedIsoItem.schedule || ''}
-                            disabled={row.joint_locked}
-                            options={withCurrent(masterOptions.schedules || [], linkedIsoItem.schedule)}
-                            placeholder="Pilih Schedule"
-                            ariaLabel={`Schedule ${title}`}
-                            onChange={(val) => updateLinkedIsoItem({ schedule: val || '' })}
-                        />
-                    </div>
+                            {matchedStd && (
+                                <JointEditLink
+                                    title={`Edit Master ${matchedStd.code || matchedStd.specification}`}
+                                    disabled={row.joint_locked}
+                                    onClick={() => setDialog({ kind: 'item', mode: 'edit', initialRecord: matchedStd })}
+                                />
+                            )}
+                        </span>
+                    ) : null}
+                />
+                <SearchSelect
+                    inputId={inputId}
+                    value={selectedKey}
+                    disabled={row.joint_locked}
+                    ariaLabel={`${title} dari Isometric atau Master`}
+                    placeholder="Pilih dari Point 4 atau Master Material"
+                    options={combinedOptions}
+                    emptyText={canAddMaster ? 'Klik + Baru untuk tambah ke Master' : 'Belum ada material'}
+                    onChange={handleSelectMaterial}
+                />
+            </div>
+
+            <div className="row g-2">
+                <div className={showClass ? 'col-4' : 'col-6'}>
+                    <JointFieldLabel
+                        htmlFor={`js-${rowIndex}-${side}-size`}
+                        label="Size (NPS)"
+                        action={canAddMaster && !isFromPoint4 ? (
+                            <span className="d-inline-flex align-items-center gap-1">
+                                <JointAddLink
+                                    title="Tambah Size (NPS) Baru"
+                                    disabled={row.joint_locked}
+                                    onClick={() => setDialog({ kind: 'size', mode: 'create', initialRecord: null })}
+                                />
+                                {pipeRec && (
+                                    <JointEditLink
+                                        title={`Edit Master Size ${pipeRec.nps}`}
+                                        disabled={row.joint_locked}
+                                        onClick={() => setDialog({ kind: 'size', mode: 'edit', initialRecord: pipeRec })}
+                                    />
+                                )}
+                            </span>
+                        ) : null}
+                    />
+                    <SearchSelect
+                        inputId={`js-${rowIndex}-${side}-size`}
+                        value={currentSize}
+                        disabled={row.joint_locked || isFromPoint4}
+                        options={withCurrent(masterOptions.sizes || [], currentSize)}
+                        placeholder="Pilih Size"
+                        ariaLabel={`Size ${title}`}
+                        onChange={(val) => update({ [key('size')]: val || '' })}
+                    />
                 </div>
-            )}
+                <div className={showClass ? 'col-4' : 'col-6'}>
+                    <JointFieldLabel
+                        htmlFor={`js-${rowIndex}-${side}-sch`}
+                        label="Schedule"
+                        action={canAddMaster && !isFromPoint4 ? (
+                            <span className="d-inline-flex align-items-center gap-1">
+                                <JointAddLink
+                                    title="Tambah Schedule Baru"
+                                    disabled={row.joint_locked || !currentSize}
+                                    onClick={() => setDialog({ kind: 'schedule', mode: 'create', initialRecord: null })}
+                                />
+                                {pipeRec && currentSch && (
+                                    <JointEditLink
+                                        title={`Edit Master Schedule ${pipeRec.nps} ${pipeRec.schedule}`}
+                                        disabled={row.joint_locked}
+                                        onClick={() => setDialog({ kind: 'schedule', mode: 'edit', initialRecord: pipeRec })}
+                                    />
+                                )}
+                            </span>
+                        ) : null}
+                    />
+                    <SearchSelect
+                        inputId={`js-${rowIndex}-${side}-sch`}
+                        value={currentSch}
+                        disabled={row.joint_locked || isFromPoint4}
+                        options={withCurrent(masterOptions.schedules || [], currentSch)}
+                        placeholder="Pilih Sch"
+                        ariaLabel={`Schedule ${title}`}
+                        onChange={(val) => update({ [key('sch')]: val || '' })}
+                    />
+                </div>
+                {showClass && (
+                    <div className="col-4">
+                        <JointFieldLabel htmlFor={`js-${rowIndex}-${side}-cls`} label="Class" />
+                        <SearchSelect
+                            inputId={`js-${rowIndex}-${side}-cls`}
+                            value={currentClass}
+                            disabled={row.joint_locked || isFromPoint4}
+                            options={withCurrent(masterOptions.flangeClasses || [], currentClass)}
+                            placeholder="Class"
+                            ariaLabel={`Class ${title}`}
+                            onChange={(val) => update({ [key('class')]: val || '' })}
+                        />
+                    </div>
+                )}
+            </div>
+
             {dialog && (
                 <QuickMasterDialog
                     kind={dialog.kind}
                     mode={dialog.mode}
                     initialRecord={dialog.initialRecord}
+                    nps={currentSize}
                     materialStandards={materialStandards}
                     pipeStandards={pipeStandards}
                     systemParameters={systemParameters}
@@ -755,48 +904,46 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                         <div className="alert alert-warning py-2 small mb-2">Fit-up ditolak QC{row.fitup_qc_note ? `: ${row.fitup_qc_note}` : ''}</div>
                     )}
 
-                    {/* Kolom sederhana seperti form kertas: kiri lalu kanan, urutan Tab tetap. */}
-                    <div className="row gx-md-4 gy-0">
-                        <div className="col-12 col-md">
-                            <Field label="Spool" htmlFor={id('spool')}>
-                                <SearchSelect
-                                    inputId={id('spool')}
-                                    ariaLabel="Spool"
-                                    placeholder="Ketik atau Pilih Spool"
-                                    value={row.spool_no}
-                                    disabled={row.joint_locked}
-                                    allowCustom
-                                    options={spoolOptions.map((spool) => ({ value: spool, label: spool }))}
-                                    emptyText="Ketik nomor spool, mis. SP-01"
-                                    onChange={(value) => {
-                                        const spool = normalizeSpool(value);
-                                        if (spool === row.spool_no) return;
-                                        const others = rows.filter((r) => r._key !== row._key);
-                                        // Nomor joint berlaku satu drawing, jadi tetap saat spool diganti.
-                                        update({ spool_no: spool, joint_no: row.joint_no || (spool ? nextJointNo(others) : '') });
-                                    }}
-                                />
-                            </Field>
+                    {/* Row 1: Spool & Joint No (stacked labels konsisten dengan Point 4) */}
+                    <div className="row g-3 mb-3">
+                        <div className="col-12 col-md-6">
+                            <JointFieldLabel htmlFor={id('spool')} label="Spool" />
+                            <SearchSelect
+                                inputId={id('spool')}
+                                ariaLabel="Spool"
+                                placeholder="Ketik atau Pilih Spool"
+                                value={row.spool_no}
+                                disabled={row.joint_locked}
+                                allowCustom
+                                options={spoolOptions.map((spool) => ({ value: spool, label: spool }))}
+                                emptyText="Ketik nomor spool, mis. SP-01"
+                                onChange={(value) => {
+                                    const spool = normalizeSpool(value);
+                                    if (spool === row.spool_no) return;
+                                    const others = rows.filter((r) => r._key !== row._key);
+                                    update({ spool_no: spool, joint_no: row.joint_no || (spool ? nextJointNo(others) : '') });
+                                }}
+                            />
                         </div>
-                        <div className="col-12 col-md">
-                            <Field label="Joint No" htmlFor={id('joint_no')}>
-                                <input
-                                    id={id('joint_no')}
-                                    type="text"
-                                    className="form-control pcm-code"
-                                    value={row.joint_no}
-                                    readOnly
-                                    tabIndex={-1}
-                                    aria-readonly="true"
-                                    style={{ background: 'var(--pcm-canvas)', cursor: 'default' }}
-                                    title="Nomor joint dibuat otomatis per spool"
-                                    placeholder="Pilih Spool dulu"
-                                />
-                            </Field>
+                        <div className="col-12 col-md-6">
+                            <JointFieldLabel htmlFor={id('joint_no')} label="Joint No" />
+                            <input
+                                id={id('joint_no')}
+                                type="text"
+                                className="form-control pcm-code"
+                                value={row.joint_no}
+                                readOnly
+                                tabIndex={-1}
+                                aria-readonly="true"
+                                style={{ background: 'var(--pcm-canvas)', cursor: 'default' }}
+                                title="Nomor joint dibuat otomatis per spool"
+                                placeholder="Pilih Spool dulu"
+                            />
                         </div>
                     </div>
-                    <hr className="my-2" />
-                    <div className="row gx-md-4 gy-0">
+
+                    {/* Row 2: Material A & Material B dalam sub-card solid */}
+                    <div className="row g-3 mb-3">
                         <div className="col-12 col-md-6">
                             {isoMaterials ? (
                                 <JointIsoMaterialSelector
@@ -842,32 +989,50 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                             )}
                         </div>
                     </div>
-                    <hr className="my-2" />
-                    <div className="row gx-md-4 gy-0">
-                        <div className="col-12 col-md-6">
-                            <Field label="Welding Joint" htmlFor={id('location')}>
-                                <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
-                                    <option value="">Pilih Shop / Field</option>
-                                    {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                </PcmSelect>
-                            </Field>
-                            <Field label="Panjang (mm)"><input className="form-control" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({length_mm:e.target.value})} /></Field>
-                            <Field label="Ketebalan / Sch"><input className="form-control" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({thickness:e.target.value})} /></Field>
-                            <Field label="Type" htmlFor={id('joint_type')}>
-                                <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
-                                    <option value="">Pilih Tipe Sambungan</option>
-                                    {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                    {row.joint_type && !JOINT_TYPES.some(([value]) => value === row.joint_type) && <option value={row.joint_type}>{row.joint_type}</option>}
-                                </PcmSelect>
-                            </Field>
+
+                    {/* Row 3: Parameter Pengelasan */}
+                    <div className="row g-3 mb-3">
+                        <div className="col-6 col-md-3">
+                            <JointFieldLabel htmlFor={id('location')} label="Welding Joint" />
+                            <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
+                                <option value="">Pilih Shop / Field</option>
+                                {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </PcmSelect>
                         </div>
-                        <div className="col-12 col-md-6">
-                            {/* Data pelaksanaan diisi QA/QC (sebelum las) dan Fabrication (las); di sini hanya dilihat. */}
-                            <ReadOnlyField label="Fit Up Date" value={isoToDisplay(row.fit_date)} owner="QA/QC" />
-                            <ReadOnlyField label="Method" value={row.welding_process} owner="QA/QC" />
-                            <ReadOnlyField label="Welder Stamp" value={row.welder} owner="QA/QC" />
-                            <ReadOnlyField label="Welding Date" value={isoToDisplay(row.weld_date)} owner="Fabrication" />
+                        <div className="col-6 col-md-3">
+                            <JointFieldLabel htmlFor={id('joint_type')} label="Type" />
+                            <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
+                                <option value="">Pilih Tipe Sambungan</option>
+                                {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                {row.joint_type && !JOINT_TYPES.some(([value]) => value === row.joint_type) && <option value={row.joint_type}>{row.joint_type}</option>}
+                            </PcmSelect>
                         </div>
+                        <div className="col-6 col-md-3">
+                            <JointFieldLabel htmlFor={id('length_mm')} label="Panjang (mm)" />
+                            <input id={id('length_mm')} className="form-control" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({ length_mm: e.target.value })} />
+                        </div>
+                        <div className="col-6 col-md-3">
+                            <JointFieldLabel htmlFor={id('thickness')} label="Ketebalan / Sch" />
+                            <input id={id('thickness')} className="form-control" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({ thickness: e.target.value })} />
+                        </div>
+                    </div>
+
+                    {/* Row 4: Status QA/QC & Fabrication (Read-only) */}
+                    <div className="row g-2 pt-2 border-top">
+                        {[
+                            ['Fit Up Date', isoToDisplay(row.fit_date), 'QA/QC'],
+                            ['Method', row.welding_process, 'QA/QC'],
+                            ['Welder Stamp', row.welder, 'QA/QC'],
+                            ['Welding Date', isoToDisplay(row.weld_date), 'Fabrication'],
+                        ].map(([lbl, val, owner]) => (
+                            <div key={lbl} className="col-6 col-md-3">
+                                <div className="d-flex justify-content-between align-items-center mb-1">
+                                    <span className="pcm-form-label" style={{ fontSize: '0.72rem' }}>{lbl}</span>
+                                    <span className="pcm-chip pcm-chip--neutral" style={{ fontSize: '0.65rem', padding: '0.05rem 0.35rem' }}>{owner}</span>
+                                </div>
+                                <div className="form-control form-control-sm bg-light pcm-code text-truncate" aria-readonly="true">{val || '-'}</div>
+                            </div>
+                        ))}
                     </div>
                 </div>
             )}

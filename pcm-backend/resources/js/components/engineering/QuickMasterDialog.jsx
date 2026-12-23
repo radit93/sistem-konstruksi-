@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api';
+import { SearchSelect } from '../SearchSelect';
 
 /**
  * Popup di atas form drawing / BOM untuk menambah atau mengubah data master:
@@ -242,30 +243,25 @@ export function QuickMasterDialog({
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-category">Kategori / Komponen *</label>
                                 {kind === 'spec' && !isEdit ? (
-                                    <div className="form-control bg-light" aria-readonly="true">{item}</div>
+                                    <div className="form-control form-control-sm bg-light" aria-readonly="true">{item}</div>
                                 ) : (
-                                    <input
-                                        ref={firstInput}
-                                        id="qm-category"
-                                        type="text"
-                                        className="form-control"
+                                    <SearchSelect
+                                        inputId="qm-category"
                                         value={form.category}
-                                        onChange={set('category')}
+                                        onChange={(val) => setForm((prev) => ({ ...prev, category: val }))}
+                                        options={categorySuggestions}
                                         placeholder="Pilih atau ketik kategori"
-                                        list="qm-category-list"
-                                        autoComplete="off"
+                                        allowCustom
+                                        ariaLabel="Kategori / Komponen"
                                     />
                                 )}
-                                <datalist id="qm-category-list">
-                                    {categorySuggestions.map((c) => <option key={c} value={c} />)}
-                                </datalist>
                             </div>
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-code">Standard Code</label>
                                 <input
                                     id="qm-code"
                                     type="text"
-                                    className="form-control pcm-code"
+                                    className="form-control form-control-sm pcm-code"
                                     value={form.code}
                                     onChange={set('code')}
                                     placeholder="Otomatis bila kosong"
@@ -275,10 +271,10 @@ export function QuickMasterDialog({
                             <div className="col-12">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-specification">Material Specification *</label>
                                 <input
-                                    ref={kind === 'spec' && !isEdit ? firstInput : undefined}
+                                    ref={firstInput}
                                     id="qm-specification"
                                     type="text"
-                                    className="form-control"
+                                    className="form-control form-control-sm"
                                     value={form.specification}
                                     onChange={set('specification')}
                                     placeholder="Contoh: ASTM A234 WPB"
@@ -287,42 +283,34 @@ export function QuickMasterDialog({
                             </div>
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-material_group">Material Group</label>
-                                <input
-                                    id="qm-material_group"
-                                    type="text"
-                                    className="form-control"
+                                <SearchSelect
+                                    inputId="qm-material_group"
                                     value={form.material_group}
-                                    onChange={set('material_group')}
+                                    onChange={(val) => setForm((prev) => ({ ...prev, material_group: val }))}
+                                    options={groupSuggestions}
                                     placeholder="Carbon Steel / Stainless Steel"
-                                    list="qm-group-list"
-                                    autoComplete="off"
+                                    allowCustom
+                                    ariaLabel="Material Group"
                                 />
-                                <datalist id="qm-group-list">
-                                    {groupSuggestions.map((g) => <option key={g} value={g} />)}
-                                </datalist>
                             </div>
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-schedule">Schedule Default</label>
-                                <input
-                                    id="qm-schedule"
-                                    type="text"
-                                    className="form-control"
+                                <SearchSelect
+                                    inputId="qm-schedule"
                                     value={form.schedule}
-                                    onChange={set('schedule')}
+                                    onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
+                                    options={scheduleSuggestions}
                                     placeholder="Sch 40 / Sch 80 / RF Flanged"
-                                    list="qm-sch-list"
-                                    autoComplete="off"
+                                    allowCustom
+                                    ariaLabel="Schedule Default"
                                 />
-                                <datalist id="qm-sch-list">
-                                    {scheduleSuggestions.map((s) => <option key={s} value={s} />)}
-                                </datalist>
                             </div>
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-size_range">Size Range</label>
                                 <input
                                     id="qm-size_range"
                                     type="text"
-                                    className="form-control"
+                                    className="form-control form-control-sm"
                                     value={form.size_range}
                                     onChange={set('size_range')}
                                     placeholder='Contoh: 1/2" - 24"'
@@ -332,10 +320,15 @@ export function QuickMasterDialog({
                             {isClassedCategory(form.category || item) && classOptions.length > 0 && (
                                 <div className="col-12 col-sm-6">
                                     <label className="form-label small fw-bold mb-1" htmlFor="qm-mat_class">Class (Flange / Valve)</label>
-                                    <select id="qm-mat_class" className="form-select" value={form.mat_class} onChange={set('mat_class')}>
-                                        <option value="">Pilih Class</option>
-                                        {classOptions.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                    </select>
+                                    <SearchSelect
+                                        inputId="qm-mat_class"
+                                        value={form.mat_class}
+                                        onChange={(val) => setForm((prev) => ({ ...prev, mat_class: val }))}
+                                        options={classOptions}
+                                        placeholder="Pilih Class"
+                                        allowCustom={false}
+                                        ariaLabel="Class (Flange / Valve)"
+                                    />
                                 </div>
                             )}
                         </div>
@@ -344,13 +337,13 @@ export function QuickMasterDialog({
                             <div className="col-12 col-sm-6">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-nps">Size (NPS) *</label>
                                 {kind === 'schedule' && !isEdit ? (
-                                    <div className="form-control bg-light" aria-readonly="true">{initialNps}</div>
+                                    <div className="form-control form-control-sm bg-light" aria-readonly="true">{initialNps}</div>
                                 ) : (
                                     <input
                                         ref={firstInput}
                                         id="qm-nps"
                                         type="text"
-                                        className="form-control"
+                                        className="form-control form-control-sm"
                                         value={form.nps}
                                         onChange={set('nps')}
                                         placeholder='Contoh: 4"'
@@ -362,20 +355,15 @@ export function QuickMasterDialog({
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-pipe-sch">
                                     Schedule {kind === 'schedule' ? '*' : '(opsional)'}
                                 </label>
-                                <input
-                                    ref={kind === 'schedule' && !isEdit ? firstInput : undefined}
-                                    id="qm-pipe-sch"
-                                    type="text"
-                                    className="form-control"
+                                <SearchSelect
+                                    inputId="qm-pipe-sch"
                                     value={form.schedule}
-                                    onChange={set('schedule')}
+                                    onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
+                                    options={scheduleSuggestions}
                                     placeholder="Contoh: Sch 40"
-                                    list="qm-pipe-sch-list"
-                                    autoComplete="off"
+                                    allowCustom
+                                    ariaLabel="Schedule"
                                 />
-                                <datalist id="qm-pipe-sch-list">
-                                    {scheduleSuggestions.map((s) => <option key={s} value={s} />)}
-                                </datalist>
                             </div>
                             <div className="col-6 col-sm-4">
                                 <label className="form-label small fw-bold mb-1" htmlFor="qm-dn">DN</label>

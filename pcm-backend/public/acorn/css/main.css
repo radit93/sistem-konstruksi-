@@ -4222,6 +4222,10 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     height: 38px !important;
 }
 
+.pcm-modal .pcm-searchselect input.pcm-searchselect__input {
+    height: 40px !important;
+}
+
 /* ==========================================================================
    SIDEBAR RAIL (data-behaviour=unpinned)
    --------------------------------------------------------------------------

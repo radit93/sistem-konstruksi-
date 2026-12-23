@@ -221,184 +221,182 @@ export function QuickMasterDialog({
 
     return createPortal(
         <div
-            className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-            style={{ zIndex: 1090, background: 'rgba(15, 23, 42, 0.45)' }}
+            className="modal fade show d-block pcm-modal"
+            style={{ zIndex: 1090 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qm-title"
             onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
         >
-            <form
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="qm-title"
-                className="bg-white rounded shadow w-100"
-                style={{ maxWidth: 540 }}
-                onSubmit={save}
-            >
-                <div className="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
-                    <h2 id="qm-title" className="h6 fw-bold mb-0 text-dark">{title}</h2>
-                    <button type="button" className="btn btn-link text-dark p-0 fs-4 lh-1 text-decoration-none" onClick={onClose} aria-label="Tutup popup" disabled={saving}>&times;</button>
-                </div>
-                <div className="p-3">
-                    {!isPipeMaster ? (
-                        <div className="row g-2">
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-category">Kategori / Komponen *</label>
-                                {kind === 'spec' && !isEdit ? (
-                                    <div className="form-control form-control-sm bg-light" aria-readonly="true">{item}</div>
-                                ) : (
-                                    <SearchSelect
-                                        inputId="qm-category"
-                                        value={form.category}
-                                        onChange={(val) => setForm((prev) => ({ ...prev, category: val }))}
-                                        options={categorySuggestions}
-                                        placeholder="Pilih atau ketik kategori"
-                                        allowCustom
-                                        ariaLabel="Kategori / Komponen"
-                                    />
-                                )}
-                            </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-code">Standard Code</label>
-                                <input
-                                    id="qm-code"
-                                    type="text"
-                                    className="form-control form-control-sm pcm-code"
-                                    value={form.code}
-                                    onChange={set('code')}
-                                    placeholder="Otomatis bila kosong"
-                                    autoComplete="off"
-                                />
-                            </div>
-                            <div className="col-12">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-specification">Material Specification *</label>
-                                <input
-                                    ref={firstInput}
-                                    id="qm-specification"
-                                    type="text"
-                                    className="form-control form-control-sm"
-                                    value={form.specification}
-                                    onChange={set('specification')}
-                                    placeholder="Contoh: ASTM A234 WPB"
-                                    autoComplete="off"
-                                />
-                            </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-material_group">Material Group</label>
-                                <SearchSelect
-                                    inputId="qm-material_group"
-                                    value={form.material_group}
-                                    onChange={(val) => setForm((prev) => ({ ...prev, material_group: val }))}
-                                    options={groupSuggestions}
-                                    placeholder="Carbon Steel / Stainless Steel"
-                                    allowCustom
-                                    ariaLabel="Material Group"
-                                />
-                            </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-schedule">Schedule Default</label>
-                                <SearchSelect
-                                    inputId="qm-schedule"
-                                    value={form.schedule}
-                                    onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
-                                    options={scheduleSuggestions}
-                                    placeholder="Sch 40 / Sch 80 / RF Flanged"
-                                    allowCustom
-                                    ariaLabel="Schedule Default"
-                                />
-                            </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-size_range">Size Range</label>
-                                <input
-                                    id="qm-size_range"
-                                    type="text"
-                                    className="form-control form-control-sm"
-                                    value={form.size_range}
-                                    onChange={set('size_range')}
-                                    placeholder='Contoh: 1/2" - 24"'
-                                    autoComplete="off"
-                                />
-                            </div>
-                            {isClassedCategory(form.category || item) && classOptions.length > 0 && (
-                                <div className="col-12 col-sm-6">
-                                    <label className="form-label small fw-bold mb-1" htmlFor="qm-mat_class">Class (Flange / Valve)</label>
-                                    <SearchSelect
-                                        inputId="qm-mat_class"
-                                        value={form.mat_class}
-                                        onChange={(val) => setForm((prev) => ({ ...prev, mat_class: val }))}
-                                        options={classOptions}
-                                        placeholder="Pilih Class"
-                                        allowCustom={false}
-                                        ariaLabel="Class (Flange / Valve)"
-                                    />
+            <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                <form className="modal-content border-0 shadow" onSubmit={save}>
+                    <div className="modal-header">
+                        <h5 id="qm-title" className="modal-title fw-bold">{title}</h5>
+                        <button type="button" className="btn-close" onClick={onClose} aria-label="Tutup popup" disabled={saving}></button>
+                    </div>
+                    <div className="modal-body p-4">
+                        {!isPipeMaster ? (
+                            <div className="row g-3">
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-category">Kategori / Komponen *</label>
+                                    {kind === 'spec' && !isEdit ? (
+                                        <div className="form-control bg-light d-flex align-items-center" style={{ height: 40, minHeight: 40 }} aria-readonly="true">{item}</div>
+                                    ) : (
+                                        <SearchSelect
+                                            inputId="qm-category"
+                                            value={form.category}
+                                            onChange={(val) => setForm((prev) => ({ ...prev, category: val }))}
+                                            options={categorySuggestions}
+                                            placeholder="Pilih atau ketik kategori"
+                                            allowCustom
+                                            ariaLabel="Kategori / Komponen"
+                                        />
+                                    )}
                                 </div>
-                            )}
-                        </div>
-                    ) : (
-                        <div className="row g-2">
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-nps">Size (NPS) *</label>
-                                {kind === 'schedule' && !isEdit ? (
-                                    <div className="form-control form-control-sm bg-light" aria-readonly="true">{initialNps}</div>
-                                ) : (
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-code">Standard Code</label>
                                     <input
-                                        ref={firstInput}
-                                        id="qm-nps"
+                                        id="qm-code"
                                         type="text"
-                                        className="form-control form-control-sm"
-                                        value={form.nps}
-                                        onChange={set('nps')}
-                                        placeholder='Contoh: 4"'
+                                        className="form-control pcm-code"
+                                        value={form.code}
+                                        onChange={set('code')}
+                                        placeholder="Otomatis bila kosong"
                                         autoComplete="off"
                                     />
+                                </div>
+                                <div className="col-12">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-specification">Material Specification *</label>
+                                    <input
+                                        ref={firstInput}
+                                        id="qm-specification"
+                                        type="text"
+                                        className="form-control"
+                                        value={form.specification}
+                                        onChange={set('specification')}
+                                        placeholder="Contoh: ASTM A234 WPB"
+                                        autoComplete="off"
+                                    />
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-material_group">Material Group</label>
+                                    <SearchSelect
+                                        inputId="qm-material_group"
+                                        value={form.material_group}
+                                        onChange={(val) => setForm((prev) => ({ ...prev, material_group: val }))}
+                                        options={groupSuggestions}
+                                        placeholder="Carbon Steel / Stainless Steel"
+                                        allowCustom
+                                        ariaLabel="Material Group"
+                                    />
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-schedule">Schedule Default</label>
+                                    <SearchSelect
+                                        inputId="qm-schedule"
+                                        value={form.schedule}
+                                        onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
+                                        options={scheduleSuggestions}
+                                        placeholder="Sch 40 / Sch 80 / RF Flanged"
+                                        allowCustom
+                                        ariaLabel="Schedule Default"
+                                    />
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-size_range">Size Range</label>
+                                    <input
+                                        id="qm-size_range"
+                                        type="text"
+                                        className="form-control"
+                                        value={form.size_range}
+                                        onChange={set('size_range')}
+                                        placeholder='Contoh: 1/2" - 24"'
+                                        autoComplete="off"
+                                    />
+                                </div>
+                                {isClassedCategory(form.category || item) && classOptions.length > 0 && (
+                                    <div className="col-12 col-md-6">
+                                        <label className="form-label pcm-form-label" htmlFor="qm-mat_class">Class (Flange / Valve)</label>
+                                        <SearchSelect
+                                            inputId="qm-mat_class"
+                                            value={form.mat_class}
+                                            onChange={(val) => setForm((prev) => ({ ...prev, mat_class: val }))}
+                                            options={classOptions}
+                                            placeholder="Pilih Class"
+                                            allowCustom={false}
+                                            ariaLabel="Class (Flange / Valve)"
+                                        />
+                                    </div>
                                 )}
                             </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-pipe-sch">
-                                    Schedule {kind === 'schedule' ? '*' : '(opsional)'}
-                                </label>
-                                <SearchSelect
-                                    inputId="qm-pipe-sch"
-                                    value={form.schedule}
-                                    onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
-                                    options={scheduleSuggestions}
-                                    placeholder="Contoh: Sch 40"
-                                    allowCustom
-                                    ariaLabel="Schedule"
-                                />
+                        ) : (
+                            <div className="row g-3">
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-nps">Size (NPS) *</label>
+                                    {kind === 'schedule' && !isEdit ? (
+                                        <div className="form-control bg-light d-flex align-items-center" style={{ height: 40, minHeight: 40 }} aria-readonly="true">{initialNps}</div>
+                                    ) : (
+                                        <input
+                                            ref={firstInput}
+                                            id="qm-nps"
+                                            type="text"
+                                            className="form-control"
+                                            value={form.nps}
+                                            onChange={set('nps')}
+                                            placeholder='Contoh: 4"'
+                                            autoComplete="off"
+                                        />
+                                    )}
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-pipe-sch">
+                                        Schedule {kind === 'schedule' ? '*' : '(opsional)'}
+                                    </label>
+                                    <SearchSelect
+                                        inputId="qm-pipe-sch"
+                                        value={form.schedule}
+                                        onChange={(val) => setForm((prev) => ({ ...prev, schedule: val }))}
+                                        options={scheduleSuggestions}
+                                        placeholder="Contoh: Sch 40"
+                                        allowCustom
+                                        ariaLabel="Schedule"
+                                    />
+                                </div>
+                                <div className="col-12 col-md-4">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-dn">DN</label>
+                                    <input id="qm-dn" type="text" className="form-control" value={form.dn} onChange={set('dn')} placeholder="Contoh: DN 100" />
+                                </div>
+                                <div className="col-12 col-md-4">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-od">OD (mm)</label>
+                                    <input id="qm-od" type="number" step="0.01" className="form-control" value={form.outer_diameter_mm} onChange={set('outer_diameter_mm')} placeholder="114.30" />
+                                </div>
+                                <div className="col-12 col-md-4">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-wt">WT (mm)</label>
+                                    <input id="qm-wt" type="number" step="0.01" className="form-control" value={form.wall_thickness_mm} onChange={set('wall_thickness_mm')} placeholder="6.02" />
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-weight">Berat (kg/m)</label>
+                                    <input id="qm-weight" type="number" step="0.01" className="form-control" value={form.weight_kg_m} onChange={set('weight_kg_m')} placeholder="16.07" />
+                                </div>
+                                <div className="col-12 col-md-6">
+                                    <label className="form-label pcm-form-label" htmlFor="qm-len">Panjang Standar (m)</label>
+                                    <input id="qm-len" type="number" step="0.01" className="form-control" value={form.standard_length_m} onChange={set('standard_length_m')} placeholder="6" />
+                                </div>
                             </div>
-                            <div className="col-6 col-sm-4">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-dn">DN</label>
-                                <input id="qm-dn" type="text" className="form-control" value={form.dn} onChange={set('dn')} placeholder="Contoh: DN 100" />
-                            </div>
-                            <div className="col-6 col-sm-4">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-od">OD (mm)</label>
-                                <input id="qm-od" type="number" step="0.01" className="form-control" value={form.outer_diameter_mm} onChange={set('outer_diameter_mm')} placeholder="114.30" />
-                            </div>
-                            <div className="col-6 col-sm-4">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-wt">WT (mm)</label>
-                                <input id="qm-wt" type="number" step="0.01" className="form-control" value={form.wall_thickness_mm} onChange={set('wall_thickness_mm')} placeholder="6.02" />
-                            </div>
-                            <div className="col-6 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-weight">Berat (kg/m)</label>
-                                <input id="qm-weight" type="number" step="0.01" className="form-control" value={form.weight_kg_m} onChange={set('weight_kg_m')} placeholder="16.07" />
-                            </div>
-                            <div className="col-12 col-sm-6">
-                                <label className="form-label small fw-bold mb-1" htmlFor="qm-len">Panjang Standar (m)</label>
-                                <input id="qm-len" type="number" step="0.01" className="form-control" value={form.standard_length_m} onChange={set('standard_length_m')} placeholder="6" />
-                            </div>
+                        )}
+                        <div className="pcm-cell-sub mt-3">
+                            {isPipeMaster ? 'Tersinkron ke Master Diameter & Thickness.' : 'Tersinkron ke Master Material Standard.'}
                         </div>
-                    )}
-                    <div className="pcm-cell-sub mt-2">
-                        {isPipeMaster ? 'Tersinkron ke Master Diameter & Thickness.' : 'Tersinkron ke Master Material Standard.'}
+                        {error && <div className="text-danger small mt-2" role="alert">{error}</div>}
                     </div>
-                    {error && <div className="text-danger small mt-2" role="alert">{error}</div>}
-                </div>
-                <div className="d-flex justify-content-end gap-2 px-3 py-2 border-top">
-                    <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={onClose} disabled={saving}>Batal</button>
-                    <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={saving}>
-                        {saving ? 'Menyimpan...' : (isEdit ? 'Simpan Perubahan' : 'Simpan')}
-                    </button>
-                </div>
-            </form>
+                    <div className="modal-footer">
+                        <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={onClose} disabled={saving}>Batal</button>
+                        <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={saving}>
+                            {saving ? 'Menyimpan...' : (isEdit ? 'Simpan Perubahan' : 'Simpan')}
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>,
         document.body,
     );

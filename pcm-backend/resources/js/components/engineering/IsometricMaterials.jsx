@@ -43,7 +43,7 @@ export function AddLink({ label = '+ Baru', title, disabled, onClick }) {
                 lineHeight: 1,
                 border: 0,
                 background: 'transparent',
-                color: '#334155',
+                color: '#1e3a8a',
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled ? 0.45 : 1,
             }}
@@ -68,7 +68,7 @@ export function EditLink({ title, disabled, onClick }) {
                 padding: 0,
                 border: 0,
                 background: 'transparent',
-                color: '#334155',
+                color: '#1e3a8a',
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled ? 0.45 : 1,
             }}

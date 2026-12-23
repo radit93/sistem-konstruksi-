@@ -19,7 +19,7 @@ const rowSignature = (item) => [
     item.spool_no,
 ].map((v) => String(v || '').trim().toLowerCase()).join('|');
 
-function FieldLabel({ htmlFor, label, required = false, action = null, hint = '' }) {
+export function FieldLabel({ htmlFor, label, required = false, action = null, hint = '' }) {
     return (
         <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
             <label className="form-label pcm-form-label mb-0" htmlFor={htmlFor}>
@@ -31,7 +31,7 @@ function FieldLabel({ htmlFor, label, required = false, action = null, hint = ''
     );
 }
 
-function AddLink({ label = '+ Baru', title, disabled, onClick }) {
+export function AddLink({ label = '+ Baru', title, disabled, onClick }) {
     return (
         <button
             type="button"
@@ -57,7 +57,7 @@ function AddLink({ label = '+ Baru', title, disabled, onClick }) {
     );
 }
 
-function EditLink({ title, disabled, onClick }) {
+export function EditLink({ title, disabled, onClick }) {
     return (
         <button
             type="button"
@@ -311,7 +311,7 @@ export function IsometricMaterials({
                                                 label="Material Standard"
                                                 required
                                                 action={canAddMaster ? (
-                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                    <span className="d-inline-flex align-items-center gap-1">
                                                         <AddLink
                                                             title="Tambah Material Baru ke Master"
                                                             onClick={() => setDialog({ kind: 'item', mode: 'create', rowKey: item.key, nps: '' })}
@@ -348,7 +348,7 @@ export function IsometricMaterials({
                                                 label="Size (NPS)"
                                                 required
                                                 action={canAddMaster ? (
-                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                    <span className="d-inline-flex align-items-center gap-1">
                                                         <AddLink
                                                             title="Tambah Size (NPS) Baru ke Master"
                                                             onClick={() => setDialog({ kind: 'size', mode: 'create', rowKey: item.key, nps: '' })}
@@ -381,11 +381,10 @@ export function IsometricMaterials({
                                                 htmlFor={`${item.key}-schedule`}
                                                 label="Schedule"
                                                 action={canAddMaster ? (
-                                                    <span className="d-inline-flex align-items-center gap-2">
+                                                    <span className="d-inline-flex align-items-center gap-1">
                                                         <AddLink
-                                                            title={item.size ? `Tambah Schedule untuk ${item.size}` : 'Pilih Size dulu'}
-                                                            disabled={!item.size}
-                                                            onClick={() => setDialog({ kind: 'schedule', mode: 'create', rowKey: item.key, nps: item.size })}
+                                                            title={item.size ? `Tambah Schedule untuk ${item.size}` : 'Tambah Size & Schedule Baru'}
+                                                            onClick={() => setDialog({ kind: item.size ? 'schedule' : 'size', mode: 'create', rowKey: item.key, nps: item.size })}
                                                         />
                                                         {(() => {
                                                             const rec = item.size && item.schedule ? findPipeRecord(item.size, item.schedule) : null;

@@ -4,6 +4,7 @@ import { parseInch, naturalCompare } from './materialCascade';
 import { calculateJointDiaInch } from './tdiCalculator';
 import { JointStatusChip } from '../construction/jointUi';
 import { QuickMasterDialog } from './QuickMasterDialog';
+import { AddLink, EditLink, FieldLabel } from './IsometricMaterials';
 
 /**
  * Bagian 4/5 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
@@ -19,68 +20,7 @@ const matchOption = (raw, options) => {
     return options.find((opt) => String(opt.value || '').trim().toLowerCase() === text)?.value || '';
 };
 
-function JointFieldLabel({ htmlFor, label, action = null }) {
-    return (
-        <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
-            <label className="form-label pcm-form-label mb-0" htmlFor={htmlFor}>{label}</label>
-            {action}
-        </div>
-    );
-}
-
-function JointAddLink({ title, disabled, onClick }) {
-    return (
-        <button
-            type="button"
-            className="d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
-            style={{
-                height: 22,
-                padding: '0 4px',
-                fontSize: '0.75rem',
-                lineHeight: 1,
-                border: 0,
-                background: 'transparent',
-                color: '#334155',
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                opacity: disabled ? 0.45 : 1,
-            }}
-            title={title}
-            aria-label={title}
-            disabled={disabled}
-            onClick={onClick}
-        >
-            + Baru
-        </button>
-    );
-}
-
-function JointEditLink({ title, disabled, onClick }) {
-    return (
-        <button
-            type="button"
-            className="d-inline-flex align-items-center justify-content-center flex-shrink-0"
-            style={{
-                width: 22,
-                height: 22,
-                padding: 0,
-                border: 0,
-                background: 'transparent',
-                color: '#334155',
-                cursor: disabled ? 'not-allowed' : 'pointer',
-                opacity: disabled ? 0.45 : 1,
-            }}
-            title={title}
-            aria-label={title}
-            disabled={disabled}
-            onClick={onClick}
-        >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
-            </svg>
-        </button>
-    );
-}
+/** Penjelasan kolom pengelasan yang masih terkunci (tooltip). */
 
 const WELDING_JOINTS = [
     ['Shop', 'Shop'],
@@ -716,18 +656,18 @@ function JointIsoMaterialSelector({
     return (
         <div>
             <div className="mb-2">
-                <JointFieldLabel
+                <FieldLabel
                     htmlFor={inputId}
                     label={title}
                     action={canAddMaster ? (
                         <span className="d-inline-flex align-items-center gap-1">
-                            <JointAddLink
+                            <AddLink
                                 title={`Tambah Master Material Baru (${title})`}
                                 disabled={row.joint_locked}
                                 onClick={() => setDialog({ kind: 'item', mode: 'create', initialRecord: null })}
                             />
                             {matchedStd && (
-                                <JointEditLink
+                                <EditLink
                                     title={`Edit Master ${matchedStd.code || matchedStd.specification}`}
                                     disabled={row.joint_locked}
                                     onClick={() => setDialog({ kind: 'item', mode: 'edit', initialRecord: matchedStd })}
@@ -750,18 +690,18 @@ function JointIsoMaterialSelector({
 
             <div className="row g-2">
                 <div className={showClass ? 'col-4' : 'col-6'}>
-                    <JointFieldLabel
+                    <FieldLabel
                         htmlFor={`js-${rowIndex}-${side}-size`}
                         label="Size (NPS)"
                         action={canAddMaster && !isFromPoint4 ? (
                             <span className="d-inline-flex align-items-center gap-1">
-                                <JointAddLink
+                                <AddLink
                                     title="Tambah Size (NPS) Baru"
                                     disabled={row.joint_locked}
                                     onClick={() => setDialog({ kind: 'size', mode: 'create', initialRecord: null })}
                                 />
                                 {pipeRec && (
-                                    <JointEditLink
+                                    <EditLink
                                         title={`Edit Master Size ${pipeRec.nps}`}
                                         disabled={row.joint_locked}
                                         onClick={() => setDialog({ kind: 'size', mode: 'edit', initialRecord: pipeRec })}
@@ -781,18 +721,18 @@ function JointIsoMaterialSelector({
                     />
                 </div>
                 <div className={showClass ? 'col-4' : 'col-6'}>
-                    <JointFieldLabel
+                    <FieldLabel
                         htmlFor={`js-${rowIndex}-${side}-sch`}
                         label="Schedule"
                         action={canAddMaster && !isFromPoint4 ? (
                             <span className="d-inline-flex align-items-center gap-1">
-                                <JointAddLink
+                                <AddLink
                                     title="Tambah Schedule Baru"
-                                    disabled={row.joint_locked || !currentSize}
-                                    onClick={() => setDialog({ kind: 'schedule', mode: 'create', initialRecord: null })}
+                                    disabled={row.joint_locked}
+                                    onClick={() => setDialog({ kind: currentSize ? 'schedule' : 'size', mode: 'create', initialRecord: null })}
                                 />
                                 {pipeRec && currentSch && (
-                                    <JointEditLink
+                                    <EditLink
                                         title={`Edit Master Schedule ${pipeRec.nps} ${pipeRec.schedule}`}
                                         disabled={row.joint_locked}
                                         onClick={() => setDialog({ kind: 'schedule', mode: 'edit', initialRecord: pipeRec })}
@@ -813,7 +753,7 @@ function JointIsoMaterialSelector({
                 </div>
                 {showClass && (
                     <div className="col-4">
-                        <JointFieldLabel htmlFor={`js-${rowIndex}-${side}-cls`} label="Class" />
+                        <FieldLabel htmlFor={`js-${rowIndex}-${side}-cls`} label="Class" />
                         <SearchSelect
                             inputId={`js-${rowIndex}-${side}-cls`}
                             value={currentClass}
@@ -905,7 +845,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                     {/* Row 1: Spool & Joint No (stacked labels konsisten dengan Point 4) */}
                     <div className="row g-3 mb-3">
                         <div className="col-12 col-md-6">
-                            <JointFieldLabel htmlFor={id('spool')} label="Spool" />
+                            <FieldLabel htmlFor={id('spool')} label="Spool" />
                             <SearchSelect
                                 inputId={id('spool')}
                                 ariaLabel="Spool"
@@ -924,7 +864,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                             />
                         </div>
                         <div className="col-12 col-md-6">
-                            <JointFieldLabel htmlFor={id('joint_no')} label="Joint No" />
+                            <FieldLabel htmlFor={id('joint_no')} label="Joint No" />
                             <input
                                 id={id('joint_no')}
                                 type="text"
@@ -991,14 +931,14 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                     {/* Row 3: Parameter Pengelasan */}
                     <div className="row g-3 mb-3">
                         <div className="col-6 col-md-3">
-                            <JointFieldLabel htmlFor={id('location')} label="Welding Joint" />
+                            <FieldLabel htmlFor={id('location')} label="Welding Joint" />
                             <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
                                 <option value="">Pilih Shop / Field</option>
                                 {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                             </PcmSelect>
                         </div>
                         <div className="col-6 col-md-3">
-                            <JointFieldLabel htmlFor={id('joint_type')} label="Type" />
+                            <FieldLabel htmlFor={id('joint_type')} label="Type" />
                             <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
                                 <option value="">Pilih Tipe Sambungan</option>
                                 {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -1006,11 +946,11 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                             </PcmSelect>
                         </div>
                         <div className="col-6 col-md-3">
-                            <JointFieldLabel htmlFor={id('length_mm')} label="Panjang (mm)" />
+                            <FieldLabel htmlFor={id('length_mm')} label="Panjang (mm)" />
                             <input id={id('length_mm')} className="form-control" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({ length_mm: e.target.value })} />
                         </div>
                         <div className="col-6 col-md-3">
-                            <JointFieldLabel htmlFor={id('thickness')} label="Ketebalan / Sch" />
+                            <FieldLabel htmlFor={id('thickness')} label="Ketebalan / Sch" />
                             <input id={id('thickness')} className="form-control" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({ thickness: e.target.value })} />
                         </div>
                     </div>

@@ -1918,6 +1918,7 @@ export function EngineeringTab({
                                 />
                                 <DrawingJointSheet
                                     isoMaterials={isoMaterials}
+                                    setIsoMaterials={setIsoMaterials}
                                     rows={jointRows}
                                     setRows={setJointRows}
                                     onRemoveUnmapped={(jointId) => setRemovedJointIds((prev) => [...prev, jointId])}

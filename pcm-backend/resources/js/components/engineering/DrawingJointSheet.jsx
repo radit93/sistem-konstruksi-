@@ -6,12 +6,62 @@ import { JointStatusChip } from '../construction/jointUi';
 import { QuickMasterDialog } from './QuickMasterDialog';
 
 /**
- * Bagian 4 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
+ * Bagian 4/5 form Tambah/Ubah Drawing: input Joint & Welding per joint, urut
  * seperti form kertas lapangan (Drawing No, Joint No, Material A/B, Welding
  * Joint (Shop/Field), Type). Fit Up Date, Method, Welder Stamp ditentukan QA/QC
  * dan Welding Date diisi Fabrication; di sini hanya ditampilkan.
  * Disimpan lewat PUT /drawings/{id}/joint-sheet setelah drawing tersimpan.
  */
+
+const matchOption = (raw, options) => {
+    const text = String(raw || '').trim().toLowerCase();
+    if (!text) return '';
+    return options.find((opt) => String(opt.value || '').trim().toLowerCase() === text)?.value || '';
+};
+
+function JointFieldLabel({ htmlFor, label, action = null }) {
+    return (
+        <div className="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+            <label className="form-label pcm-form-label mb-0" htmlFor={htmlFor}>{label}</label>
+            {action}
+        </div>
+    );
+}
+
+function JointAddLink({ title, disabled, onClick }) {
+    return (
+        <button
+            type="button"
+            className="btn btn-link p-0 fw-semibold text-decoration-none flex-shrink-0"
+            style={{ fontSize: '0.75rem', lineHeight: 1.2, color: '#1e40af' }}
+            title={title}
+            aria-label={title}
+            disabled={disabled}
+            onClick={onClick}
+        >
+            + Baru
+        </button>
+    );
+}
+
+function JointEditLink({ title, disabled, onClick }) {
+    return (
+        <button
+            type="button"
+            className="btn btn-link p-0 text-decoration-none flex-shrink-0 d-inline-flex align-items-center justify-content-center"
+            style={{ fontSize: '0.75rem', lineHeight: 1.2, width: 16, height: 16, color: '#1e40af' }}
+            title={title}
+            aria-label={title}
+            disabled={disabled}
+            onClick={onClick}
+        >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
+            </svg>
+        </button>
+    );
+}
 
 const WELDING_JOINTS = [
     ['Shop', 'Shop'],
@@ -397,7 +447,257 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
     );
 }
 
-function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster, errors, setErrors }) {
+function JointIsoMaterialSelector({
+    side,
+    title,
+    row,
+    rowIndex,
+    isoMaterials,
+    setIsoMaterials,
+    setRows,
+    update,
+    masterOptions,
+    materialStandards,
+    pipeStandards,
+    systemParameters,
+    onMasterAdded,
+    canAddMaster,
+}) {
+    const [dialog, setDialog] = useState(null); // { kind: 'item'|'size', mode: 'create'|'edit', initialRecord }
+    const key = (field) => `mat_${side}_${field}`;
+    const inputId = `js-${rowIndex}-${side}-iso-mat`;
+    const selectedKey = row[key('key')] || '';
+    const linkedIsoItem = useMemo(
+        () => (isoMaterials || []).find((m) => m.key === selectedKey) || null,
+        [isoMaterials, selectedKey]
+    );
+
+    const matchedStd = useMemo(() => {
+        if (linkedIsoItem?.material_standard_id) {
+            const byId = (materialStandards || []).find((s) => String(s.id) === String(linkedIsoItem.material_standard_id));
+            if (byId) return byId;
+        }
+        const comp = String(row[key('item')] || linkedIsoItem?.component_type || '').trim().toLowerCase();
+        const spec = String(row[key('spec')] || linkedIsoItem?.material_spec || '').trim().toLowerCase();
+        const cls = String(row[key('class')] || linkedIsoItem?.class || '').trim().toLowerCase();
+        if (!comp || !spec) return null;
+        return (materialStandards || []).find((s) => (
+            String(s.category || '').trim().toLowerCase() === comp
+            && (String(s.specification || '').trim().toLowerCase() === spec || String(s.code || '').trim().toLowerCase() === spec)
+            && (!cls || String(s.class || '').trim().toLowerCase() === cls)
+        )) || null;
+    }, [linkedIsoItem, materialStandards, row, side]);
+
+    const combinedOptions = useMemo(() => {
+        const isoOpts = (isoMaterials || []).map((m, i) => ({
+            value: m.key,
+            label: `Item ${i + 1}: ${[m.component_type, m.material_spec, hasClassItem(m.component_type) ? m.class : '', m.size, m.schedule].filter(Boolean).join(' · ')}`,
+            hint: 'Point 4 · Material Isometric',
+        }));
+        const masterOpts = (materialStandards || [])
+            .map((s) => ({
+                value: `std:${s.id}`,
+                label: [
+                    s.category,
+                    s.specification,
+                    hasClassItem(s.category) && s.class && s.class !== 'N/A' ? s.class : '',
+                    s.code ? `(${s.code})` : '',
+                ].filter(Boolean).join(' · '),
+                hint: 'Master Material · tambah ke Point 4',
+            }))
+            .sort((a, b) => naturalCompare(a.label, b.label));
+        return [...isoOpts, ...masterOpts];
+    }, [isoMaterials, materialStandards]);
+
+    const applyIsoItemToJoint = (m) => {
+        if (!m) return;
+        update({
+            [key('key')]: m.key,
+            [key('item')]: m.component_type || '',
+            [key('spec')]: m.material_spec || '',
+            [key('size')]: m.size || '',
+            [key('sch')]: m.schedule || '',
+            [key('class')]: hasClassItem(m.component_type) ? (m.class || '') : '',
+            [key('group')]: m.material_group || '',
+            [key('category')]: m.category || m.component_type || '',
+        });
+    };
+
+    const appendMasterToPoint4 = (std) => {
+        if (!std) return null;
+        const isClassed = hasClassItem(std.category);
+        const autoSchedule = matchOption(std.schedule, masterOptions.schedules || []);
+        const autoClass = isClassed ? matchOption(std.class, masterOptions.flangeClasses || []) : '';
+        const newItem = {
+            key: newSheetKey(),
+            material_standard_id: std.id,
+            component_type: std.category || '',
+            category: std.category || '',
+            material_spec: std.specification || std.code || '',
+            material_group: std.material_group || 'Carbon Steel',
+            size: '',
+            schedule: autoSchedule || (std.schedule && std.schedule !== 'N/A' ? std.schedule : ''),
+            class: autoClass || '',
+            spool_no: row.spool_no || '',
+        };
+        if (setIsoMaterials) {
+            setIsoMaterials((prev) => [...prev, newItem]);
+        }
+        return newItem;
+    };
+
+    const handleSelectMaterial = (val) => {
+        if (!val) return;
+        if (String(val).startsWith('std:')) {
+            const stdId = String(val).slice(4);
+            const std = (materialStandards || []).find((s) => String(s.id) === stdId);
+            if (!std) return;
+            const createdItem = appendMasterToPoint4(std);
+            if (createdItem) applyIsoItemToJoint(createdItem);
+            return;
+        }
+        const m = (isoMaterials || []).find((item) => item.key === val);
+        if (m) applyIsoItemToJoint(m);
+    };
+
+    const updateLinkedIsoItem = (patch) => {
+        if (!linkedIsoItem || !setIsoMaterials) return;
+        const updated = { ...linkedIsoItem, ...patch };
+        setIsoMaterials((prev) => prev.map((m) => (m.key === linkedIsoItem.key ? updated : m)));
+        applyIsoItemToJoint(updated);
+    };
+
+    const handleQuickMasterSaved = (saved, created) => {
+        if (!dialog) return;
+        if (dialog.kind === 'size') {
+            if (created) onMasterAdded?.('pipe', saved, created);
+            updateLinkedIsoItem({
+                size: saved.nps || '',
+                ...(saved.schedule && saved.schedule !== 'N/A' ? { schedule: saved.schedule } : {}),
+            });
+            setDialog(null);
+            return;
+        }
+
+        const isEdit = dialog.mode === 'edit';
+        if (created || isEdit) onMasterAdded?.('material', saved, created);
+
+        if (isEdit) {
+            const nextClass = hasClassItem(saved.category) ? matchOption(saved.class, masterOptions.flangeClasses || []) : '';
+            const nextSch = matchOption(saved.schedule, masterOptions.schedules || []) || (saved.schedule && saved.schedule !== 'N/A' ? saved.schedule : '');
+            if (setIsoMaterials) {
+                setIsoMaterials((prev) => prev.map((m) => {
+                    const matchById = m.material_standard_id && String(m.material_standard_id) === String(saved.id);
+                    const matchByKey = linkedIsoItem && m.key === linkedIsoItem.key;
+                    if (!matchById && !matchByKey) return m;
+                    return {
+                        ...m,
+                        material_standard_id: saved.id,
+                        component_type: saved.category || m.component_type,
+                        category: saved.category || m.category,
+                        material_spec: saved.specification || saved.code || m.material_spec,
+                        material_group: saved.material_group || m.material_group,
+                        schedule: nextSch || m.schedule,
+                        class: hasClassItem(saved.category) ? (nextClass || m.class) : '',
+                    };
+                }));
+            }
+            if (setRows && linkedIsoItem) {
+                setRows((prev) => prev.map((r) => {
+                    const next = { ...r };
+                    ['a', 'b'].forEach((s) => {
+                        if (r[`mat_${s}_key`] === linkedIsoItem.key) {
+                            next[`mat_${s}_item`] = saved.category || r[`mat_${s}_item`];
+                            next[`mat_${s}_category`] = saved.category || r[`mat_${s}_category`];
+                            next[`mat_${s}_spec`] = saved.specification || saved.code || r[`mat_${s}_spec`];
+                            next[`mat_${s}_group`] = saved.material_group || r[`mat_${s}_group`];
+                            if (nextSch) next[`mat_${s}_sch`] = nextSch;
+                            next[`mat_${s}_class`] = hasClassItem(saved.category) ? (nextClass || r[`mat_${s}_class`]) : '';
+                        }
+                    });
+                    return next;
+                }));
+            }
+        } else {
+            const newItem = appendMasterToPoint4(saved);
+            if (newItem) applyIsoItemToJoint(newItem);
+        }
+        setDialog(null);
+    };
+
+    return (
+        <div className="mb-2">
+            <JointFieldLabel
+                htmlFor={inputId}
+                label={title}
+                action={canAddMaster ? (
+                    <span className="d-inline-flex align-items-center gap-2">
+                        <JointAddLink
+                            title={`Tambah Master Material Baru (${title})`}
+                            disabled={row.joint_locked}
+                            onClick={() => setDialog({ kind: 'item', mode: 'create', initialRecord: null })}
+                        />
+                        {matchedStd && (
+                            <JointEditLink
+                                title={`Edit Master ${matchedStd.code || matchedStd.specification}`}
+                                disabled={row.joint_locked}
+                                onClick={() => setDialog({ kind: 'item', mode: 'edit', initialRecord: matchedStd })}
+                            />
+                        )}
+                    </span>
+                ) : null}
+            />
+            <SearchSelect
+                inputId={inputId}
+                value={selectedKey}
+                disabled={row.joint_locked}
+                ariaLabel={`${title} dari Isometric atau Master`}
+                placeholder="Pilih dari Point 4 atau Master Material"
+                options={combinedOptions}
+                emptyText={canAddMaster ? 'Klik + Baru untuk tambah ke Master' : 'Belum ada material'}
+                onChange={handleSelectMaterial}
+            />
+            {linkedIsoItem && (!linkedIsoItem.size || !linkedIsoItem.schedule) && (
+                <div className="row g-2 mt-1">
+                    <div className="col-6">
+                        <SearchSelect
+                            value={linkedIsoItem.size || ''}
+                            disabled={row.joint_locked}
+                            options={withCurrent(masterOptions.sizes || [], linkedIsoItem.size)}
+                            placeholder="Pilih Size (NPS) *"
+                            ariaLabel={`Size ${title}`}
+                            onChange={(val) => updateLinkedIsoItem({ size: val || '' })}
+                        />
+                    </div>
+                    <div className="col-6">
+                        <SearchSelect
+                            value={linkedIsoItem.schedule || ''}
+                            disabled={row.joint_locked}
+                            options={withCurrent(masterOptions.schedules || [], linkedIsoItem.schedule)}
+                            placeholder="Pilih Schedule"
+                            ariaLabel={`Schedule ${title}`}
+                            onChange={(val) => updateLinkedIsoItem({ schedule: val || '' })}
+                        />
+                    </div>
+                </div>
+            )}
+            {dialog && (
+                <QuickMasterDialog
+                    kind={dialog.kind}
+                    mode={dialog.mode}
+                    initialRecord={dialog.initialRecord}
+                    materialStandards={materialStandards}
+                    pipeStandards={pipeStandards}
+                    systemParameters={systemParameters}
+                    onSaved={handleQuickMasterSaved}
+                    onClose={() => setDialog(null)}
+                />
+            )}
+        </div>
+    );
+}
+
+function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, systemParameters, onMasterAdded, canAddMaster, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -498,10 +798,48 @@ function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, 
                     <hr className="my-2" />
                     <div className="row gx-md-4 gy-0">
                         <div className="col-12 col-md-6">
-                            {isoMaterials ? <Field label="Material A"><SearchSelect value={row.mat_a_key || ''} disabled={row.joint_locked} ariaLabel="Material A dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${[m.component_type,m.material_spec,m.size,m.schedule,hasClassItem(m.component_type)?m.class:''].filter(Boolean).join(' ')}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_a_key:key,mat_a_item:m.component_type,mat_a_spec:m.material_spec,mat_a_size:m.size,mat_a_sch:m.schedule,mat_a_class:hasClassItem(m.component_type)?(m.class||''):'',mat_a_group:m.material_group,mat_a_category:m.category}); }} /></Field> : <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
+                            {isoMaterials ? (
+                                <JointIsoMaterialSelector
+                                    side="a"
+                                    title="Material A"
+                                    row={row}
+                                    rowIndex={index}
+                                    isoMaterials={isoMaterials}
+                                    setIsoMaterials={setIsoMaterials}
+                                    setRows={setRows}
+                                    update={update}
+                                    masterOptions={masterOptions}
+                                    materialStandards={materialStandards}
+                                    pipeStandards={pipeStandards}
+                                    systemParameters={systemParameters}
+                                    onMasterAdded={onMasterAdded}
+                                    canAddMaster={canAddMaster}
+                                />
+                            ) : (
+                                <MaterialSide side="a" title="Material Item A" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                            )}
                         </div>
                         <div className="col-12 col-md-6">
-                            {isoMaterials ? <Field label="Material B"><SearchSelect value={row.mat_b_key || ''} disabled={row.joint_locked} ariaLabel="Material B dari Isometric" placeholder="Pilih item material Isometric" options={isoMaterials.map((m,i) => ({value:m.key,label:`Item ${i+1}: ${[m.component_type,m.material_spec,m.size,m.schedule,hasClassItem(m.component_type)?m.class:''].filter(Boolean).join(' ')}`}))} onChange={(key) => { const m=isoMaterials.find((m) => m.key === key); if(!m) return; update({mat_b_key:key,mat_b_item:m.component_type,mat_b_spec:m.material_spec,mat_b_size:m.size,mat_b_sch:m.schedule,mat_b_class:hasClassItem(m.component_type)?(m.class||''):'',mat_b_group:m.material_group,mat_b_category:m.category}); }} /></Field> : <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />}
+                            {isoMaterials ? (
+                                <JointIsoMaterialSelector
+                                    side="b"
+                                    title="Material B"
+                                    row={row}
+                                    rowIndex={index}
+                                    isoMaterials={isoMaterials}
+                                    setIsoMaterials={setIsoMaterials}
+                                    setRows={setRows}
+                                    update={update}
+                                    masterOptions={masterOptions}
+                                    materialStandards={materialStandards}
+                                    pipeStandards={pipeStandards}
+                                    systemParameters={systemParameters}
+                                    onMasterAdded={onMasterAdded}
+                                    canAddMaster={canAddMaster}
+                                />
+                            ) : (
+                                <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
+                            )}
                         </div>
                     </div>
                     <hr className="my-2" />
@@ -537,7 +875,7 @@ function JointCard({ isoMaterials, row, index, rows, setRows, onRemoveUnmapped, 
     );
 }
 
-export function DrawingJointSheet({ isoMaterials, rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
+export function DrawingJointSheet({ isoMaterials, setIsoMaterials, rows, setRows, onRemoveUnmapped, materialIndex, materialStandards, pipeStandards, onMasterAdded, canAddMaster = false, systemParameters, errors, setErrors, loading }) {
     const masterOptions = useMemo(() => {
         const specsByItem = {};
         (materialStandards || []).forEach((std) => {
@@ -603,6 +941,7 @@ export function DrawingJointSheet({ isoMaterials, rows, setRows, onRemoveUnmappe
                     {rows.map((row, index) => (
                         <JointCard
                             isoMaterials={isoMaterials}
+                            setIsoMaterials={setIsoMaterials}
                             key={row._key}
                             row={row}
                             index={index}
@@ -614,6 +953,7 @@ export function DrawingJointSheet({ isoMaterials, rows, setRows, onRemoveUnmappe
                             materialIndex={materialIndex}
                             materialStandards={materialStandards}
                             pipeStandards={pipeStandards}
+                            systemParameters={systemParameters}
                             onMasterAdded={onMasterAdded}
                             canAddMaster={canAddMaster}
                             errors={errors}

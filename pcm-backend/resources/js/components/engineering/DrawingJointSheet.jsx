@@ -928,49 +928,52 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                         </div>
                     </div>
 
-                    {/* Row 3: Parameter Pengelasan */}
-                    <div className="row g-3 mb-3">
-                        <div className="col-6 col-md-3">
-                            <FieldLabel htmlFor={id('location')} label="Welding Joint" />
-                            <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
-                                <option value="">Pilih Shop / Field</option>
-                                {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                            </PcmSelect>
-                        </div>
-                        <div className="col-6 col-md-3">
-                            <FieldLabel htmlFor={id('joint_type')} label="Type" />
-                            <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
-                                <option value="">Pilih Tipe Sambungan</option>
-                                {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                                {row.joint_type && !JOINT_TYPES.some(([value]) => value === row.joint_type) && <option value={row.joint_type}>{row.joint_type}</option>}
-                            </PcmSelect>
-                        </div>
-                        <div className="col-6 col-md-3">
-                            <FieldLabel htmlFor={id('length_mm')} label="Panjang (mm)" />
-                            <input id={id('length_mm')} className="form-control" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({ length_mm: e.target.value })} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                            <FieldLabel htmlFor={id('thickness')} label="Ketebalan / Sch" />
-                            <input id={id('thickness')} className="form-control" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({ thickness: e.target.value })} />
-                        </div>
-                    </div>
-
-                    {/* Row 4: Status QA/QC & Fabrication (Read-only) */}
-                    <div className="row g-2 pt-2 border-top">
-                        {[
-                            ['Fit Up Date', isoToDisplay(row.fit_date), 'QA/QC'],
-                            ['Method', row.welding_process, 'QA/QC'],
-                            ['Welder Stamp', row.welder, 'QA/QC'],
-                            ['Welding Date', isoToDisplay(row.weld_date), 'Fabrication'],
-                        ].map(([lbl, val, owner]) => (
-                            <div key={lbl} className="col-6 col-md-3">
-                                <div className="d-flex justify-content-between align-items-center mb-1">
-                                    <span className="pcm-form-label" style={{ fontSize: '0.72rem' }}>{lbl}</span>
-                                    <span className="pcm-chip pcm-chip--neutral" style={{ fontSize: '0.65rem', padding: '0.05rem 0.35rem' }}>{owner}</span>
+                    {/* Row 3: Parameter Pengelasan (Kiri) & Status QA/QC / Fabrication (Kanan) */}
+                    <div className="row g-3 pt-3 border-top">
+                        <div className="col-12 col-lg-6 d-flex flex-column gap-2">
+                            <div className="d-flex align-items-center gap-2">
+                                <label htmlFor={id('location')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Welding Joint</label>
+                                <div className="flex-grow-1">
+                                    <PcmSelect id={id('location')} ariaLabel="Welding Joint" placeholder="Pilih Shop / Field" value={row.location || ''} onChange={(e) => update({ location: e.target.value })}>
+                                        <option value="">Pilih Shop / Field</option>
+                                        {WELDING_JOINTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                    </PcmSelect>
                                 </div>
-                                <div className="form-control bg-light pcm-code text-truncate" aria-readonly="true">{val || '-'}</div>
                             </div>
-                        ))}
+                            <div className="d-flex align-items-center gap-2">
+                                <label htmlFor={id('length_mm')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Panjang (mm)</label>
+                                <input id={id('length_mm')} className="form-control flex-grow-1" type="number" min="0" step="0.01" value={row.length_mm || ''} disabled={row.joint_locked} onChange={(e) => update({ length_mm: e.target.value })} />
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                                <label htmlFor={id('thickness')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Ketebalan / Sch</label>
+                                <input id={id('thickness')} className="form-control flex-grow-1" value={row.thickness || ''} disabled={row.joint_locked} onChange={(e) => update({ thickness: e.target.value })} />
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                                <label htmlFor={id('joint_type')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Type</label>
+                                <div className="flex-grow-1">
+                                    <PcmSelect id={id('joint_type')} ariaLabel="Type" placeholder="Pilih Tipe Sambungan" value={row.joint_type || ''} onChange={(e) => update({ joint_type: e.target.value })}>
+                                        <option value="">Pilih Tipe Sambungan</option>
+                                        {JOINT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                        {row.joint_type && !JOINT_TYPES.some(([value]) => value === row.joint_type) && <option value={row.joint_type}>{row.joint_type}</option>}
+                                    </PcmSelect>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="col-12 col-lg-6 d-flex flex-column gap-2">
+                            {[
+                                ['Fit Up Date', isoToDisplay(row.fit_date), 'QA/QC'],
+                                ['Method', row.welding_process, 'QA/QC'],
+                                ['Welder Stamp', row.welder, 'QA/QC'],
+                                ['Welding Date', isoToDisplay(row.weld_date), 'Fabrication'],
+                            ].map(([lbl, val, owner]) => (
+                                <div key={lbl} className="d-flex align-items-center gap-2">
+                                    <span className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 115 }}>{lbl}</span>
+                                    <div className="form-control bg-light pcm-code text-truncate flex-grow-1" aria-readonly="true">{val || '-'}</div>
+                                    <span className="pcm-chip pcm-chip--neutral flex-shrink-0" style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', borderRadius: '0.375rem' }}>{owner}</span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
             )}

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { showAlert } from '../../confirm';
 import { SearchSelect } from '../SearchSelect';
-import { buildFlangeClassOptions, hasClassItem, newSheetKey, normalizeSpool, withCurrent } from './DrawingJointSheet';
+import { buildFlangeClassOptions, hasClassItem, newSheetKey, withCurrent } from './DrawingJointSheet';
 import { QuickMasterDialog } from './QuickMasterDialog';
 import { naturalCompare, parseInch } from './materialCascade';
 
@@ -109,7 +109,7 @@ export function IsometricMaterials({
     onMasterAdded,
     loading,
 }) {
-    const [dialog, setDialog] = useState(null); // { kind: 'item'|'size'|'schedule', rowKey, nps }
+    const [dialog, setDialog] = useState(null); // { kind: 'item'|'spec'|'size'|'schedule', item, rowKey, nps }
     const [deleteWarning, setDeleteWarning] = useState('');
 
     const warnIfDuplicate = (nextRows, targetKey) => {
@@ -140,19 +140,31 @@ export function IsometricMaterials({
         });
     };
 
-    const standardOptions = useMemo(() => (
-        (standards || [])
+    const materialItemOptions = useMemo(() => (
+        Array.from(new Set(
+            (standards || [])
+                .map((s) => String(s.category || '').trim())
+                .filter(Boolean)
+        ))
+            .sort(naturalCompare)
+            .map((value) => ({ value, label: value }))
+    ), [standards]);
+
+    const standardsForItem = (categoryName) => {
+        const clean = String(categoryName || '').trim().toLowerCase();
+        if (!clean) return [];
+        return (standards || [])
+            .filter((s) => String(s.category || '').trim().toLowerCase() === clean)
             .map((s) => ({
                 value: String(s.id),
                 label: [
-                    s.category,
                     s.specification,
                     hasClassItem(s.category) && s.class && s.class !== 'N/A' ? s.class : '',
                     s.code ? `(${s.code})` : '',
                 ].filter(Boolean).join(' · '),
             }))
-            .sort((a, b) => naturalCompare(a.label, b.label))
-    ), [standards]);
+            .sort((a, b) => naturalCompare(a.label, b.label));
+    };
 
     const sizeOptions = useMemo(() => (
         Array.from(new Set((pipeStandards || []).map((p) => String(p.nps || '').trim()).filter(Boolean)))
@@ -179,13 +191,6 @@ export function IsometricMaterials({
     };
 
     const flangeClasses = useMemo(() => buildFlangeClassOptions(systemParameters), [systemParameters]);
-
-    const mergedSpools = useMemo(() => (
-        Array.from(new Set([
-            ...(spoolOptions || []),
-            ...items.map((r) => r.spool_no).filter(Boolean),
-        ])).sort(naturalCompare).map((s) => ({ value: s, label: s }))
-    ), [spoolOptions, items]);
 
     const duplicateKeys = useMemo(() => {
         const dupSet = new Set();
@@ -220,8 +225,31 @@ export function IsometricMaterials({
         });
     });
 
+    const selectMaterialItem = (rowKey, nextCategory, currentItem = {}) => {
+        const cleanNext = String(nextCategory || '').trim();
+        const cleanPrev = String(currentItem.component_type || '').trim();
+        if (cleanNext.toLowerCase() === cleanPrev.toLowerCase()) return;
+        const isClassed = hasClassItem(cleanNext);
+        update(rowKey, {
+            component_type: cleanNext,
+            category: cleanNext,
+            material_standard_id: '',
+            material_spec: '',
+            material_group: '',
+            class: isClassed ? currentItem.class || '' : '',
+        });
+    };
+
     const applyStandard = (rowKey, std, currentItem = {}) => {
-        if (!std) return;
+        if (!std) {
+            update(rowKey, {
+                material_standard_id: '',
+                material_spec: '',
+                material_group: '',
+                class: '',
+            });
+            return;
+        }
         const isClassed = hasClassItem(std.category);
         const schedulePool = schedulesForSize(currentItem.size);
         const autoSchedule = matchOption(std.schedule, schedulePool) || matchOption(std.schedule, allSchedules);
@@ -346,8 +374,16 @@ export function IsometricMaterials({
 
                     {items.map((item, index) => {
                         const selectedStd = standards.find((s) => String(s.id) === String(item.material_standard_id));
-                        const showClass = hasClassItem(item.component_type) || Boolean(item.class);
-                        const stdClassHint = hasClassItem(item.component_type)
+                        const effectiveItem = item.component_type || selectedStd?.category || '';
+                        const itemStdOptions = standardsForItem(effectiveItem);
+                        const stdValue = item.material_standard_id
+                            ? String(item.material_standard_id)
+                            : (item.material_spec ? `legacy:${item.material_spec}` : '');
+                        const resolvedStdOptions = (!item.material_standard_id && item.material_spec)
+                            ? [{ value: `legacy:${item.material_spec}`, label: item.material_spec }, ...itemStdOptions]
+                            : itemStdOptions;
+                        const showClass = hasClassItem(effectiveItem) || Boolean(item.class);
+                        const stdClassHint = hasClassItem(effectiveItem)
                             && selectedStd?.class
                             && selectedStd.class !== 'N/A'
                             && !matchOption(selectedStd.class, flangeClasses)
@@ -399,16 +435,39 @@ export function IsometricMaterials({
 
                                 <div className="p-3">
                                     <div className="row g-3">
-                                        <div className="col-12">
+                                        <div className="col-12 col-md-6">
+                                            <FieldLabel
+                                                htmlFor={`${item.key}-item`}
+                                                label="Material Item"
+                                                required
+                                                action={canAddMaster ? (
+                                                    <AddLink
+                                                        title="Tambah Material Baru ke Master"
+                                                        onClick={() => setDialog({ kind: 'item', mode: 'create', rowKey: item.key, nps: '' })}
+                                                    />
+                                                ) : null}
+                                            />
+                                            <SearchSelect
+                                                inputId={`${item.key}-item`}
+                                                value={effectiveItem}
+                                                options={withCurrent(materialItemOptions, effectiveItem)}
+                                                ariaLabel={`Material Item ${index + 1}`}
+                                                placeholder="Pilih Material Item"
+                                                emptyText={canAddMaster ? 'Belum ada di master. Klik + Baru di atas.' : 'Tidak ada di Master Material'}
+                                                onChange={(val) => selectMaterialItem(item.key, val, item)}
+                                            />
+                                        </div>
+
+                                        <div className="col-12 col-md-6">
                                             <FieldLabel
                                                 htmlFor={`${item.key}-std`}
-                                                label="Material Standard"
+                                                label="Standard"
                                                 required
                                                 action={canAddMaster ? (
                                                     <span className="d-inline-flex align-items-center gap-1">
                                                         <AddLink
-                                                            title="Tambah Material Baru ke Master"
-                                                            onClick={() => setDialog({ kind: 'item', mode: 'create', rowKey: item.key, nps: '' })}
+                                                            title={effectiveItem ? `Tambah Standard baru untuk ${effectiveItem}` : 'Tambah Material & Standard Baru ke Master'}
+                                                            onClick={() => setDialog({ kind: effectiveItem ? 'spec' : 'item', mode: 'create', item: effectiveItem, rowKey: item.key, nps: '' })}
                                                         />
                                                         {selectedStd && (
                                                             <EditLink
@@ -421,11 +480,12 @@ export function IsometricMaterials({
                                             />
                                             <SearchSelect
                                                 inputId={`${item.key}-std`}
-                                                value={item.material_standard_id ? String(item.material_standard_id) : ''}
-                                                options={standardOptions}
-                                                ariaLabel={`Material Standard item ${index + 1}`}
-                                                placeholder="Cari atau Pilih Material Standard"
-                                                emptyText={canAddMaster ? 'Belum ada di master. Klik + Baru di atas.' : 'Tidak ada di Master Material'}
+                                                value={stdValue}
+                                                options={resolvedStdOptions}
+                                                disabled={!effectiveItem}
+                                                ariaLabel={`Standard item ${index + 1}`}
+                                                placeholder={effectiveItem ? 'Pilih Standard' : 'Pilih Material'}
+                                                emptyText={canAddMaster ? 'Belum ada standard untuk item ini. Klik + Baru di atas.' : 'Tidak ada di Master Material'}
                                                 onChange={(id) => {
                                                     const std = standards.find((opt) => String(opt.id) === String(id));
                                                     applyStandard(item.key, std, item);
@@ -436,7 +496,7 @@ export function IsometricMaterials({
                                             )}
                                         </div>
 
-                                        <div className="col-6 col-md-3">
+                                        <div className="col-12 col-md-4">
                                             <FieldLabel
                                                 htmlFor={`${item.key}-size`}
                                                 label="Size (NPS)"
@@ -470,7 +530,7 @@ export function IsometricMaterials({
                                             />
                                         </div>
 
-                                        <div className="col-6 col-md-3">
+                                        <div className="col-12 col-md-4">
                                             <FieldLabel
                                                 htmlFor={`${item.key}-schedule`}
                                                 label="Schedule"
@@ -498,12 +558,12 @@ export function IsometricMaterials({
                                                 options={withCurrent(rowSchedules, item.schedule)}
                                                 ariaLabel={`Schedule item ${index + 1}`}
                                                 placeholder="Pilih Schedule"
-                                                emptyText={canAddMaster && item.size ? 'Klik + Baru untuk tambah Schedule' : 'Pilih Size dulu'}
+                                                emptyText={canAddMaster && item.size ? 'Klik + Baru untuk menambahkan Schedule' : 'Pilih Size terlebih dahulu'}
                                                 onChange={(val) => update(item.key, { schedule: val || '' })}
                                             />
                                         </div>
 
-                                        <div className="col-6 col-md-3">
+                                        <div className="col-12 col-md-4">
                                             <FieldLabel
                                                 htmlFor={`${item.key}-class`}
                                                 label="Class"
@@ -532,20 +592,6 @@ export function IsometricMaterials({
                                                 />
                                             )}
                                         </div>
-
-                                        <div className="col-6 col-md-3">
-                                            <FieldLabel htmlFor={`${item.key}-spool_no`} label="Spool" />
-                                            <SearchSelect
-                                                inputId={`${item.key}-spool_no`}
-                                                value={item.spool_no || ''}
-                                                options={mergedSpools}
-                                                allowCustom
-                                                ariaLabel={`Spool item ${index + 1}`}
-                                                placeholder="Pilih atau Ketik Spool"
-                                                emptyText="Ketik nomor spool"
-                                                onChange={(val) => update(item.key, { spool_no: normalizeSpool(val) })}
-                                            />
-                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -568,6 +614,7 @@ export function IsometricMaterials({
                     kind={dialog.kind}
                     mode={dialog.mode || 'create'}
                     initialRecord={dialog.initialRecord || null}
+                    item={dialog.item || ''}
                     nps={dialog.nps}
                     materialStandards={standards}
                     pipeStandards={pipeStandards}

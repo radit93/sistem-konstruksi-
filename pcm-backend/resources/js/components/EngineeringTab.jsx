@@ -1949,6 +1949,7 @@ export function EngineeringTab({
                                     items={isoMaterials}
                                     setItems={setIsoMaterials}
                                     jointRows={jointRows}
+                                    setJointRows={setJointRows}
                                     standards={materialStandards}
                                     pipeStandards={pipeStandards}
                                     systemParameters={systemParameters}

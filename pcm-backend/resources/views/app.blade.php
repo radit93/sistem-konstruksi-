@@ -27,9 +27,9 @@
     <link rel="stylesheet" href="/acorn/css/styles.css?v={{ filemtime(public_path('acorn/css/styles.css')) }}" />
     <link rel="stylesheet" href="/acorn/css/main.css?v={{ filemtime(public_path('acorn/css/main.css')) }}" />
 
-    <!-- Static Tailwind Utilities (tanpa Preflight, menggantikan cdn.tailwindcss.com yang render-blocking) -->
+    <!-- Static Tailwind Utilities (di-inline agar tidak bergantung file terpisah di cPanel public_html/build) -->
     @if(file_exists(public_path('build/tailwind.css')))
-        <link rel="stylesheet" href="/build/tailwind.css?v={{ filemtime(public_path('build/tailwind.css')) }}" />
+        <style>{!! file_get_contents(public_path('build/tailwind.css')) !!}</style>
     @endif
 
     <style>
@@ -108,6 +108,6 @@
             window.PCM_DEMO_PASSWORD = 'pcm123';
         </script>
     @endif
-    <script type="module" src="/build/app.js?v={{ filemtime(public_path('build/app.js')) }}"></script>
+    <script defer src="/build/app.js?v={{ filemtime(public_path('build/app.js')) }}"></script>
 </body>
 </html>

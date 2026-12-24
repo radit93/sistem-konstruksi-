@@ -32,15 +32,13 @@ const candidates = scanner.scan();
 const css = compiler.build(candidates);
 fs.writeFileSync(path.join(outDir, 'tailwind.css'), css, 'utf8');
 
-// 2. Bundle JS dengan ES module code-splitting per role/tab agar beban awal ringan.
+// 2. Bundle JS menjadi satu berkas public/build/app.js agar kompatibel dengan deploy single-file cPanel.
 await esbuild.build({
     entryPoints: [path.join(rootDir, 'resources', 'js', 'app.jsx')],
     bundle: true,
     minify: true,
-    splitting: true,
-    format: 'esm',
-    outdir: outDir,
-    entryNames: 'app',
-    chunkNames: 'chunks/[name]-[hash]',
+    splitting: false,
+    format: 'iife',
+    outfile: path.join(outDir, 'app.js'),
     loader: { '.js': 'jsx', '.jsx': 'jsx' },
 });

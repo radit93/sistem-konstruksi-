@@ -408,7 +408,7 @@ function MaterialSide({ side, title, row, rowIndex, update, masterOptions, mater
         update({ [key('spec')]: value || '', [key('group')]: master?.group || '' });
     };
     const addButton = (kind, label, needsItem = false) => (canAddMaster
-        ? <AddMasterButton label={needsItem && !item ? 'Pilih Item dulu untuk menambah Spec' : label} open={adding === kind} onClick={() => setAdding(kind)} disabled={disabled || (needsItem && !item)} />
+        ? <AddMasterButton label={needsItem && !item ? 'Pilih Item terlebih dahulu untuk menambah Spec' : label} open={adding === kind} onClick={() => setAdding(kind)} disabled={disabled || (needsItem && !item)} />
         : null);
 
     /** Item baru ikut mengisi Spec; Spec baru hanya Spec; Size baru hanya Size. */
@@ -875,7 +875,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                                 aria-readonly="true"
                                 style={{ background: 'var(--pcm-canvas)', cursor: 'default' }}
                                 title="Nomor joint dibuat otomatis per spool"
-                                placeholder="Pilih Spool dulu"
+                                placeholder="Pilih Spool terlebih dahulu"
                             />
                         </div>
                     </div>

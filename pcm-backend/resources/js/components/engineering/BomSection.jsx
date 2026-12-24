@@ -1691,7 +1691,7 @@ export function BomSection({
                                                         className="btn btn-link p-0 fw-semibold text-decoration-none"
                                                         style={{ fontSize: '0.75rem', lineHeight: 1.2 }}
                                                         disabled={!form.size}
-                                                        title={form.size ? `Tambah Schedule untuk ${form.size}` : 'Pilih Size dulu'}
+                                                        title={form.size ? `Tambah Schedule untuk ${form.size}` : 'Pilih Size terlebih dahulu'}
                                                         onClick={() => setMasterDialog({ kind: 'schedule', nps: form.size })}
                                                     >
                                                         + Baru
@@ -1705,7 +1705,7 @@ export function BomSection({
                                                 disabled={Boolean(editingItem?.iso_material_key)}
                                                 ariaLabel="Schedule BOM"
                                                 placeholder="Pilih Schedule"
-                                                emptyText={canEdit && form.size ? 'Klik + Baru untuk tambah Schedule' : 'Pilih Size dulu'}
+                                                emptyText={canEdit && form.size ? 'Klik + Baru untuk menambahkan Schedule' : 'Pilih Size terlebih dahulu'}
                                                 onChange={(val) => setForm((prev) => ({ ...prev, rating_sch: val || '' }))}
                                             />
                                         </div>

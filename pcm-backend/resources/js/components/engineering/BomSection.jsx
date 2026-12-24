@@ -836,11 +836,11 @@ export function BomSection({
                     <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '920px' : '780px' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '24%' : '29%' }}>Desc Item</th>
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>Item</th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>Size</th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Sch</th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Class</th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '18%' }}>Specs</th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>Specs</th>
                                 <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>Qty</th>
                                 {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}>Estimated Cost</th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}>Aksi</th>}
@@ -869,42 +869,11 @@ export function BomSection({
                                 filteredBom.map((b) => (
                                     <tr key={b.id}>
                                         <td className="ps-3">
-                                            <div className="fw-semibold text-dark text-truncate" style={{ maxWidth: '280px' }} title={b.description}>
-                                                {b.description}
+                                            <div className="fw-semibold text-dark">
+                                                {b.component_type || b.description || '-'}
                                             </div>
-                                            <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
-                                                <span
-                                                    className="pcm-chip fw-bold border"
-                                                    style={{ ...getComponentBadgeStyle(b.component_type), fontSize: '0.6875rem', padding: '0.15rem 0.5rem' }}
-                                                >
-                                                    {b.component_type}
-                                                </span>
-                                                {b.source === 'ISOMETRIC' ? (
-                                                    <span
-                                                        className="pcm-chip fw-semibold border"
-                                                        style={{ backgroundColor: '#eff6ff', borderColor: '#93c5fd', color: '#1e3a8a', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
-                                                        title="Tersinkron langsung dari Material Isometric"
-                                                    >
-                                                        Isometric
-                                                    </span>
-                                                ) : b.source === 'FITUP_AUTO' ? (
-                                                    <span
-                                                        className="pcm-chip fw-semibold border"
-                                                        style={{ backgroundColor: '#ecfdf5', borderColor: '#6ee7b7', color: '#065f46', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
-                                                        title="Otomatis sinkron dari Fit-Up Drawing"
-                                                    >
-                                                        Fit-Up
-                                                    </span>
-                                                ) : b.source === 'GENERATED' ? (
-                                                    <span
-                                                        className="pcm-chip fw-semibold border"
-                                                        style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', color: '#0f172a', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
-                                                        title="Dihasilkan otomatis dari piping class"
-                                                    >
-                                                        Auto
-                                                    </span>
-                                                ) : null}
-                                                {b.needs_review && (
+                                            {b.needs_review && (
+                                                <div className="mt-0.5">
                                                     <span
                                                         className="pcm-chip fw-semibold border"
                                                         style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
@@ -912,13 +881,8 @@ export function BomSection({
                                                     >
                                                         Perlu tinjau
                                                     </span>
-                                                )}
-                                                {b.tag_number && (
-                                                    <span className="text-muted small font-monospace">
-                                                        Tag: {b.tag_number}
-                                                    </span>
-                                                )}
-                                            </div>
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.875rem' }}>
                                             {b.size || '-'}
@@ -930,21 +894,16 @@ export function BomSection({
                                             {b.class || <span className="text-muted">-</span>}
                                         </td>
                                         <td>
-                                            <div className="small fw-semibold text-dark text-truncate" style={{ maxWidth: '160px' }} title={b.material_spec}>
+                                            <div className="small fw-semibold text-dark">
                                                 {b.material_spec || '-'}
                                             </div>
-                                            {b.material_standard?.code && (
-                                                <span className="badge bg-light text-muted border font-monospace mt-0.5" style={{ fontSize: '0.6875rem' }}>
-                                                    {b.material_standard.code}
-                                                </span>
-                                            )}
                                         </td>
                                         <td className="text-start">
                                             {(Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()) ? (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-sm fw-semibold border py-0 px-2"
-                                                    style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.75rem' }}
+                                                    className="btn btn-primary btn-sm fw-semibold py-0 px-2"
+                                                    style={{ fontSize: '0.75rem' }}
                                                     onClick={() => handleOpenModal(b)}
                                                     disabled={!canEdit}
                                                 >

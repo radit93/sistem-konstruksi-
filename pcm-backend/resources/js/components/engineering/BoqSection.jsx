@@ -358,6 +358,24 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
         });
     }, [boqIsoRows, filterDrawing, filterMaterial, filterJointType, search]);
 
+    const groupedIsoTableRows = useMemo(() => {
+        const byIso = new Map();
+        filteredIsoRows.forEach((r) => {
+            if (!byIso.has(r.isoGroupKey)) {
+                byIso.set(r.isoGroupKey, {
+                    key: r.isoGroupKey,
+                    drawing_id: r.drawing_id,
+                    drawing_no: r.drawing_no,
+                    sheet: r.sheet,
+                    line_no: r.line_no,
+                    entries: [],
+                });
+            }
+            byIso.get(r.isoGroupKey).entries.push(r);
+        });
+        return Array.from(byIso.values());
+    }, [filteredIsoRows]);
+
     const filteredWeldRows = useMemo(() => {
         const q = search.trim().toLowerCase();
         const grandDi = weldTypeRows.reduce((sum, r) => sum + r.total_di, 0);
@@ -521,7 +539,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                         style={tabButtonStyle(view === 'iso')}
                         onClick={() => switchView('iso')}
                     >
-                        BOQ per Isometric ({boqIsoRows.length})
+                        BOQ per Isometric ({summaryStats.totalIsos})
                     </button>
                     <button
                         type="button"
@@ -661,18 +679,25 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                             {' · Rekap BOQ per Isometric Drawing'}
                         </div>
                         <span className="text-muted fw-semibold">
-                            {filteredIsoRows.length} baris · <strong className="text-dark">{fmtDi(filteredIsoTotals.di)} DI</strong>
+                            {groupedIsoTableRows.length} isometric · <strong className="text-dark">{fmtDi(filteredIsoTotals.di)} DI</strong>
                         </span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '760px', fontSize: '0.975rem' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '760px', fontSize: '0.975rem', tableLayout: 'fixed' }}>
+                            <colgroup>
+                                <col style={{ width: '27%' }} />
+                                <col style={{ width: '13%' }} />
+                                <col style={{ width: '26%' }} />
+                                <col style={{ width: '16%' }} />
+                                <col style={{ width: '18%' }} />
+                            </colgroup>
                             <thead>
                                 <tr>
-                                    <th className="ps-3 py-3" style={{ width: '27%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric</span></th>
-                                    <th className="py-3 text-center" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sheet</span></th>
-                                    <th className="py-3" style={{ width: '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
-                                    <th className="py-3 text-center" style={{ width: '16%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Joint</span></th>
-                                    <th className="py-3 pe-3 text-end" style={{ width: '18%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
+                                    <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sheet</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Joint</span></th>
+                                    <th className="py-3 pe-3 text-end"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -682,16 +707,16 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                             Memuat data BOQ Engineering...
                                         </td>
                                     </tr>
-                                ) : filteredIsoRows.length === 0 ? (
+                                ) : groupedIsoTableRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Belum ada data joint Isometric pada project ini.
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredIsoRows.map((row) => (
+                                    groupedIsoTableRows.map((row) => (
                                         <tr key={row.key}>
-                                            <td className="ps-3 py-2">
+                                            <td className="ps-3 py-2 align-middle">
                                                 <div className="fw-semibold text-dark pcm-code" style={{ fontSize: '1rem' }}>
                                                     {row.drawing_no}
                                                 </div>
@@ -699,27 +724,66 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                     <div className="text-muted" style={{ fontSize: '0.85rem' }}>{row.line_no}</div>
                                                 )}
                                             </td>
-                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center font-monospace text-dark text-nowrap align-middle" style={{ fontSize: '0.975rem' }}>
                                                 {row.sheet}
                                             </td>
-                                            <td>
-                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
-                                                    {row.material}
-                                                </div>
-                                            </td>
-                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
-                                                {row.joint_type}
-                                            </td>
-                                            <td className="pe-3 text-end">
-                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
-                                                    {fmtDi(row.total_di)} DI
-                                                </div>
+                                            <td colSpan={3} className="p-0 align-middle" style={{ borderRight: 'none' }}>
+                                                <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+                                                    <colgroup>
+                                                        <col style={{ width: '43.3333%' }} />
+                                                        <col style={{ width: '26.6667%' }} />
+                                                        <col style={{ width: '30%' }} />
+                                                    </colgroup>
+                                                    <tbody>
+                                                        {row.entries.map((entry, idx) => {
+                                                            const bottomBorder = idx < row.entries.length - 1 ? '1px dashed #e2e8f0' : 'none';
+                                                            return (
+                                                                <tr key={entry.key} style={{ background: 'transparent' }}>
+                                                                    <td
+                                                                        style={{
+                                                                            padding: '0.625rem 0.75rem',
+                                                                            borderRight: '1px solid #dbeafe',
+                                                                            borderBottom: bottomBorder,
+                                                                            fontSize: '0.975rem',
+                                                                            fontWeight: 600,
+                                                                            color: '#0f172a',
+                                                                        }}
+                                                                    >
+                                                                        {entry.material}
+                                                                    </td>
+                                                                    <td
+                                                                        className="text-center font-monospace fw-bold text-dark text-nowrap"
+                                                                        style={{
+                                                                            padding: '0.625rem 0.75rem',
+                                                                            borderRight: '1px solid #dbeafe',
+                                                                            borderBottom: bottomBorder,
+                                                                            fontSize: '0.975rem',
+                                                                        }}
+                                                                    >
+                                                                        {entry.joint_type}
+                                                                    </td>
+                                                                    <td
+                                                                        className="text-end fw-bold text-dark pcm-code text-nowrap"
+                                                                        style={{
+                                                                            padding: '0.625rem 1rem 0.625rem 0.75rem',
+                                                                            borderRight: 'none',
+                                                                            borderBottom: bottomBorder,
+                                                                            fontSize: '1rem',
+                                                                        }}
+                                                                    >
+                                                                        {fmtDi(entry.total_di)} DI
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
                                             </td>
                                         </tr>
                                     ))
                                 )}
                             </tbody>
-                            {!loading && filteredIsoRows.length > 0 && (
+                            {!loading && groupedIsoTableRows.length > 0 && (
                                 <tfoot>
                                     {filteredIsoWeldTotals.map((w) => (
                                         <tr key={w.key} className="bg-light">

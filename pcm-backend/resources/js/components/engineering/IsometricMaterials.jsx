@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { showAlert } from '../../confirm';
 import { SearchSelect } from '../SearchSelect';
 import { buildFlangeClassOptions, hasClassItem, newSheetKey, normalizeSpool, withCurrent } from './DrawingJointSheet';
 import { QuickMasterDialog } from './QuickMasterDialog';
@@ -10,14 +11,24 @@ const matchOption = (raw, options) => {
     return options.find((opt) => String(opt.value || '').trim().toLowerCase() === text)?.value || '';
 };
 
-const rowSignature = (item) => [
+export const sameItemSizeSchSig = (item) => [
     item.component_type,
     item.material_spec,
     item.size,
     item.schedule,
     hasClassItem(item.component_type) ? item.class : '',
-    item.spool_no,
 ].map((v) => String(v || '').trim().toLowerCase()).join('|');
+
+export const findDuplicateIsoMaterials = (items = []) => {
+    const groups = new Map();
+    (items || []).forEach((item, index) => {
+        if (!item.component_type || !item.size) return;
+        const sig = sameItemSizeSchSig(item);
+        if (!groups.has(sig)) groups.set(sig, []);
+        groups.get(sig).push({ item, index });
+    });
+    return Array.from(groups.values()).filter((g) => g.length > 1);
+};
 
 export function FieldLabel({ htmlFor, label, required = false, action = null, hint = '' }) {
     return (
@@ -88,6 +99,7 @@ export function EditLink({ title, disabled, onClick }) {
 export function IsometricMaterials({
     items,
     setItems,
+    jointRows = [],
     standards = [],
     pipeStandards = [],
     systemParameters = [],
@@ -97,8 +109,35 @@ export function IsometricMaterials({
     loading,
 }) {
     const [dialog, setDialog] = useState(null); // { kind: 'item'|'size'|'schedule', rowKey, nps }
+    const [deleteWarning, setDeleteWarning] = useState('');
 
-    const update = (key, patch) => setItems((rows) => rows.map((row) => row.key === key ? { ...row, ...patch } : row));
+    const warnIfDuplicate = (nextRows, targetKey) => {
+        const target = nextRows.find((r) => r.key === targetKey);
+        if (!target || !target.component_type || !target.size) return;
+        const sig = sameItemSizeSchSig(target);
+        const otherIdx = nextRows.findIndex((r) => r.key !== targetKey && r.component_type && r.size && sameItemSizeSchSig(r) === sig);
+        if (otherIdx !== -1) {
+            showAlert(
+                `Item "${target.component_type}${target.material_spec ? ` · ${target.material_spec}` : ''}" dengan ukuran (${target.size}) dan schedule (${target.schedule || '-'}) yang sama sudah ada pada Item ${otherIdx + 1}.`,
+                {
+                    title: 'Duplikasi Material',
+                    tone: 'warning',
+                    hint: 'Ubah ukuran (NPS) atau schedule agar tidak ganda di BOM.',
+                }
+            );
+        }
+    };
+
+    const update = (key, patch) => {
+        setDeleteWarning('');
+        setItems((rows) => {
+            const nextRows = rows.map((row) => (row.key === key ? { ...row, ...patch } : row));
+            if ('material_standard_id' in patch || 'component_type' in patch || 'size' in patch || 'schedule' in patch || 'class' in patch) {
+                warnIfDuplicate(nextRows, key);
+            }
+            return nextRows;
+        });
+    };
 
     const standardOptions = useMemo(() => (
         (standards || [])
@@ -148,14 +187,27 @@ export function IsometricMaterials({
     ), [spoolOptions, items]);
 
     const duplicateKeys = useMemo(() => {
-        const counts = new Map();
-        items.forEach((item) => {
-            if (!item.component_type || !item.size) return;
-            const sig = rowSignature(item);
-            counts.set(sig, (counts.get(sig) || 0) + 1);
+        const dupSet = new Set();
+        findDuplicateIsoMaterials(items).forEach((group) => {
+            group.forEach(({ item }) => dupSet.add(item.key));
         });
-        return new Set(items.filter((item) => item.component_type && item.size && counts.get(rowSignature(item)) > 1).map((item) => item.key));
+        return dupSet;
     }, [items]);
+
+    const findJointsUsingItem = (item) => (jointRows || []).filter((j) => {
+        if (j.mat_a_key === item.key || j.mat_b_key === item.key) return true;
+        if (!item.component_type || !item.size) return false;
+        const sig = sameItemSizeSchSig(item);
+        return ['a', 'b'].some((side) => {
+            const jItem = j[`mat_${side}_item`];
+            const jSpec = j[`mat_${side}_spec`];
+            const jSize = j[`mat_${side}_size`];
+            const jSch = j[`mat_${side}_sch`];
+            const jCls = hasClassItem(jItem) ? j[`mat_${side}_class`] : '';
+            const jSig = [jItem, jSpec, jSize, jSch, jCls].map((v) => String(v || '').trim().toLowerCase()).join('|');
+            return jSig === sig;
+        });
+    });
 
     const applyStandard = (rowKey, std, currentItem = {}) => {
         if (!std) return;
@@ -187,12 +239,44 @@ export function IsometricMaterials({
     }]);
 
     const duplicateRow = (item) => {
+        setDeleteWarning('');
         const copy = { ...item, key: newSheetKey(), bom_id: undefined, qty: undefined, unit: undefined };
         setItems((rows) => {
             const idx = rows.findIndex((r) => r.key === item.key);
             if (idx === -1) return [...rows, copy];
             return [...rows.slice(0, idx + 1), copy, ...rows.slice(idx + 1)];
         });
+        if (item.component_type && item.size) {
+            showAlert(
+                `Data item "${item.component_type}${item.material_spec ? ` · ${item.material_spec}` : ''}" (Size: ${item.size}, Sch: ${item.schedule || '-'}) diduplikat.`,
+                {
+                    title: 'Item Diduplikat',
+                    tone: 'warning',
+                    hint: 'Ubah ukuran (NPS) atau schedule agar tidak sama 2x.',
+                }
+            );
+        }
+    };
+
+    const removeRow = (item) => {
+        const usedJoints = findJointsUsingItem(item);
+        if (usedJoints.length > 0) {
+            const jointNames = usedJoints
+                .map((j, i) => j.joint_no || `Joint #${i + 1}`)
+                .slice(0, 5)
+                .join(', ');
+            const extra = usedJoints.length > 5 ? ` (+${usedJoints.length - 5} lainnya)` : '';
+            const msg = `Komponen "${item.component_type || 'Material'}${item.size ? ` (${item.size})` : ''}" tidak bisa dihapus karena masih ada di ${usedJoints.length} joint (${jointNames}${extra}).`;
+            setDeleteWarning(`${msg} Hapus atau ganti material pada joint tersebut terlebih dahulu.`);
+            showAlert(msg, {
+                title: 'Tidak Bisa Menghapus Komponen',
+                tone: 'danger',
+                hint: 'Hapus atau ganti material pada joint tersebut terlebih dahulu.',
+            });
+            return;
+        }
+        setDeleteWarning('');
+        setItems((rows) => rows.filter((r) => r.key !== item.key));
     };
 
     const handleMasterSaved = (saved, created) => {
@@ -233,8 +317,15 @@ export function IsometricMaterials({
             </p>
 
             {duplicateKeys.size > 0 && (
-                <div className="alert alert-warning py-2 small mb-3" role="status">
-                    Ada item material yang identik (komponen, spec, size, sch, class, dan spool sama). Hapus salah satu agar tidak ganda di BOM.
+                <div className="alert alert-warning py-2 small mb-3" role="alert">
+                    Duplikasi data: ada item material yang diinput sama 2x dengan ukuran (NPS) dan schedule yang sama. Ubah ukuran/schedule atau hapus salah satu agar tidak ganda di BOM.
+                </div>
+            )}
+
+            {deleteWarning && (
+                <div className="alert alert-danger py-2 small mb-3 d-flex align-items-center justify-content-between gap-2" role="alert">
+                    <span>{deleteWarning}</span>
+                    <button type="button" className="btn-close btn-sm" aria-label="Tutup peringatan" onClick={() => setDeleteWarning('')} />
                 </div>
             )}
 
@@ -259,6 +350,7 @@ export function IsometricMaterials({
                             : '';
                         const rowSchedules = schedulesForSize(item.size);
                         const isDup = duplicateKeys.has(item.key);
+                        const usedJointCount = findJointsUsingItem(item).length;
                         const metaSummary = [item.component_type, item.material_spec, hasClassItem(item.component_type) ? item.class : '', item.material_group].filter(Boolean).join(' · ');
 
                         return (
@@ -280,6 +372,11 @@ export function IsometricMaterials({
                                                 Duplikat
                                             </span>
                                         )}
+                                        {usedJointCount > 0 && (
+                                            <span className="pcm-chip fw-semibold border" style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontSize: '0.6875rem', padding: '0.1rem 0.45rem' }}>
+                                                Dipakai di {usedJointCount} Joint
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="d-flex align-items-center gap-3 flex-shrink-0">
                                         <button
@@ -294,9 +391,9 @@ export function IsometricMaterials({
                                         <button
                                             type="button"
                                             className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none"
-                                            title="Hapus item ini"
+                                            title={usedJointCount > 0 ? `Tidak bisa dihapus: masih dipakai di ${usedJointCount} joint` : 'Hapus item ini'}
                                             aria-label={`Hapus item ${index + 1}`}
-                                            onClick={() => setItems((rows) => rows.filter((r) => r.key !== item.key))}
+                                            onClick={() => removeRow(item)}
                                         >
                                             Hapus
                                         </button>

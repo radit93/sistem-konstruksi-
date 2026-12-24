@@ -210,6 +210,7 @@ export function BomSection({
     const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
     const [filterDrawing, setFilterDrawing] = useState('');
     const [filterType, setFilterType] = useState('ALL');
+    const [filterSize, setFilterSize] = useState('ALL');
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [generating, setGenerating] = useState(false);
@@ -280,10 +281,12 @@ export function BomSection({
     useEffect(() => {
         setFilterDrawing('');
         setFilterType('ALL');
+        setFilterSize('ALL');
     }, [activeProjectId]);
 
     useEffect(() => {
         setFilterType('ALL');
+        setFilterSize('ALL');
     }, [filterDrawing]);
 
     useEffect(() => {
@@ -462,6 +465,12 @@ export function BomSection({
         return Array.from(new Set(source.map((b) => b.component_type).filter(Boolean))).sort();
     }, [view, projectBomRows, isoBom]);
 
+    const filterSizeOptions = useMemo(() => {
+        const source = view === 'project' ? projectBomRows : isoBom;
+        return Array.from(new Set(source.map((b) => String(b.size || '').trim()).filter(Boolean)))
+            .sort((a, b) => ((parseInch(a) ?? Number.MAX_SAFE_INTEGER) - (parseInch(b) ?? Number.MAX_SAFE_INTEGER)) || naturalCompare(a, b));
+    }, [view, projectBomRows, isoBom]);
+
     const bomDrawingOptions = useMemo(() => {
         if (!form.project_id) return drawings;
 
@@ -480,15 +489,16 @@ export function BomSection({
         const q = search.trim().toLowerCase();
         return projectBomRows.filter((b) => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
+            const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
             const matchSearch = !q
                 || (b.component_type || '').toLowerCase().includes(q)
                 || (b.material_spec || '').toLowerCase().includes(q)
                 || (b.size || '').toLowerCase().includes(q)
                 || (b.rating_sch || '').toLowerCase().includes(q)
                 || (b.class || '').toLowerCase().includes(q);
-            return matchType && matchSearch;
+            return matchType && matchSize && matchSearch;
         });
-    }, [projectBomRows, search, filterType]);
+    }, [projectBomRows, search, filterType, filterSize]);
 
     const activeProjectObj = useMemo(() => {
         const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
@@ -576,15 +586,16 @@ export function BomSection({
         const q = search.toLowerCase();
         return isoBom.filter(b => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
+            const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
             const matchSearch = !q ||
                 (b.description || '').toLowerCase().includes(q) ||
                 (b.component_type || '').toLowerCase().includes(q) ||
                 (b.material_spec || '').toLowerCase().includes(q) ||
                 (b.material_standard?.code || '').toLowerCase().includes(q) ||
                 (b.tag_number || '').toLowerCase().includes(q);
-            return matchType && matchSearch;
+            return matchType && matchSize && matchSearch;
         });
-    }, [isoBom, search, filterType]);
+    }, [isoBom, search, filterType, filterSize]);
 
     const handleOpenModal = (item = null) => {
         setFormError('');
@@ -898,7 +909,7 @@ export function BomSection({
                         role="tab"
                         aria-selected={view === 'iso'}
                         style={tabButtonStyle(view === 'iso')}
-                        onClick={() => { setView('iso'); setFilterType('ALL'); }}
+                        onClick={() => { setView('iso'); setFilterType('ALL'); setFilterSize('ALL'); }}
                     >
                         BOM per Drawing ({isoBom.length})
                     </button>
@@ -907,7 +918,7 @@ export function BomSection({
                         role="tab"
                         aria-selected={view === 'project'}
                         style={tabButtonStyle(view === 'project')}
-                        onClick={() => { setView('project'); setFilterType('ALL'); }}
+                        onClick={() => { setView('project'); setFilterType('ALL'); setFilterSize('ALL'); }}
                     >
                         Rekap BOM Project ({projectBomRows.length})
                     </button>
@@ -1035,6 +1046,17 @@ export function BomSection({
                 >
                     <option value="ALL">Component Type</option>
                     {typeOptions.map(t => <option key={t} value={t}>{t}</option>)}
+                </PcmSelect>
+                {/* Filter Size */}
+                <PcmSelect
+                    value={filterSize}
+                    onChange={(e) => setFilterSize(e.target.value)}
+                    style={{ width: 'auto' }}
+                    ariaLabel="Filter Size"
+                    searchable={false}
+                >
+                    <option value="ALL">Size</option>
+                    {filterSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
                 </PcmSelect>
             </div>
 

@@ -2480,57 +2480,141 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     color: var(--pcm-muted);
 }
 
-/* --- Confirmation dialog (ringkas) --- */
+/* --- Confirmation & Alert dialog (ringkas & selaras tema) --- */
 .pcm-confirm {
     animation: pcm-confirm-fade .12s ease-out;
 }
 
 .pcm-confirm__dialog {
     width: calc(100% - 2rem);
-    max-width: 380px;
+    max-width: 440px;
 }
 
 .pcm-confirm .modal-content {
-    padding: 1.25rem;
+    padding: 0;
+    overflow: hidden;
     border: 1px solid var(--pcm-line);
+    border-top-width: 3px;
     border-radius: var(--pcm-radius-card);
     background: var(--pcm-surface);
     box-shadow: 0 24px 48px -16px rgba(15, 23, 42, .35);
     animation: pcm-confirm-pop .16s ease-out;
 }
 
+.pcm-confirm__panel--warning {
+    border-top-color: #d97706 !important;
+}
+
+.pcm-confirm__panel--danger {
+    border-top-color: #dc2626 !important;
+}
+
+.pcm-confirm__panel--primary,
+.pcm-confirm__panel--success {
+    border-top-color: #1e40af !important;
+}
+
+.pcm-confirm__body {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: .875rem;
+    padding: 1.25rem 1.375rem;
+}
+
+.pcm-confirm__icon {
+    flex-shrink: 0;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pcm-confirm__icon--warning {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.pcm-confirm__icon--danger {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.pcm-confirm__icon--primary,
+.pcm-confirm__icon--success {
+    background: #eff6ff;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+}
+
+.pcm-confirm__content {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-right: 1.5rem;
+}
+
 .pcm-confirm__close {
     position: absolute;
-    top: .875rem;
-    right: .875rem;
+    top: 1rem;
+    right: 1rem;
     width: .625rem;
     height: .625rem;
     padding: 0;
 }
 
+.pcm-confirm__title {
+    margin: 0 0 .35rem;
+    font-family: var(--font-heading);
+    font-size: .95rem;
+    font-weight: 800;
+    line-height: 1.35;
+    color: var(--pcm-ink);
+}
+
 .pcm-confirm__message {
-    margin: 0 1.25rem .25rem 0;
-    font-size: .9375rem;
+    margin: 0;
+    font-size: .85rem;
+    font-weight: 500;
+    line-height: 1.55;
+    color: #334155;
+    word-break: break-word;
+}
+
+.pcm-confirm__message--lead {
+    font-size: .925rem;
     font-weight: 700;
     line-height: 1.45;
     color: var(--pcm-ink);
 }
 
 .pcm-confirm__hint {
-    margin: 0;
-    font-size: .75rem;
+    margin: .75rem 0 0;
+    padding: .5rem .75rem;
+    border-radius: var(--pcm-radius-control);
+    background: var(--pcm-canvas);
+    border: 1px solid var(--pcm-line-soft);
+    font-size: .775rem;
+    line-height: 1.45;
     color: var(--pcm-muted);
 }
 
 .pcm-confirm__actions {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
     gap: .5rem;
-    margin-top: 1.25rem;
+    padding: .75rem 1.375rem;
+    background: var(--pcm-canvas);
+    border-top: 1px solid var(--pcm-line-soft);
 }
 
 .pcm-confirm__actions .btn {
-    min-width: 4.25rem;
+    min-width: 5rem;
+    padding: .375rem .875rem;
     border-radius: var(--pcm-radius-control);
 }
 
@@ -3006,15 +3090,39 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 .wm-toolbar .pcm-searchselect {
     flex: 0 0 auto;
     width: 190px;
-    max-width: 220px;
+    max-width: 260px;
 }
 
+.wm-toolbar .pcm-searchselect.wm-toolbar__iso {
+    width: 240px;
+}
+
+.wm-toolbar .pcm-searchselect.wm-toolbar__loc {
+    width: 150px;
+}
+
+.wm-toolbar .pcm-searchselect.wm-toolbar__sort {
+    width: 205px;
+}
+
+.wm-toolbar .pcm-searchselect input.pcm-searchselect__input,
 .wm-toolbar .pcm-searchselect__input,
 .wm-toolbar .pcm-filter-input,
 .wm-toolbar .btn {
     height: 40px !important;
     min-height: 40px !important;
     box-sizing: border-box !important;
+    font-size: .875rem !important;
+}
+
+.wm-toolbar .pcm-searchselect input.pcm-searchselect__input,
+.wm-toolbar .pcm-searchselect__input,
+.wm-toolbar .pcm-filter-input {
+    font-weight: 500 !important;
+    color: var(--pcm-ink) !important;
+    border: 1px solid var(--pcm-line) !important;
+    border-radius: var(--pcm-radius-control) !important;
+    background-color: var(--pcm-surface) !important;
 }
 
 .wm-toolbar .btn {
@@ -4222,8 +4330,16 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     height: 38px !important;
 }
 
-.pcm-modal .pcm-searchselect input.pcm-searchselect__input {
+.pcm-modal .pcm-searchselect input.pcm-searchselect__input,
+.wm-toolbar .pcm-searchselect input.pcm-searchselect__input {
     height: 40px !important;
+}
+
+.pcm-filter-bar .pcm-searchselect input.pcm-searchselect__input,
+.wm-toolbar .pcm-searchselect input.pcm-searchselect__input {
+    font-size: .875rem !important;
+    font-weight: 500 !important;
+    color: var(--pcm-ink) !important;
 }
 
 /* ==========================================================================

@@ -3,6 +3,7 @@ import { api } from '../../api';
 import { can } from '../../auth';
 import { ProjectPageHead } from '../ui/PageLayout';
 import { TablePagination } from '../qaqc/QcLayout';
+import { PcmSelect } from '../SearchSelect';
 import { naturalCompare } from './materialCascade';
 import {
     calculateMaterialTdi,
@@ -350,77 +351,83 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 </div>
             </div>
 
-            {/* Toolbar disesuaikan per tab agar akurat */}
-            <div className="pcm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.625rem' }}>
-                <div className="pcm-register-search" style={{ flex: '1 1 200px', minWidth: 180 }}>
-                    <label className="form-label" htmlFor="wm-search">
-                        {view === 'joints'
-                            ? 'Cari spool, joint, atau material'
-                            : view === 'iso'
-                                ? 'Cari Isometric, sheet, atau line'
-                                : 'Cari material atau spec'}
-                    </label>
+            {/* Toolbar seragam dengan halaman lain (PcmSelect + pcm-search, tinggi 40px sebaris) */}
+            <div className="pcm-toolbar wm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'center', gap: '0.625rem' }}>
+                <div className="pcm-search" style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 'none' }}>
+                    <span className="pcm-search__icon">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                    </span>
                     <input
                         id="wm-search"
-                        className="form-control"
+                        className="form-control form-control-sm pcm-filter-input w-100"
                         type="search"
+                        placeholder={view === 'joints'
+                            ? 'Cari spool, joint, atau material...'
+                            : view === 'iso'
+                                ? 'Cari Isometric, sheet, atau line...'
+                                : 'Cari material atau spec...'}
+                        aria-label="Cari di Welding Map"
                         value={search}
                         onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                     />
                 </div>
 
                 {view !== 'specs' && (
-                    <div style={{ flex: '1 1 200px', minWidth: 180 }}>
-                        <label className="form-label" htmlFor="wm-iso">Isometric / Sheet</label>
-                        <select
-                            id="wm-iso"
-                            className="form-select"
-                            value={drawing}
-                            onChange={(e) => { setDrawing(e.target.value); setPage(1); }}
-                        >
-                            <option value="">Semua Isometric</option>
-                            {projectDrawings.map((d) => (
-                                <option key={d.id} value={d.id}>{d.drawing_no} ({d.sheet || '-'})</option>
-                            ))}
-                        </select>
-                    </div>
+                    <PcmSelect
+                        id="wm-iso"
+                        className="wm-toolbar__iso"
+                        value={drawing || 'ALL'}
+                        onChange={(e) => { setDrawing(e.target.value === 'ALL' ? '' : e.target.value); setPage(1); }}
+                        ariaLabel="Filter Isometric / Sheet"
+                        searchable
+                        clearable={Boolean(drawing)}
+                        menuWidth={340}
+                    >
+                        <option value="ALL">Semua Isometric</option>
+                        {projectDrawings.map((d) => (
+                            <option key={d.id} value={d.id}>{d.drawing_no} ({d.sheet || '-'})</option>
+                        ))}
+                    </PcmSelect>
                 )}
 
                 {view === 'joints' && (
                     <>
-                        <div style={{ flex: '0 1 155px', minWidth: 145 }}>
-                            <label className="form-label" htmlFor="wm-location">Lokasi</label>
-                            <select
-                                id="wm-location"
-                                className="form-select"
-                                value={location}
-                                onChange={(e) => { setLocation(e.target.value); setPage(1); }}
-                            >
-                                <option value="">Semua lokasi</option>
-                                <option>Shop</option>
-                                <option>Field</option>
-                            </select>
-                        </div>
-                        <div style={{ flex: '0 1 185px', minWidth: 170 }}>
-                            <label className="form-label" htmlFor="wm-sort">Urutkan Ukuran</label>
-                            <select
-                                id="wm-sort"
-                                className="form-select"
-                                value={sortBy}
-                                onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
-                            >
-                                <option value="default">Urutan Spool &amp; Joint</option>
-                                <option value="size_asc">Ukuran (Kecil → Besar)</option>
-                                <option value="size_desc">Ukuran (Besar → Kecil)</option>
-                            </select>
-                        </div>
+                        <PcmSelect
+                            id="wm-location"
+                            className="wm-toolbar__loc"
+                            value={location || 'ALL'}
+                            onChange={(e) => { setLocation(e.target.value === 'ALL' ? '' : e.target.value); setPage(1); }}
+                            ariaLabel="Filter Lokasi"
+                            searchable={false}
+                            clearable={Boolean(location)}
+                        >
+                            <option value="ALL">Semua lokasi</option>
+                            <option value="Shop">Shop</option>
+                            <option value="Field">Field</option>
+                        </PcmSelect>
+                        <PcmSelect
+                            id="wm-sort"
+                            className="wm-toolbar__sort"
+                            value={sortBy}
+                            onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
+                            ariaLabel="Urutkan Ukuran"
+                            searchable={false}
+                            clearable={false}
+                        >
+                            <option value="default">Urutan Spool &amp; Joint</option>
+                            <option value="size_asc">Ukuran (Kecil → Besar)</option>
+                            <option value="size_desc">Ukuran (Besar → Kecil)</option>
+                        </PcmSelect>
                     </>
                 )}
 
                 <button
                     type="button"
-                    className="btn btn-primary flex-shrink-0"
-                    style={{ whiteSpace: 'nowrap' }}
+                    className="btn btn-primary btn-sm fw-bold px-3 flex-shrink-0"
+                    style={{ whiteSpace: 'nowrap', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
                     disabled={busy || loading || !activeProjectId}
                     aria-busy={busy}
                     onClick={download}

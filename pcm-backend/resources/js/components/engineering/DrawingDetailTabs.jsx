@@ -173,25 +173,32 @@ export function DrawingSummaryExtra({ drawing, detail, loading, error }) {
     );
 }
 
-const jointSeq = (jointNo) => {
-    const match = String(jointNo || '').match(/(\d+)/);
-    return match ? Number(match[1]) : null;
+const jointIdentity = (jointNo) => {
+    const match = String(jointNo || '').match(/(\d+)\s*([A-Za-z]{1,8})?/);
+    return match ? { seq: Number(match[1]), suffix: String(match[2] || '').toUpperCase() } : { seq: 0, suffix: '' };
 };
 
-/** Gabungan welding map (rencana) dan joint lapangan, kuncinya spool + nomor joint. */
+/** Gabungan welding map (rencana) dan joint lapangan, kuncinya spool + nomor joint + sufiks. */
 function mergeJointRows(weldingMap, joints) {
     const rows = new Map();
     (weldingMap || []).forEach((map) => {
-        rows.set(`${map.spool_no || ''}|${jointSeq(map.joint_no)}`, { key: `m${map.id}`, spool: map.spool_no, map, joint: null });
+        const id = jointIdentity(map.joint_no);
+        rows.set(`${map.spool_no || ''}|${id.seq}:${id.suffix}`, { key: `m${map.id}`, spool: map.spool_no, map, joint: null });
     });
     (joints || []).forEach((joint) => {
-        const key = `${joint.spool_no || ''}|${joint.seq}`;
+        const suffix = String(joint.joint_suffix || '').toUpperCase();
+        const key = `${joint.spool_no || ''}|${joint.seq}:${suffix}`;
         if (rows.has(key)) rows.get(key).joint = joint;
         else rows.set(key, { key: `j${joint.id}`, spool: joint.spool_no, map: null, joint });
     });
     const list = Array.from(rows.values());
-    list.sort((a, b) => String(a.spool || '').localeCompare(String(b.spool || ''), undefined, { numeric: true })
-        || (jointSeq(a.map?.joint_no) ?? a.joint?.seq ?? 0) - (jointSeq(b.map?.joint_no) ?? b.joint?.seq ?? 0));
+    list.sort((a, b) => {
+        const idA = a.map ? jointIdentity(a.map.joint_no) : { seq: a.joint?.seq ?? 0, suffix: String(a.joint?.joint_suffix || '').toUpperCase() };
+        const idB = b.map ? jointIdentity(b.map.joint_no) : { seq: b.joint?.seq ?? 0, suffix: String(b.joint?.joint_suffix || '').toUpperCase() };
+        return String(a.spool || '').localeCompare(String(b.spool || ''), undefined, { numeric: true })
+            || (idA.seq - idB.seq)
+            || idA.suffix.localeCompare(idB.suffix);
+    });
     return list;
 }
 
@@ -233,7 +240,7 @@ export function DrawingJointsTab({ detail, loading, error }) {
                             <tr key={key}>
                                 <td className="pcm-code">{spool || '-'}</td>
                                 <td className="pcm-code fw-bold text-dark">
-                                    {map?.joint_no || (joint ? `J-${String(joint.seq).padStart(2, '0')}` : '-')}
+                                    {map?.joint_no || (joint ? `J-${String(joint.seq).padStart(2, '0')}${joint.joint_suffix || ''}` : '-')}
                                     {!map && <div className="pcm-cell-sub">tanpa welding map</div>}
                                 </td>
                                 <td>{map?.joint_type || joint?.joint_type || '-'}{joint?.shop_field ? <div className="pcm-cell-sub">{joint.shop_field}</div> : null}</td>

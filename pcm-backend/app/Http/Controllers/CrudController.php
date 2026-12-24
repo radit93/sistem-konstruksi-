@@ -115,6 +115,7 @@ class CrudController extends Controller
         'drawing_no' => 'drawing',
         'spool_no' => 'spool',
         'seq' => 'nomor joint',
+        'joint_suffix' => 'sufiks joint',
         'size_in' => 'size',
         'welder' => 'welder',
         'wps' => 'WPS',
@@ -771,7 +772,7 @@ class CrudController extends Controller
             // menghitung kesiapan tanpa menebak dari seluruh joint project.
             $q->with([
                 'project:id,job_no,name,client',
-                'joints:id,drawing_no,line_no,spool_no,seq,size_in,status',
+                'joints:id,drawing_no,line_no,spool_no,seq,joint_suffix,size_in,status',
             ]);
             if ($request->filled('status')) {
                 $q->where('status', $request->status);
@@ -1452,7 +1453,7 @@ class CrudController extends Controller
 
                 return $pkg->fresh()->load([
                     'project:id,job_no,name,client',
-                    'joints:id,drawing_no,line_no,spool_no,seq,size_in,status',
+                    'joints:id,drawing_no,line_no,spool_no,seq,joint_suffix,size_in,status',
                 ]);
             });
 
@@ -2622,10 +2623,13 @@ class CrudController extends Controller
         }
         $joints = $this->canRead($request, 'joints')
             ? $this->scope($request, Joint::query(), 'joints')->where('project_id', $id)->get()
-                ->keyBy(fn (Joint $joint) => $joint->drawing_id.'|'.$joint->spool_no.'|'.$joint->seq)
+                ->keyBy(fn (Joint $joint) => $joint->drawing_id.'|'.$joint->spool_no.'|'.$joint->seq.':'.strtoupper(trim((string) $joint->joint_suffix)))
             : collect();
         $maps->each(function (WeldingMap $map) use ($joints) {
-            $joint = $joints->get($map->drawing_id.'|'.$map->spool_no.'|'.$this->weldingMapSeq($map->joint_no));
+            $identity = $this->weldingMapJointIdentity($map->joint_no);
+            $joint = $identity
+                ? $joints->get($map->drawing_id.'|'.$map->spool_no.'|'.$identity['key'])
+                : null;
             $map->setAttribute('current_status', $joint?->status);
             $map->setAttribute('current_wps', $joint?->wps);
         });
@@ -2939,7 +2943,7 @@ class CrudController extends Controller
 
         foreach ($this->unmappedJointsOfDrawing($drawing) as $joint) {
             $locked = $joint->inspections()->exists() || $this->isJointIdentityLocked($joint);
-            $label = $joint->seq ? sprintf('J-%02d', $joint->seq) : "#{$joint->id}";
+            $label = $this->formatJointNo($joint->seq, $joint->joint_suffix) ?: "#{$joint->id}";
             $row = $kept->get($joint->id);
 
             if (! $row && ! in_array($joint->id, array_map('intval', $removedIds), true)) {
@@ -2960,14 +2964,18 @@ class CrudController extends Controller
             if ($joint->project_id === null && $drawing->project_id) {
                 $updates['project_id'] = $drawing->project_id;
             }
-            $seq = $this->weldingMapSeq($row['joint_no'] ?? null);
-            if (trim((string) $row['spool_no']) !== trim((string) $joint->spool_no) || $seq !== $joint->seq) {
+            $identity = $this->weldingMapJointIdentity($row['joint_no'] ?? null);
+            $seq = $identity['seq'] ?? null;
+            $suffix = $identity['suffix'] ?? '';
+            if (trim((string) $row['spool_no']) !== trim((string) $joint->spool_no)
+                || $seq !== $joint->seq
+                || $suffix !== strtoupper(trim((string) $joint->joint_suffix))) {
                 if ($locked) {
                     throw ValidationException::withMessages([
                         'joints' => "Joint {$joint->spool_no} {$label} sudah diinspeksi atau diuji; spool dan nomornya tidak bisa diubah.",
                     ]);
                 }
-                $updates += ['spool_no' => trim((string) $row['spool_no']), 'seq' => $seq];
+                $updates += ['spool_no' => trim((string) $row['spool_no']), 'seq' => $seq, 'joint_suffix' => $suffix];
             }
             if ($updates !== []) {
                 $joint->update($updates);
@@ -2983,14 +2991,14 @@ class CrudController extends Controller
         $seen = [];
 
         foreach ($rows as $index => $row) {
-            $seq = $this->weldingMapSeq($row['joint_no'] ?? null);
-            if ($seq === null) {
+            $identity = $this->weldingMapJointIdentity($row['joint_no'] ?? null);
+            if ($identity === null) {
                 throw ValidationException::withMessages([
                     "joints.{$index}.joint_no" => 'Nomor joint harus memuat angka, misalnya J-01.',
                 ]);
             }
 
-            $key = strtoupper(trim((string) $row['spool_no'])).'|'.$seq;
+            $key = strtoupper(trim((string) $row['spool_no'])).'|'.$identity['key'];
             if (isset($seen[$key])) {
                 throw ValidationException::withMessages([
                     "joints.{$index}.joint_no" => "Joint {$row['joint_no']} ganda pada spool {$row['spool_no']}.",
@@ -3074,7 +3082,7 @@ class CrudController extends Controller
                 array_fill_keys(self::JOINT_SHEET_MAP_FIELDS, null),
                 [
                     'spool_no' => $joint->spool_no,
-                    'joint_no' => $joint->seq ? sprintf('J-%02d', $joint->seq) : null,
+                    'joint_no' => $this->formatJointNo($joint->seq, $joint->joint_suffix),
                     'location' => in_array($location, ['Shop', 'Field'], true) ? $location : null,
                     'joint_type' => $joint->joint_type,
                     'dia_inch' => $joint->size_in,
@@ -3086,7 +3094,11 @@ class CrudController extends Controller
         });
 
         return $mapped->concat($unmapped)
-            ->sortBy(fn (array $row) => sprintf('%s|%06d', $row['spool_no'], $this->weldingMapSeq($row['joint_no']) ?? 0), SORT_NATURAL)
+            ->sortBy(function (array $row): string {
+                $id = $this->weldingMapJointIdentity($row['joint_no'] ?? null);
+
+                return sprintf('%s|%06d|%s', $row['spool_no'], $id['seq'] ?? 0, $id['suffix'] ?? '');
+            }, SORT_NATURAL)
             ->values()
             ->all();
     }
@@ -3139,8 +3151,8 @@ class CrudController extends Controller
         if ($this->canRead($request, 'joints')) {
             $joints = $jointsOfDrawing($this->scope($request, Joint::query(), 'joints'))
                 ->with(['inspections' => fn ($q) => $q->select(['id', 'joint_id', 'kind', 'result', 'defect_type', 'report_no', 'insp_date'])->orderBy('insp_date')])
-                ->orderBy('spool_no')->orderBy('seq')
-                ->get(['id', 'project_id', 'line_no', 'spool_no', 'seq', 'joint_type', 'shop_field', 'erection_type', 'size_in',
+                ->orderBy('spool_no')->orderBy('seq')->orderBy('joint_suffix')
+                ->get(['id', 'project_id', 'line_no', 'spool_no', 'seq', 'joint_suffix', 'joint_type', 'shop_field', 'erection_type', 'size_in',
                     'welder', 'wps', 'fit_date', 'weld_date', 'status', 'repair_no', 'repair_status', 'repair_defect', 'ndt_selected']);
             $extents = $this->ndtSampling->extentMap([$projectId]);
             $joints->each(fn (Joint $joint) => $joint->setAttribute('ndt_required', $this->ndtSampling->isRequired($joint, $extents)));
@@ -3729,13 +3741,17 @@ class CrudController extends Controller
     private function unmappedJointsOfDrawing(Drawing $drawing): Collection
     {
         $mapped = WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'joint_no'])
-            ->map(fn (WeldingMap $map) => strtoupper(trim((string) $map->spool_no)).'|'.$this->weldingMapSeq($map->joint_no))
+            ->map(function (WeldingMap $map): string {
+                $id = $this->weldingMapJointIdentity($map->joint_no);
+
+                return strtoupper(trim((string) $map->spool_no)).'|'.($id['key'] ?? '');
+            })
             ->flip();
 
         return $this->jointsOfDrawing($drawing, (string) $drawing->drawing_no)
-            ->orderBy('spool_no')->orderBy('seq')
+            ->orderBy('spool_no')->orderBy('seq')->orderBy('joint_suffix')
             ->get()
-            ->reject(fn (Joint $joint) => $mapped->has(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq))
+            ->reject(fn (Joint $joint) => $mapped->has(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq.':'.strtoupper(trim((string) $joint->joint_suffix))))
             ->values();
     }
 
@@ -4448,14 +4464,19 @@ class CrudController extends Controller
         // repair_cycle ditentukan server saat nomor repair dibuat.
         unset($data['repair_cycle']);
 
-        // Seq unik per project + drawing + spool (dijaga juga oleh unique index
+        // Seq + sufiks unik per project + drawing + spool (dijaga juga oleh unique index
         // joints_identity_sheet_unique). Diperiksa setiap kali salah satunya berubah.
         $identityTouched = array_key_exists('seq', $data)
+            || array_key_exists('joint_suffix', $data)
             || array_key_exists('spool_no', $data)
             || $drawingProvided
             || $projectProvided;
         if ($joint === null || $identityTouched) {
             $seq = array_key_exists('seq', $data) ? $data['seq'] : $joint?->seq;
+            $suffix = strtoupper(trim((string) (array_key_exists('joint_suffix', $data) ? $data['joint_suffix'] : ($joint?->joint_suffix ?? ''))));
+            if (array_key_exists('joint_suffix', $data) || $joint === null) {
+                $data['joint_suffix'] = $suffix;
+            }
             if ($seq !== null && $seq !== '') {
                 $spool = $data['spool_no'] ?? $joint?->spool_no;
                 $projectIdForSeq = $data['project_id'] ?? $joint?->project_id;
@@ -4465,6 +4486,7 @@ class CrudController extends Controller
                     ->when($drawingIdForSeq, fn (Builder $query) => $query->where('drawing_id', $drawingIdForSeq))
                     ->when($projectIdForSeq, fn (Builder $query) => $query->where('project_id', $projectIdForSeq))
                     ->where('seq', (int) $seq)
+                    ->where('joint_suffix', $suffix)
                     ->when(
                         $spool !== null && $spool !== '',
                         fn (Builder $query) => $query->where('spool_no', $spool),
@@ -4475,7 +4497,7 @@ class CrudController extends Controller
 
                 if ($duplicate) {
                     throw ValidationException::withMessages([
-                        'seq' => "Joint seq {$seq} sudah terdaftar pada drawing {$drawingNo}.",
+                        'seq' => "Joint seq {$seq}{$suffix} sudah terdaftar pada drawing {$drawingNo}.",
                     ]);
                 }
 
@@ -4870,7 +4892,13 @@ class CrudController extends Controller
             ->where('drawing_id', $drawing->id)
             ->where('spool_no', $joint->spool_no)
             ->get()
-            ->filter(fn (WeldingMap $map) => $this->weldingMapSeq($map->joint_no) === (int) $joint->seq)
+            ->filter(function (WeldingMap $map) use ($joint): bool {
+                $id = $this->weldingMapJointIdentity($map->joint_no);
+
+                return $id !== null
+                    && $id['seq'] === (int) $joint->seq
+                    && $id['suffix'] === strtoupper(trim((string) $joint->joint_suffix));
+            })
             ->each(fn (WeldingMap $map) => $map->update(['joint_type' => $jointType]));
     }
 
@@ -4900,12 +4928,16 @@ class CrudController extends Controller
     {
         $date = fn ($value) => $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : ($value ? substr((string) $value, 0, 10) : null);
         $maps = WeldingMap::query()->where('drawing_id', $drawing->id)->get()
-            ->keyBy(fn (WeldingMap $map) => strtoupper(trim((string) $map->spool_no)).'|'.$this->weldingMapSeq($map->joint_no));
+            ->keyBy(function (WeldingMap $map): string {
+                $id = $this->weldingMapJointIdentity($map->joint_no);
+
+                return strtoupper(trim((string) $map->spool_no)).'|'.($id['key'] ?? '');
+            });
         $joints = $this->whereJointOfDrawing($this->scope($request, Joint::query(), 'joints'), $drawing)
             ->with('inspections')
             ->get()
-            // Urutan sama dengan form isometrik Engineering (jointSheetRows): spool, lalu nomor joint.
-            ->sortBy(fn (Joint $joint) => sprintf('%s|%06d', $joint->spool_no, (int) $joint->seq), SORT_NATURAL)
+            // Urutan sama dengan form isometrik Engineering (jointSheetRows): spool, lalu nomor joint + sufiks.
+            ->sortBy(fn (Joint $joint) => sprintf('%s|%06d|%s', $joint->spool_no, (int) $joint->seq, $joint->joint_suffix ?? ''), SORT_NATURAL)
             ->values();
         $extents = $this->ndtSampling->extentMap($joints->pluck('project_id')->all());
 
@@ -4918,7 +4950,7 @@ class CrudController extends Controller
         ] : null;
 
         $rows = $joints->map(function (Joint $joint) use ($maps, $date, $inspection, $extents): array {
-            $map = $maps->get(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq);
+            $map = $maps->get(strtoupper(trim((string) $joint->spool_no)).'|'.$joint->seq.':'.strtoupper(trim((string) $joint->joint_suffix)));
             $size = $joint->size_in !== null ? rtrim(rtrim(number_format((float) $joint->size_in, 2, '.', ''), '0'), '.').'"' : null;
             $material = fn (string $side) => $map ? [
                 'item' => $map->{"mat_{$side}_item"}, 'spec' => $map->{"mat_{$side}_spec"}, 'size' => $map->{"mat_{$side}_size"},
@@ -4932,7 +4964,7 @@ class CrudController extends Controller
             return [
                 'joint_id' => $joint->id,
                 'spool_no' => $joint->spool_no,
-                'joint_no' => sprintf('J-%02d', (int) $joint->seq),
+                'joint_no' => $this->formatJointNo((int) $joint->seq, $joint->joint_suffix),
                 'status' => strtoupper((string) ($joint->status ?: 'PLANNED')),
                 'stage' => $this->qcStage($joint, $ndtRequired),
                 'location' => $joint->shop_field,
@@ -5273,6 +5305,7 @@ class CrudController extends Controller
                 'drawing_no' => [$required, 'string', 'max:128'],
                 'spool_no' => ['nullable', 'string', 'max:64'],
                 'seq' => ['nullable', 'integer', 'min:1'],
+                'joint_suffix' => ['nullable', 'string', 'max:16', 'regex:/^[A-Za-z]*$/'],
                 'size_in' => ['nullable', 'numeric', 'min:0.01'],
                 'status' => ['nullable', 'string', 'max:32'],
             ]),
@@ -5512,9 +5545,34 @@ class CrudController extends Controller
         throw $exception;
     }
 
+    /**
+     * Memecah nomor joint (mis. "J-04", "J-04A", "4B") menjadi seq angka dan sufiks huruf.
+     *
+     * @return array{seq: int, suffix: string, key: string}|null
+     */
+    private function weldingMapJointIdentity(?string $jointNo): ?array
+    {
+        if (! preg_match('/(\d+)\s*([A-Za-z]{1,8})?/', (string) $jointNo, $matches)) {
+            return null;
+        }
+        $seq = (int) $matches[1];
+        $suffix = strtoupper(trim((string) ($matches[2] ?? '')));
+
+        return ['seq' => $seq, 'suffix' => $suffix, 'key' => "{$seq}:{$suffix}"];
+    }
+
     private function weldingMapSeq(?string $jointNo): ?int
     {
-        return preg_match('/(\d+)/', (string) $jointNo, $matches) ? (int) $matches[1] : null;
+        return $this->weldingMapJointIdentity($jointNo)['seq'] ?? null;
+    }
+
+    private function formatJointNo(?int $seq, ?string $suffix = ''): ?string
+    {
+        if (! $seq) {
+            return null;
+        }
+
+        return sprintf('J-%02d%s', $seq, strtoupper(trim((string) $suffix)));
     }
 
     private function weldingMapProjectId(WeldingMap $map): ?int
@@ -5569,9 +5627,9 @@ class CrudController extends Controller
 
     private function jointOfWeldingMap(WeldingMap $map): ?Joint
     {
-        $seq = $this->weldingMapSeq($map->joint_no);
+        $identity = $this->weldingMapJointIdentity($map->joint_no);
 
-        if ($seq === null) {
+        if ($identity === null) {
             return null;
         }
 
@@ -5580,7 +5638,8 @@ class CrudController extends Controller
         return Joint::query()
             ->where('drawing_no', $map->iso_drawing_no)
             ->where('spool_no', $map->spool_no)
-            ->where('seq', $seq)
+            ->where('seq', $identity['seq'])
+            ->where('joint_suffix', $identity['suffix'])
             ->where(fn (Builder $query) => $query->where('project_id', $projectId)->orWhereNull('project_id'))
             // Sheet lain dengan nomor drawing sama punya joint sendiri.
             ->when($map->drawing_id, fn (Builder $query) => $query->where(fn (Builder $sheet) => $sheet
@@ -5594,7 +5653,10 @@ class CrudController extends Controller
     /** Baris welding map lain yang menunjuk joint yang sama. */
     private function weldingMapSiblingExists(WeldingMap $map): bool
     {
-        $seq = $this->weldingMapSeq($map->joint_no);
+        $identity = $this->weldingMapJointIdentity($map->joint_no);
+        if ($identity === null) {
+            return false;
+        }
 
         return WeldingMap::query()
             ->where('project_id', $map->project_id)
@@ -5603,7 +5665,7 @@ class CrudController extends Controller
             ->where('spool_no', $map->spool_no)
             ->when($map->id, fn (Builder $query) => $query->whereKeyNot($map->id))
             ->pluck('joint_no')
-            ->contains(fn ($jointNo): bool => $this->weldingMapSeq($jointNo) === $seq);
+            ->contains(fn ($jointNo): bool => ($this->weldingMapJointIdentity($jointNo)['key'] ?? null) === $identity['key']);
     }
 
     /**
@@ -5652,9 +5714,9 @@ class CrudController extends Controller
      */
     private function syncWeldingMapToJoint(WeldingMap $map, ?WeldingMap $before = null): void
     {
-        $seq = $this->weldingMapSeq($map->joint_no);
+        $identity = $this->weldingMapJointIdentity($map->joint_no);
 
-        if ($seq === null) {
+        if ($identity === null) {
             return;
         }
 
@@ -5665,7 +5727,8 @@ class CrudController extends Controller
             'drawing_id' => $map->drawing_id,
             'drawing_no' => $map->iso_drawing_no,
             'spool_no' => $map->spool_no,
-            'seq' => $seq,
+            'seq' => $identity['seq'],
+            'joint_suffix' => $identity['suffix'],
             'line_no' => $map->line_no,
             'item_a' => $map->mat_a_item,
             'spec_a' => $map->mat_a_spec,
@@ -6250,7 +6313,7 @@ class CrudController extends Controller
 
             return $pkg->fresh()->load([
                 'project:id,job_no,name,client',
-                'joints:id,drawing_no,line_no,spool_no,seq,size_in,status',
+                'joints:id,drawing_no,line_no,spool_no,seq,joint_suffix,size_in,status',
             ]);
         });
 

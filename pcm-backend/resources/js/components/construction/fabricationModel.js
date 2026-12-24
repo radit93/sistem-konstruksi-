@@ -91,7 +91,7 @@ export const fabStats = (joints) => (joints || []).reduce((acc, joint) => {
 /** Nama joint sama dengan Engineering dan QA/QC: "SP-01 J-03". */
 export const jointLabel = (joint) => [
     joint.spool_no,
-    joint.seq != null && joint.seq !== '' ? `J-${String(joint.seq).padStart(2, '0')}` : `#${joint.id}`,
+    joint.seq != null && joint.seq !== '' ? `J-${String(joint.seq).padStart(2, '0')}${joint.joint_suffix || ''}` : `#${joint.id}`,
 ].filter(Boolean).join(' ');
 
 export const drawingKey = (drawingNo) => String(drawingNo || '').trim().toLowerCase();
@@ -100,6 +100,7 @@ export const drawingKey = (drawingNo) => String(drawingNo || '').trim().toLowerC
 export const compareJoints = (a, b) => String(a.drawing_no || '').localeCompare(String(b.drawing_no || ''), undefined, { numeric: true })
     || String(a.spool_no || '').localeCompare(String(b.spool_no || ''), undefined, { numeric: true })
     || (Number(a.seq) || 0) - (Number(b.seq) || 0)
+    || String(a.joint_suffix || '').localeCompare(String(b.joint_suffix || ''))
     || (a.id || 0) - (b.id || 0);
 
 export const matchesJointSearch = (joint, query) => {

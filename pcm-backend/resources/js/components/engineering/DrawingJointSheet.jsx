@@ -34,12 +34,53 @@ export const JOINT_TYPES = [
     ['THD', 'Threaded (THD)'],
 ];
 
-const jointSeq = (jointNo) => {
-    const match = String(jointNo || '').match(/(\d+)/);
-    return match ? Number(match[1]) : 0;
+const parseJointIdentity = (jointNo) => {
+    const match = String(jointNo || '').match(/(\d+)\s*([A-Za-z]{1,8})?/);
+    return match ? { seq: Number(match[1]), suffix: String(match[2] || '').toUpperCase() } : { seq: 0, suffix: '' };
 };
 
-const formatJointNo = (seq) => `J-${String(seq).padStart(2, '0')}`;
+const jointSeq = (jointNo) => parseJointIdentity(jointNo).seq;
+const jointSuffix = (jointNo) => parseJointIdentity(jointNo).suffix;
+
+const formatJointNo = (seq, suffix = '') => `J-${String(seq).padStart(2, '0')}${String(suffix || '').toUpperCase()}`;
+
+const suffixRank = (suffix) => {
+    let rank = 0;
+    for (const ch of String(suffix || '').toUpperCase()) {
+        rank = (rank * 26) + (ch.charCodeAt(0) - 64);
+    }
+    return rank;
+};
+
+const nextLetterSuffix = (suffix) => {
+    const s = String(suffix || '').toUpperCase();
+    if (!s) return 'A';
+    const chars = s.split('');
+    for (let i = chars.length - 1; i >= 0; i -= 1) {
+        if (chars[i] !== 'Z') {
+            chars[i] = String.fromCharCode(chars[i].charCodeAt(0) + 1);
+            return chars.join('');
+        }
+        chars[i] = 'A';
+    }
+    return `A${chars.join('')}`;
+};
+
+export const nextInsertedJointNo = (rows, anchorRow) => {
+    const baseSeq = jointSeq(anchorRow?.joint_no);
+    if (!baseSeq) return nextJointNo(rows);
+    const anchorSpool = String(anchorRow?.spool_no || '').trim().toUpperCase();
+    const sameSeqSuffixes = (rows || [])
+        .filter((r) => !anchorSpool || String(r.spool_no || '').trim().toUpperCase() === anchorSpool)
+        .map((r) => parseJointIdentity(r.joint_no))
+        .filter((id) => id.seq === baseSeq)
+        .map((id) => id.suffix);
+    const maxSuffix = sameSeqSuffixes.reduce(
+        (best, cur) => (suffixRank(cur) > suffixRank(best) ? cur : best),
+        '',
+    );
+    return formatJointNo(baseSeq, nextLetterSuffix(maxSuffix));
+};
 
 let keyCounter = 0;
 export const newSheetKey = () => `js-${Date.now()}-${++keyCounter}`;
@@ -784,7 +825,7 @@ function JointIsoMaterialSelector({
     );
 }
 
-function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, systemParameters, onMasterAdded, canAddMaster, errors, setErrors }) {
+function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, onInsertAfter, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, systemParameters, onMasterAdded, canAddMaster, errors, setErrors }) {
     const update = (patch) => {
         setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
@@ -827,6 +868,19 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                 <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 flex-shrink-0">
                     <FitupQcChip row={row} />
                     {row.joint_status && <JointStatusChip status={row.joint_status} />}
+                    {onInsertAfter && (
+                        <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 fw-semibold text-decoration-none"
+                            style={{ color: '#1e3a8a', opacity: row.joint_no ? 1 : 0.45 }}
+                            onClick={() => onInsertAfter(row._key)}
+                            disabled={!row.joint_no}
+                            title={row.joint_no ? `Sisipkan joint baru setelah ${row.joint_no} (mis. ${formatJointNo(jointSeq(row.joint_no), nextLetterSuffix(jointSuffix(row.joint_no)))})` : 'Isi Spool terlebih dahulu untuk menyisipkan joint'}
+                            aria-label={`Insert joint setelah ${row.joint_no || `baris ${index + 1}`}`}
+                        >
+                            Insert Joint
+                        </button>
+                    )}
                     <button type="button" className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none" onClick={remove} disabled={row.joint_locked} title={row.joint_locked ? 'Joint sudah diinspeksi atau diuji' : 'Hapus joint ini'}>
                         Hapus
                     </button>
@@ -1020,6 +1074,28 @@ export function DrawingJointSheet({ isoMaterials, setIsoMaterials, rows, setRows
         ];
     });
 
+    // Sisipkan joint baru tepat setelah grup joint nomor induknya pada spool yang sama (mis. J-04 -> J-04A, J-04B).
+    const insertJointAfter = (anchorKey) => setRows((prev) => {
+        const anchorIdx = prev.findIndex((r) => r._key === anchorKey);
+        if (anchorIdx === -1) return prev;
+        const anchor = prev[anchorIdx];
+        const baseSeq = jointSeq(anchor.joint_no);
+        const anchorSpool = String(anchor.spool_no || '').trim().toUpperCase();
+        const newJointNo = nextInsertedJointNo(prev, anchor);
+        const spool = anchor.spool_no || spools[0];
+        let insertAt = anchorIdx + 1;
+        if (baseSeq) {
+            for (let i = anchorIdx + 1; i < prev.length; i += 1) {
+                const sameSpool = !anchorSpool || String(prev[i].spool_no || '').trim().toUpperCase() === anchorSpool;
+                if (sameSpool && jointSeq(prev[i].joint_no) === baseSeq) insertAt = i + 1;
+                else break;
+            }
+        }
+        const collapsed = prev.map((row) => ({ ...row, collapsed: true }));
+        const inserted = { ...emptyJointRow(), spool_no: spool, joint_no: newJointNo };
+        return [...collapsed.slice(0, insertAt), inserted, ...collapsed.slice(insertAt)];
+    });
+
     // Joint lama yang punya spool tapi belum bernomor diberi nomor (kolom Joint No terkunci).
     useEffect(() => {
         if (!rows.some((row) => row.spool_no && !row.joint_no)) return;
@@ -1053,6 +1129,7 @@ export function DrawingJointSheet({ isoMaterials, setIsoMaterials, rows, setRows
                             index={index}
                             rows={rows}
                             setRows={setRows}
+                            onInsertAfter={insertJointAfter}
                             onRemoveUnmapped={onRemoveUnmapped}
                             spoolOptions={spools}
                             masterOptions={{ ...masterOptions, flangeClasses }}

@@ -61,8 +61,8 @@ const normaliseStatus = (value) => {
 const statusMeta = (value) => STATUS_META[normaliseStatus(value)] || { label: value || '-', chip: 'pcm-chip--neutral', hint: '' };
 
 const jointLabel = (joint) => (joint.spool_no
-    ? `${joint.spool_no} · Joint #${joint.seq || '-'}`
-    : `Joint #${joint.seq || joint.id}`);
+    ? `${joint.spool_no} · Joint #${joint.seq ? `${joint.seq}${joint.joint_suffix || ''}` : '-'}`
+    : `Joint #${joint.seq ? `${joint.seq}${joint.joint_suffix || ''}` : joint.id}`);
 
 const jointPlace = (joint) => joint.line_no || joint.drawing_no || '-';
 

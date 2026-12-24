@@ -125,13 +125,13 @@ class ProjectIsoReport
         $jointIndex = [];
         foreach ($joints as $joint) {
             $ref = $joint->drawing_id ? 'id:'.$joint->drawing_id : 'no:'.strtoupper(trim((string) $joint->drawing_no));
-            $jointIndex[$this->jointKey($ref, $joint->spool_no, $joint->seq)] ??= $joint;
+            $jointIndex[$this->jointKey($ref, $joint->spool_no, $joint->seq, $joint->joint_suffix)] ??= $joint;
         }
-        $findJoint = function (?Drawing $drawing, ?string $drawingNo, ?string $spoolNo, ?int $seq) use ($jointIndex, $sheetsPerNo): ?Joint {
+        $findJoint = function (?Drawing $drawing, ?string $drawingNo, ?string $spoolNo, ?int $seq, string $suffix = '') use ($jointIndex, $sheetsPerNo): ?Joint {
             $no = strtoupper(trim((string) $drawingNo));
-            $byId = $drawing ? ($jointIndex[$this->jointKey('id:'.$drawing->id, $spoolNo, $seq)] ?? null) : null;
+            $byId = $drawing ? ($jointIndex[$this->jointKey('id:'.$drawing->id, $spoolNo, $seq, $suffix)] ?? null) : null;
 
-            return $byId ?? (($sheetsPerNo[$no] ?? 0) <= 1 ? ($jointIndex[$this->jointKey('no:'.$no, $spoolNo, $seq)] ?? null) : null);
+            return $byId ?? (($sheetsPerNo[$no] ?? 0) <= 1 ? ($jointIndex[$this->jointKey('no:'.$no, $spoolNo, $seq, $suffix)] ?? null) : null);
         };
 
         $detail = fn (?Joint $joint) => $joint
@@ -142,7 +142,8 @@ class ProjectIsoReport
         $used = [];
         foreach ($maps as $map) {
             $drawing = $drawings->firstWhere('id', $map->drawing_id);
-            $joint = $findJoint($drawing, $map->iso_drawing_no ?: $drawing?->drawing_no, $map->spool_no, $this->seq($map->joint_no));
+            $id = $this->jointIdentity($map->joint_no);
+            $joint = $findJoint($drawing, $map->iso_drawing_no ?: $drawing?->drawing_no, $map->spool_no, $id['seq'] ?? null, $id['suffix'] ?? '');
             if ($joint) {
                 $used[$joint->id] = true;
             }
@@ -170,7 +171,8 @@ class ProjectIsoReport
             }
             $rows->push([
                 'drawing_id' => $drawing?->id,
-                'spool_no' => $joint->spool_no, 'joint_no' => $joint->seq ? sprintf('J-%02d', $joint->seq) : '',
+                'spool_no' => $joint->spool_no,
+                'joint_no' => $joint->seq ? sprintf('J-%02d%s', $joint->seq, strtoupper(trim((string) $joint->joint_suffix))) : '',
                 'location' => $joint->shop_field, 'joint_type' => $joint->joint_type,
                 'dia_inch' => $joint->size_in, 'wps' => $joint->wps,
                 'mat_a_item' => $joint->item_a, 'mat_a_spec' => $joint->spec_a, 'mat_a_size' => $joint->size_in, 'mat_a_sch' => null,
@@ -182,7 +184,11 @@ class ProjectIsoReport
             ->map(fn (array $row) => $row + [
                 'connection' => implode(' - ', array_filter([$row['mat_a_item'], $row['mat_b_item']])),
             ])
-            ->sortBy(fn (array $row) => sprintf('%s|%06d', $row['spool_no'], $this->seq($row['joint_no']) ?? 0), SORT_NATURAL)
+            ->sortBy(function (array $row): string {
+                $id = $this->jointIdentity($row['joint_no']);
+
+                return sprintf('%s|%06d|%s', $row['spool_no'], $id['seq'] ?? 0, $id['suffix'] ?? '');
+            }, SORT_NATURAL)
             ->values();
     }
 
@@ -281,14 +287,19 @@ class ProjectIsoReport
         return self::STATUS_RANK[strtoupper((string) $status)] ?? 0;
     }
 
-    private function seq(?string $jointNo): ?int
+    /** @return array{seq: int, suffix: string}|null */
+    private function jointIdentity(?string $jointNo): ?array
     {
-        return preg_match('/(\d+)/', (string) $jointNo, $matches) ? (int) $matches[1] : null;
+        if (! preg_match('/(\d+)\s*([A-Za-z]{1,8})?/', (string) $jointNo, $matches)) {
+            return null;
+        }
+
+        return ['seq' => (int) $matches[1], 'suffix' => strtoupper(trim((string) ($matches[2] ?? '')))];
     }
 
-    /** Kunci joint: "id:<drawing_id>" atau "no:<NOMOR DRAWING>", lalu spool dan seq. */
-    private function jointKey(string $drawingRef, ?string $spoolNo, ?int $seq): string
+    /** Kunci joint: "id:<drawing_id>" atau "no:<NOMOR DRAWING>", lalu spool, seq, dan sufiks. */
+    private function jointKey(string $drawingRef, ?string $spoolNo, ?int $seq, ?string $suffix = ''): string
     {
-        return $drawingRef.'|'.strtoupper(trim((string) $spoolNo)).'|'.($seq ?? 0);
+        return $drawingRef.'|'.strtoupper(trim((string) $spoolNo)).'|'.($seq ?? 0).':'.strtoupper(trim((string) $suffix));
     }
 }

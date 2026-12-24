@@ -262,6 +262,48 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
+    public function test_inserted_joints_with_letter_suffix_are_stored_distinctly_and_ordered(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $res = $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-04'),
+                $this->row('SP-01', 'J-04B'),
+                $this->row('SP-01', 'J-04A'),
+                $this->row('SP-01', 'J-05'),
+            ]])->assertOk();
+
+            $this->assertSame(['J-04', 'J-04A', 'J-04B', 'J-05'], collect($res->json())->pluck('joint_no')->all());
+
+            $joints = Joint::query()
+                ->where('drawing_id', $drawing->id)
+                ->orderBy('seq')
+                ->orderBy('joint_suffix')
+                ->get(['seq', 'joint_suffix']);
+            $this->assertCount(4, $joints);
+            $this->assertSame([
+                [4, ''],
+                [4, 'A'],
+                [4, 'B'],
+                [5, ''],
+            ], $joints->map(fn (Joint $j) => [(int) $j->seq, (string) $j->joint_suffix])->all());
+
+            // Duplikasi J-04A pada spool sama ditolak, sedangkan J-04A vs J-04 tetap diizinkan.
+            $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-04'),
+                $this->row('SP-01', 'J-04A'),
+                $this->row('SP-01', 'J-04A'),
+            ]])->assertStatus(422)->assertJsonValidationErrors('joints.2.joint_no');
+
+            $this->actAs('qaqc');
+            $qc = $this->getJson("/api/drawings/{$drawing->id}/qc-sheet")->assertOk();
+            $this->assertSame(['J-04', 'J-04A', 'J-04B', 'J-05'], collect($qc->json('rows'))->pluck('joint_no')->all());
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>

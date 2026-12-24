@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Joint extends Model
 {
     protected $fillable = [
-        'project_id', 'drawing_id', 'drawing_no', 'line_no', 'spool_no', 'seq', 'item_a', 'spec_a', 'item_b', 'spec_b',
+        'project_id', 'drawing_id', 'drawing_no', 'line_no', 'spool_no', 'seq', 'joint_suffix', 'item_a', 'spec_a', 'item_b', 'spec_b',
         'size_in', 'shop_field', 'joint_type', 'erection_type', 'method', 'wps', 'welder', 'fit_date', 'weld_date',
         'visual', 'status', 'department_id',
         // Checklist konstruksi (fit-up QC & parameter pengelasan)

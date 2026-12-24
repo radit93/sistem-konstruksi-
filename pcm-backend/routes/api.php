@@ -55,6 +55,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     });
 
     $resRegex = 'projects|drawings|joints|stock|inspections|test-packages|hse-permits|hse-hazards|hse-tbm|hse-manhours|hse|scopes|progress|daily-progress|line-services|material-standards|fitting-standards|fitting-catalogs|pipe-standards|system-parameters|piping-class-templates|pipe-schedules|welding-maps|bill-of-materials|engineering-boqs|document-controls|project-milestones|project-members|budget-items|material-receivings|material-inspections|material-storings|material-issuings';
+    Route::get('/bootstrap', [CrudController::class, 'bootstrap']);
     Route::get('/overview', [CrudController::class, 'overview']);
     Route::get('/hse-summary', [CrudController::class, 'hseSummary']);
     Route::get('/hse-pic-options', [CrudController::class, 'hsePicOptions']);

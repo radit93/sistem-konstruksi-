@@ -40,6 +40,7 @@ use App\Models\SystemParameter;
 use App\Models\TestPackage;
 use App\Models\User;
 use App\Models\WeldingMap;
+use App\Services\AttachmentStorageService;
 use App\Services\DrawingExcelExport;
 use App\Services\HseService;
 use App\Services\IsometricDetailData;
@@ -3308,7 +3309,13 @@ class CrudController extends Controller
 
         $safeName = Str::uuid()->toString().'.'.$ext;
 
-        return $file->storeAs('drawings', $safeName, 'local');
+        return app(AttachmentStorageService::class)->storeCompressed(
+            $file,
+            'drawings',
+            'local',
+            $safeName,
+            $ext,
+        )['path'];
     }
 
     /**
@@ -3338,7 +3345,13 @@ class CrudController extends Controller
             ][$file->getMimeType()] ?? throw ValidationException::withMessages([
                 $fileField => 'Berkas harus berupa PDF, JPG, PNG, atau WEBP.',
             ]);
-            $data[$column] = $file->storeAs('hse/'.now()->format('Y/m'), Str::uuid()->toString().'.'.$ext, 'local');
+            $data[$column] = app(AttachmentStorageService::class)->storeCompressed(
+                $file,
+                'hse/'.now()->format('Y/m'),
+                'local',
+                Str::uuid()->toString().'.'.$ext,
+                $ext,
+            )['path'];
         }
 
         return $data;
@@ -6601,6 +6614,91 @@ class CrudController extends Controller
             // semua role, dengan rumus yang sama seperti /hse-summary.
             'hse' => $this->overviewHse($request, $summaryQuery),
         ]);
+    }
+
+    /**
+     * Muat seluruh data awal dashboard dalam satu request HTTP agar tidak memicu
+     * waterfall 13-21 request saat login, refresh, atau ganti proyek.
+     */
+    public function bootstrap(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isSuper = $user->isSuperAdmin();
+        $hasAny = static fn (string ...$codes): bool => $isSuper
+            || collect($codes)->contains(fn (string $code): bool => $user->hasPermission($code));
+
+        $unwrap = static function ($result) {
+            if ($result instanceof JsonResponse) {
+                $data = $result->getData(true);
+            } elseif ($result instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+                $data = $result->items();
+            } elseif ($result instanceof Collection) {
+                $data = $result->values()->all();
+            } else {
+                $data = $result;
+            }
+
+            if (is_array($data) && isset($data['data']) && isset($data['current_page'])) {
+                return $data['data'];
+            }
+
+            return $data;
+        };
+
+        $safe = static function (callable $fn, $fallback = []) use ($unwrap) {
+            try {
+                return $unwrap($fn());
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                if ($e->getStatusCode() === 403) {
+                    return $fallback;
+                }
+                throw $e;
+            }
+        };
+
+        $canViewHse = $hasAny('hse.view', 'hse.write');
+        $canViewDrawings = $hasAny('drawing.view', 'stock.view', 'inspection.view', 'inspection.write', 'joint.view', 'joint.write', 'testpackage.view');
+
+        $payload = [
+            'me' => $unwrap(app(AuthController::class)->me($request)),
+            'departments' => $isSuper ? $unwrap(app(\App\Http\Controllers\Admin\DepartmentController::class)->index()) : [],
+            'overview' => $safe(fn () => $this->overview($request), null),
+            'drawings' => $canViewDrawings ? $safe(fn () => $this->index($request, 'drawings')) : [],
+            'joints' => $hasAny('joint.view', 'joint.write', 'inspection.view', 'inspection.write', 'testpackage.view', 'testpackage.write', 'stock.view')
+                ? $safe(fn () => $this->index($request, 'joints'))
+                : [],
+            'stock_moves' => $hasAny('stock.view', 'stock.write', 'material_inspection.view', 'material_inspection.write')
+                ? $safe(fn () => app(MaterialInventoryController::class)->indexMovements($request))
+                : [],
+            'inspections' => $hasAny('inspection.view', 'inspection.write')
+                ? $safe(fn () => $this->index($request, 'inspections'))
+                : [],
+            'test_packages' => $hasAny('testpackage.view', 'testpackage.write', 'inspection.view', 'inspection.write')
+                ? $safe(fn () => $this->index($request, 'test-packages'))
+                : [],
+            'scopes' => $safe(fn () => $this->index($request, 'scopes')),
+            'projects' => $safe(fn () => $this->index($request, 'projects')),
+            'hse' => $canViewHse ? $safe(fn () => $this->index($request, 'hse')) : [],
+            'hse_permits' => ($canViewHse || $hasAny('hse.permit.request'))
+                ? $safe(fn () => $this->index($request, 'hse-permits'))
+                : [],
+            'hse_tbm' => $canViewHse ? $safe(fn () => $this->index($request, 'hse-tbm')) : [],
+            'hse_manhours' => $canViewHse ? $safe(fn () => $this->index($request, 'hse-manhours')) : [],
+            'hse_hazards' => ($canViewHse || $hasAny('hse.hazard.report'))
+                ? $safe(fn () => $this->index($request, 'hse-hazards'))
+                : [],
+        ];
+
+        if ($request->boolean('with_masters') && $canViewDrawings) {
+            $payload['masters'] = [
+                'line_services' => $safe(fn () => $this->index($request, 'line-services')),
+                'system_parameters' => $safe(fn () => $this->index($request, 'system-parameters')),
+                'material_standards' => $safe(fn () => $this->index($request, 'material-standards')),
+                'pipe_standards' => $safe(fn () => $this->index($request, 'pipe-standards')),
+            ];
+        }
+
+        return response()->json($payload);
     }
 
     /**

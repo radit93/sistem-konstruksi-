@@ -1,4 +1,5 @@
 // API Client Helper untuk PCM Piping Dashboard
+import { compressFormDataFiles } from './fileCompress';
 
 /** Tampilkan toast global dari komponen mana pun tanpa meneruskan prop. */
 export function notify(message) {
@@ -56,6 +57,7 @@ export const api = {
         const token = this.getToken();
         const department = this.getDepartmentFilter();
         const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+        const body = isFormData ? await compressFormDataFiles(init.body) : init.body;
         const headers = {
             'Accept': 'application/json',
             ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -65,6 +67,7 @@ export const api = {
         };
         const res = await this.fetchWithRetry(`${API_BASE}${endpoint}`, {
             ...init,
+            body,
             headers
         });
         // A 401 normally means the stored token died. On the login call it just

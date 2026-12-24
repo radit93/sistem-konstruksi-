@@ -3,28 +3,38 @@
  * states: default · hover · focus · active · disabled
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from './api';
 import { localDate } from './dates';
 import { Sidebar, ROLE_SIDEBAR_MENUS, OPERATIONAL_MENU_IDS, DEPARTMENT_MENUS, passesOwnerScope } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
-import { OverviewTab } from './components/OverviewTab';
-import { EngineeringTab } from './components/EngineeringTab';
-import { MaterialTab } from './components/MaterialTab';
-import { FabricationWorkspace } from './components/construction/FabricationWorkspace';
-import { QaqcTab } from './components/QaqcTab';
-import { QcMasterList } from './components/qaqc/QcMasterList';
-import { TestPackageTab } from './components/TestPackageTab';
-import { HseTab } from './components/HseTab';
-import { AdminTab } from './components/AdminTab';
-import { ProjectManagerTab } from './components/ProjectManagerTab';
-import { ProjectListSection as ConstructionProjectListSection } from './components/construction/ProjectListSection';
-import { QaqcProjectListSection } from './components/qaqc/ProjectListSection';
-import { HseProjectListSection } from './components/hse/ProjectListSection';
 import { can } from './auth';
 import './modalEscape';
+
+const lazyNamed = (loader, exportName) => lazy(() => loader().then((m) => ({ default: m[exportName] })));
+
+const OverviewTab = lazyNamed(() => import('./components/OverviewTab'), 'OverviewTab');
+const EngineeringTab = lazyNamed(() => import('./components/EngineeringTab'), 'EngineeringTab');
+const MaterialTab = lazyNamed(() => import('./components/MaterialTab'), 'MaterialTab');
+const FabricationWorkspace = lazyNamed(() => import('./components/construction/FabricationWorkspace'), 'FabricationWorkspace');
+const QaqcTab = lazyNamed(() => import('./components/QaqcTab'), 'QaqcTab');
+const QcMasterList = lazyNamed(() => import('./components/qaqc/QcMasterList'), 'QcMasterList');
+const TestPackageTab = lazyNamed(() => import('./components/TestPackageTab'), 'TestPackageTab');
+const HseTab = lazyNamed(() => import('./components/HseTab'), 'HseTab');
+const AdminTab = lazyNamed(() => import('./components/AdminTab'), 'AdminTab');
+const ProjectManagerTab = lazyNamed(() => import('./components/ProjectManagerTab'), 'ProjectManagerTab');
+const ConstructionProjectListSection = lazyNamed(() => import('./components/construction/ProjectListSection'), 'ProjectListSection');
+const QaqcProjectListSection = lazyNamed(() => import('./components/qaqc/ProjectListSection'), 'ProjectListSection');
+const HseProjectListSection = lazyNamed(() => import('./components/hse/ProjectListSection'), 'ProjectListSection');
+
+const TabLoadingFallback = () => (
+    <div className="d-flex align-items-center justify-content-center py-5">
+        <div className="spinner-border spinner-border-sm text-primary me-2" role="status" />
+        <span className="text-muted small fw-semibold">Memuat modul...</span>
+    </div>
+);
 
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
 const ROLE_DEFAULT_TABS = {
@@ -157,6 +167,7 @@ function App() {
     const [hseManhours, setHseManhours] = useState([]);
     const [scopes, setScopes] = useState([]);
     const [projects, setProjects] = useState([]);
+    const [engMasters, setEngMasters] = useState(null);
     const [activeProjectId, setActiveProjectId] = useState(() => localStorage.getItem('pcm_active_project_id') || '');
 
     const handleSetActiveProject = (id) => {
@@ -210,6 +221,7 @@ function App() {
             setHsePermits, setHseHazards, setHseTbm, setHseManhours, setScopes, setProjects, setDepartments,
         ].forEach((setter) => setter([]));
         setOverview(null);
+        setEngMasters(null);
         setLastRefresh('');
         setDataError('');
         setToastMessage('');
@@ -232,6 +244,70 @@ function App() {
         const pq = activeProjectId ? `?project_id=${encodeURIComponent(activeProjectId)}` : '';
         inFlightRef.current = true;
         if (!background) setDataLoading(true);
+
+        const applyBootstrap = (bundle) => {
+            if (bundle.me) {
+                api.setUser(bundle.me);
+                setUser(bundle.me);
+                setPermissions(bundle.me.permissions || []);
+            }
+            if (Array.isArray(bundle.departments)) {
+                setDepartments(bundle.departments);
+                setDepartmentFilter((current) => {
+                    if (current === null) return current;
+                    if (bundle.departments.some((d) => d.id === Number(current))) return current;
+                    api.setDepartmentFilter(null);
+                    return null;
+                });
+            }
+            setOverview(bundle.overview ?? null);
+            setDrawings(Array.isArray(bundle.drawings) ? bundle.drawings : []);
+            setJoints(Array.isArray(bundle.joints) ? bundle.joints : []);
+            setStockMoves(Array.isArray(bundle.stock_moves) ? bundle.stock_moves : []);
+            setInspections(Array.isArray(bundle.inspections) ? bundle.inspections : []);
+            setTestPackages(Array.isArray(bundle.test_packages) ? bundle.test_packages : []);
+            setScopes(Array.isArray(bundle.scopes) ? bundle.scopes : []);
+            setProjects(Array.isArray(bundle.projects) ? bundle.projects : []);
+            setHseLogs(Array.isArray(bundle.hse) ? bundle.hse : []);
+            setHsePermits(Array.isArray(bundle.hse_permits) ? bundle.hse_permits : []);
+            setHseTbm(Array.isArray(bundle.hse_tbm) ? bundle.hse_tbm : []);
+            setHseManhours(Array.isArray(bundle.hse_manhours) ? bundle.hse_manhours : []);
+            setHseHazards(Array.isArray(bundle.hse_hazards) ? bundle.hse_hazards : []);
+            if (bundle.masters) {
+                setEngMasters(bundle.masters);
+            }
+        };
+
+        // Muat seluruh data dashboard dalam 1 request HTTP (/bootstrap) agar tidak
+        // terjadi waterfall 13-21 request saat login, refresh, atau ganti proyek.
+        const bootstrapQuery = new URLSearchParams();
+        if (activeProjectId) bootstrapQuery.set('project_id', activeProjectId);
+        if (!background) bootstrapQuery.set('with_masters', '1');
+        const bootstrapUrl = `/bootstrap${bootstrapQuery.toString() ? `?${bootstrapQuery.toString()}` : ''}`;
+
+        try {
+            const bundle = await api.get(bootstrapUrl);
+            if (api.getToken() !== sessionToken || loadSeqRef.current !== seq) return false;
+            if (bundle && typeof bundle === 'object' && 'projects' in bundle) {
+                applyBootstrap(bundle);
+                setLastRefresh(new Date().toLocaleTimeString('id-ID'));
+                setDataError('');
+                return true;
+            }
+        } catch (err) {
+            if (err.status !== 404) {
+                console.error('Error fetching bootstrap:', err);
+                if (loadSeqRef.current === seq) {
+                    setDataError(err.message || 'Tidak dapat menghubungi server.');
+                }
+                inFlightRef.current = false;
+                if (!background || loadSeqRef.current === seq) {
+                    setDataLoading(false);
+                }
+                return false;
+            }
+            // Fallback ke endpoint terpisah bila server belum memiliki /api/bootstrap.
+        }
 
         // Satu resource yang ditolak (403) tidak boleh mematikan dashboard.
         // Resource yang diizinkan tetap dimuat; data lama dipertahankan saat
@@ -361,28 +437,8 @@ function App() {
         return () => window.removeEventListener('pcm-auth-changed', handleAuthChange);
     }, [clearSessionData, setActiveTab]);
 
-    // Izin bisa berubah dari layar Hak Akses. Ambil ulang saat sesi dimuat supaya
-    // menu tidak bergantung pada salinan localStorage yang mungkin sudah basi.
-    useEffect(() => {
-        if (!token) return undefined;
-        let alive = true;
-        api.get('/me')
-            .then((fresh) => {
-                if (!alive || !fresh) return;
-                api.setUser(fresh);
-                setUser(fresh);
-                setPermissions(fresh.permissions || []);
-            })
-            .catch(() => {
-                // 401 sudah ditangani api.request; kegagalan lain dibiarkan
-                // memakai izin terakhir yang tersimpan.
-            });
-        return () => {
-            alive = false;
-        };
-    }, [token]);
-
-    // Daftar departemen untuk pemilih cakupan. Hanya superadmin yang butuh.
+    // /me dan /admin/departments sudah ikut dimuat oleh /api/bootstrap di loadData().
+    // Fallback berikut hanya membersihkan state departemen saat bukan superadmin.
     useEffect(() => {
         if (!user?.is_superadmin) {
             setDepartments([]);
@@ -391,30 +447,7 @@ function App() {
                 api.setDepartmentFilter(null);
                 return null;
             });
-            return undefined;
         }
-
-        let alive = true;
-        api.get('/admin/departments')
-            .then((list) => {
-                if (!alive) return;
-                const rows = Array.isArray(list) ? list : [];
-                setDepartments(rows);
-                // Departemen yang sudah dihapus tidak boleh menyandera filter.
-                setDepartmentFilter((current) => {
-                    if (current === null) return current;
-                    if (rows.some((d) => d.id === Number(current))) return current;
-                    api.setDepartmentFilter(null);
-                    return null;
-                });
-            })
-            .catch(() => {
-                if (alive) setDepartments([]);
-            });
-
-        return () => {
-            alive = false;
-        };
     }, [user?.is_superadmin]);
 
     // Mengganti cakupan departemen tidak boleh meninggalkan layar modul yang
@@ -623,7 +656,8 @@ function App() {
                         }
                     />
 
-                    {/* Konten Halaman Sesuai Tab Aktif */}
+                    {/* Konten Halaman Sesuai Tab Aktif (lazy chunk per modul) */}
+                    <Suspense fallback={<TabLoadingFallback />}>
                     {activeTab === 'overview' && (
                         <OverviewTab
                             overview={overview}
@@ -657,6 +691,7 @@ function App() {
                             loading={dataLoading}
                             error={dataError}
                             user={user}
+                            initialMasters={engMasters}
                             onReload={() => reloadWithToast('Data Engineering berhasil diperbarui')}
                         />
                     )}
@@ -817,6 +852,7 @@ function App() {
                             onToast={showToast}
                         />
                     )}
+                    </Suspense>
                 </div>
             </main>
 

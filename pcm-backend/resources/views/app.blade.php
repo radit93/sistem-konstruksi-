@@ -27,23 +27,10 @@
     <link rel="stylesheet" href="/acorn/css/styles.css?v={{ filemtime(public_path('acorn/css/styles.css')) }}" />
     <link rel="stylesheet" href="/acorn/css/main.css?v={{ filemtime(public_path('acorn/css/main.css')) }}" />
 
-    <!-- Tailwind Utility Support (tanpa merusak style native Bootstrap/Acorn) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            corePlugins: {
-                preflight: false
-            },
-            theme: {
-                extend: {
-                    colors: {
-                        primary: '#1d4ed8',
-                        'primary-dark': '#1e40af'
-                    }
-                }
-            }
-        };
-    </script>
+    <!-- Static Tailwind Utilities (tanpa Preflight, menggantikan cdn.tailwindcss.com yang render-blocking) -->
+    @if(file_exists(public_path('build/tailwind.css')))
+        <link rel="stylesheet" href="/build/tailwind.css?v={{ filemtime(public_path('build/tailwind.css')) }}" />
+    @endif
 
     <style>
         #root {
@@ -70,33 +57,33 @@
         </div>
     </div>
 
-    <!-- Vendor Scripts (fallback ke CDN jika public/acorn/js/vendor ter-ignore git) -->
+    <!-- Vendor Scripts (defer agar tidak memblokir render awal; fallback ke CDN jika vendor ter-ignore) -->
     @if(file_exists(public_path('acorn/js/vendor/jquery-3.5.1.min.js')))
-        <script src="/acorn/js/vendor/jquery-3.5.1.min.js"></script>
-        <script src="/acorn/js/vendor/bootstrap.bundle.min.js"></script>
-        <script src="/acorn/js/vendor/OverlayScrollbars.min.js"></script>
-        <script src="/acorn/js/vendor/autoComplete.min.js"></script>
-        <script src="/acorn/js/vendor/clamp.min.js"></script>
+        <script defer src="/acorn/js/vendor/jquery-3.5.1.min.js"></script>
+        <script defer src="/acorn/js/vendor/bootstrap.bundle.min.js"></script>
+        <script defer src="/acorn/js/vendor/OverlayScrollbars.min.js"></script>
+        <script defer src="/acorn/js/vendor/autoComplete.min.js"></script>
+        <script defer src="/acorn/js/vendor/clamp.min.js"></script>
     @else
-        <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     @endif
 
     <!-- Acorn Icons -->
-    <script src="/acorn/icon/acorn-icons.js"></script>
-    <script src="/acorn/icon/acorn-icons-interface.js"></script>
-    <script src="/acorn/icon/acorn-icons-commerce.js"></script>
+    <script defer src="/acorn/icon/acorn-icons.js"></script>
+    <script defer src="/acorn/icon/acorn-icons-interface.js"></script>
+    <script defer src="/acorn/icon/acorn-icons-commerce.js"></script>
 
     <!-- Template Base Scripts -->
-    <script src="/acorn/js/base/helpers.js"></script>
-    <script src="/acorn/js/base/globals.js"></script>
-    <script src="/acorn/js/base/nav.js"></script>
-    <script src="/acorn/js/base/pcm-menu.js"></script>
-    <script src="/acorn/js/base/settings.js"></script>
+    <script defer src="/acorn/js/base/helpers.js"></script>
+    <script defer src="/acorn/js/base/globals.js"></script>
+    <script defer src="/acorn/js/base/nav.js"></script>
+    <script defer src="/acorn/js/base/pcm-menu.js"></script>
+    <script defer src="/acorn/js/base/settings.js"></script>
 
     <!-- Template Common Scripts & Scripts -->
-    <script src="/acorn/js/common.js"></script>
-    <script src="/acorn/js/scripts.js"></script>
+    <script defer src="/acorn/js/common.js"></script>
+    <script defer src="/acorn/js/scripts.js"></script>
 
     <!-- React App Bundle. Versi ikut waktu ubah berkas supaya browser tidak
          memakai bundel lama setelah deploy. -->
@@ -121,6 +108,6 @@
             window.PCM_DEMO_PASSWORD = 'pcm123';
         </script>
     @endif
-    <script src="/build/app.js?v={{ filemtime(public_path('build/app.js')) }}"></script>
+    <script type="module" src="/build/app.js?v={{ filemtime(public_path('build/app.js')) }}"></script>
 </body>
 </html>

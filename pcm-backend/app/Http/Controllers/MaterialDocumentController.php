@@ -6,6 +6,7 @@ use App\Models\MaterialDocument;
 use App\Models\MaterialIssuing;
 use App\Models\MaterialReceiving;
 use App\Models\MaterialStoring;
+use App\Services\AttachmentStorageService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,8 @@ class MaterialDocumentController extends Controller
         $this->assertSubjectAccess($request, $subject, 'write');
 
         $file = $request->file('file');
-        $path = $file->store('material-documents/'.$type, 'local');
+        $stored = app(AttachmentStorageService::class)->storeCompressed($file, 'material-documents/'.$type, 'local');
+        $path = $stored['path'];
 
         try {
             $document = $subject->documents()->create([
@@ -64,8 +66,8 @@ class MaterialDocumentController extends Controller
                 'category' => $data['category'],
                 'file_path' => $path,
                 'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                'mime_type' => $file->getMimeType(),
-                'file_size' => $file->getSize(),
+                'mime_type' => $stored['mime_type'],
+                'file_size' => $stored['size'],
                 'uploaded_by' => $request->user()->id,
                 'notes' => $data['notes'] ?? null,
             ]);

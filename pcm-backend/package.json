@@ -3,7 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "esbuild resources/js/app.jsx --bundle --minify --outfile=public/build/app.js --loader:.js=jsx --loader:.jsx=jsx",
+        "build": "node scripts/build-assets.mjs",
         "dev": "vite"
     },
     "devDependencies": {

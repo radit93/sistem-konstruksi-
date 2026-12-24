@@ -3,21 +3,15 @@
  * direction: DESIGN.md · dials: ENERGY 1 · RHYTHM 1 · MOTION 1
  * disciplines: honest-copy · locked-tokens · mobile-responsive · keyboard-a11y
  */
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { api, notify } from '../api';
+import { compressImageFile } from '../fileCompress';
 import { formatDateId, localDate, toDateInput } from '../dates';
 import { can } from '../auth';
-import { confirmDelete } from '../confirm';
-import { LineServiceSection } from './engineering/LineServiceSection';
+import { confirmDelete, showAlert } from '../confirm';
 import { IsometricDetailSummary } from './engineering/IsometricDetailSummary';
-import { IsometricMaterials } from './engineering/IsometricMaterials';
-import { WeldingMapSection } from './engineering/WeldingMapSection';
-import { BoqSection } from './engineering/BoqSection';
-import { BomSection } from './engineering/BomSection';
-import { MaterialStandardSection } from './engineering/MaterialStandardSection';
+import { IsometricMaterials, findDuplicateIsoMaterials } from './engineering/IsometricMaterials';
 import { PipeScheduleSection } from './engineering/PipeScheduleSection';
-import { DocumentControlSection } from './engineering/DocumentControlSection';
-import { ReferenceDrawingSection } from './engineering/ReferenceDrawingSection';
 import { FilePreviewModal } from './engineering/FilePreviewModal';
 import {
     useDrawingDetail,
@@ -27,6 +21,23 @@ import {
     DrawingMaterialTab,
     DrawingDocumentsTab,
 } from './engineering/DrawingDetailTabs';
+
+const lazyEng = (loader, exportName) => lazy(() => loader().then((m) => ({ default: m[exportName] })));
+
+const LineServiceSection = lazyEng(() => import('./engineering/LineServiceSection'), 'LineServiceSection');
+const WeldingMapSection = lazyEng(() => import('./engineering/WeldingMapSection'), 'WeldingMapSection');
+const BoqSection = lazyEng(() => import('./engineering/BoqSection'), 'BoqSection');
+const BomSection = lazyEng(() => import('./engineering/BomSection'), 'BomSection');
+const MaterialStandardSection = lazyEng(() => import('./engineering/MaterialStandardSection'), 'MaterialStandardSection');
+const DocumentControlSection = lazyEng(() => import('./engineering/DocumentControlSection'), 'DocumentControlSection');
+const ReferenceDrawingSection = lazyEng(() => import('./engineering/ReferenceDrawingSection'), 'ReferenceDrawingSection');
+
+const EngSubFallback = () => (
+    <div className="d-flex align-items-center justify-content-center py-4">
+        <div className="spinner-border spinner-border-sm text-primary me-2" role="status" />
+        <span className="text-muted small">Memuat bagian...</span>
+    </div>
+);
 import { DrawingJointSheet, jointSheetPayload, newSheetKey, syncJointMaterialsToPoint4, validateJointRows } from './engineering/DrawingJointSheet';
 import {
     buildAttributeLabels,
@@ -194,6 +205,7 @@ export function EngineeringTab({
     onSetActiveProject,
     onSelectTab,
     user,
+    initialMasters = null,
     onReload,
     loading = false,
     error = ''
@@ -224,10 +236,18 @@ export function EngineeringTab({
         }
     }, [activeProjectId]);
 
-    const [lineServices, setLineServices] = useState([]);
-    const [materialStandards, setMaterialStandards] = useState([]);
-    const [pipeStandards, setPipeStandards] = useState([]);
-    const [systemParameters, setSystemParameters] = useState([]);
+    const [lineServices, setLineServices] = useState(() => (Array.isArray(initialMasters?.line_services) ? initialMasters.line_services : []));
+    const [materialStandards, setMaterialStandards] = useState(() => (Array.isArray(initialMasters?.material_standards) ? initialMasters.material_standards : []));
+    const [pipeStandards, setPipeStandards] = useState(() => (Array.isArray(initialMasters?.pipe_standards) ? initialMasters.pipe_standards : []));
+    const [systemParameters, setSystemParameters] = useState(() => (Array.isArray(initialMasters?.system_parameters) ? initialMasters.system_parameters : []));
+
+    useEffect(() => {
+        if (!initialMasters) return;
+        if (Array.isArray(initialMasters.line_services)) setLineServices(initialMasters.line_services);
+        if (Array.isArray(initialMasters.system_parameters)) setSystemParameters(initialMasters.system_parameters);
+        if (Array.isArray(initialMasters.material_standards)) setMaterialStandards(initialMasters.material_standards);
+        if (Array.isArray(initialMasters.pipe_standards)) setPipeStandards(initialMasters.pipe_standards);
+    }, [initialMasters]);
 
     const lineServiceOptions = useMemo(() => {
         return (lineServices || []).map((s) => ({
@@ -253,6 +273,7 @@ export function EngineeringTab({
     }, [systemParameters]);
 
     useEffect(() => {
+        if (initialMasters) return;
         api.get('/line-services').then(res => {
             setLineServices(Array.isArray(res) ? res : []);
         }).catch((err) => notify(err.message || 'Gagal memuat line service.'));
@@ -268,7 +289,7 @@ export function EngineeringTab({
             setMaterialStandards(Array.isArray(matRes) ? matRes : []);
             setPipeStandards(Array.isArray(pipeRes) ? pipeRes : []);
         });
-    }, []);
+    }, [Boolean(initialMasters)]);
 
     // Opsi di bawah dipakai modal Kelola Fit-Up Specs (daftar material drawing di tabel).
     const quickCompType = '';
@@ -832,6 +853,18 @@ export function EngineeringTab({
             setDrawingError('Isi Service Name untuk line baru.');
             return;
         }
+        const dupIsoGroups = findDuplicateIsoMaterials(isoMaterials);
+        if (dupIsoGroups.length > 0) {
+            const first = dupIsoGroups[0][0].item;
+            const msg = `Item "${first.component_type}${first.material_spec ? ` · ${first.material_spec}` : ''}" dengan ukuran (${first.size}) dan schedule (${first.schedule || '-'}) yang sama diinput lebih dari 1x di 4. Material Isometric.`;
+            setDrawingError(`${msg} Hapus atau ubah salah satu sebelum menyimpan.`);
+            showAlert(msg, {
+                title: 'Duplikasi Data Material',
+                tone: 'warning',
+                hint: 'Hapus atau ubah ukuran/schedule salah satu item sebelum menyimpan.',
+            });
+            return;
+        }
         // Isian wajib joint dicek sebelum drawing disimpan agar tidak tersimpan setengah.
         const jointCheck = validateJointRows(jointRows);
         if (Object.keys(jointCheck).length > 0) {
@@ -874,7 +907,7 @@ export function EngineeringTab({
             const addDistribution = newParam(distributionTargetOptions, 'distributed_to');
             if (addPlantArea) data.append('create_plant_area', '1');
             if (addDistribution) data.append('create_distribution_target', '1');
-            if (drawingFile) data.append('file', drawingFile);
+            if (drawingFile) data.append('file', await compressImageFile(drawingFile));
 
             const token = api.getToken();
             const url = editingDrawing ? `/api/drawings/${editingDrawing.id}` : '/api/drawings';
@@ -1502,6 +1535,7 @@ export function EngineeringTab({
             {/* ============================================================
                 MODUL 2: Line Service (ENG-001 / ENG-008)
                 ============================================================ */}
+            <Suspense fallback={<EngSubFallback />}>
             {activeEngTab === 'line_service' && !isProjectMissing && (
                 <LineServiceSection user={user} projects={projects} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
             )}
@@ -1590,6 +1624,7 @@ export function EngineeringTab({
             {activeEngTab === 'document_control' && !isProjectMissing && (
                 <DocumentControlSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
             )}
+            </Suspense>
 
             {/* ============================================================
                 MODAL 2: input / edit drawing isometrik
@@ -1913,6 +1948,7 @@ export function EngineeringTab({
                                 <IsometricMaterials
                                     items={isoMaterials}
                                     setItems={setIsoMaterials}
+                                    jointRows={jointRows}
                                     standards={materialStandards}
                                     pipeStandards={pipeStandards}
                                     systemParameters={systemParameters}

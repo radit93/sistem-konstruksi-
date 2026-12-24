@@ -29,6 +29,131 @@ const defaultUnitForCategory = (category, unitOptions) => {
     return matchOptionValue(preferred, unitOptions) || unitOptions[0]?.value || preferred;
 };
 
+const tabButtonStyle = (active) => ({
+    background: active ? '#1e40af' : '#ffffff',
+    color: active ? '#ffffff' : '#1e40af',
+    border: '1px solid #1e40af',
+    fontWeight: 600,
+    borderRadius: 6,
+    padding: '0.45rem 0.9rem',
+    fontSize: '0.875rem',
+    lineHeight: 1.3,
+    cursor: 'pointer',
+});
+
+const computeBomStats = (rows = []) => {
+    const totalItems = rows.length;
+    const totalPipe = rows
+        .filter((b) => (b.component_type || '').toLowerCase().includes('pipe'))
+        .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
+    const totalFittings = rows
+        .filter((b) => ['elbow', 'tee', 'reducer', 'flange'].some((t) => (b.component_type || '').toLowerCase().includes(t)))
+        .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
+    const totalValves = rows
+        .filter((b) => (b.component_type || '').toLowerCase().includes('valve'))
+        .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
+    const totalAmount = rows.reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
+    return { totalItems, totalPipe, totalFittings, totalValves, totalAmount };
+};
+
+const aggregateProjectBom = (rows = []) => {
+    const groups = new Map();
+    rows.forEach((b) => {
+        const componentType = String(b.component_type || b.description || '').trim();
+        const size = String(b.size || '').trim();
+        const ratingSch = String(b.rating_sch || '').trim();
+        const cls = String(b.class || '').trim();
+        const materialSpec = String(b.material_spec || '').trim();
+        const specKey = [componentType, size, ratingSch, cls, materialSpec]
+            .map((v) => v.toLowerCase())
+            .join('|');
+        if (!groups.has(specKey)) {
+            groups.set(specKey, {
+                specKey,
+                component_type: componentType,
+                size,
+                rating_sch: ratingSch,
+                class: cls,
+                material_spec: materialSpec,
+                unitBuckets: new Map(),
+                pendingCount: 0,
+                drawingIds: new Set(),
+            });
+        }
+        const g = groups.get(specKey);
+        if (b.drawing_id) g.drawingIds.add(String(b.drawing_id));
+        const qtyNum = parseFloat(b.qty) || 0;
+        const unitRaw = String(b.unit || '').trim();
+        if (qtyNum <= 0 || !unitRaw) {
+            g.pendingCount += 1;
+        }
+        if (!unitRaw) return;
+        const unitKey = unitRaw.toLowerCase();
+        if (!g.unitBuckets.has(unitKey)) {
+            g.unitBuckets.set(unitKey, {
+                unit: unitRaw,
+                totalQty: 0,
+                totalWeight: null,
+                totalPrice: 0,
+            });
+        }
+        const bucket = g.unitBuckets.get(unitKey);
+        bucket.totalQty += qtyNum;
+        if (b.weight_kg != null && b.weight_kg !== '') {
+            bucket.totalWeight = (bucket.totalWeight ?? 0) + (parseFloat(b.weight_kg) || 0);
+        }
+        bucket.totalPrice += parseFloat(b.total_price) || (qtyNum * (parseFloat(b.unit_price) || 0));
+    });
+
+    const result = [];
+    groups.forEach((g) => {
+        if (g.unitBuckets.size === 0) {
+            result.push({
+                key: `${g.specKey}|`,
+                component_type: g.component_type,
+                size: g.size,
+                rating_sch: g.rating_sch,
+                class: g.class,
+                material_spec: g.material_spec,
+                totalQty: 0,
+                unit: '',
+                totalWeight: null,
+                totalPrice: 0,
+                pendingCount: g.pendingCount,
+                drawingCount: g.drawingIds.size,
+            });
+            return;
+        }
+        let attachedPending = false;
+        g.unitBuckets.forEach((bucket, unitKey) => {
+            result.push({
+                key: `${g.specKey}|${unitKey}`,
+                component_type: g.component_type,
+                size: g.size,
+                rating_sch: g.rating_sch,
+                class: g.class,
+                material_spec: g.material_spec,
+                totalQty: bucket.totalQty,
+                unit: bucket.unit,
+                totalWeight: bucket.totalWeight,
+                totalPrice: bucket.totalPrice,
+                pendingCount: attachedPending ? 0 : g.pendingCount,
+                drawingCount: g.drawingIds.size,
+            });
+            attachedPending = true;
+        });
+    });
+
+    return result.sort((a, b) => (
+        naturalCompare(a.component_type, b.component_type)
+        || ((parseInch(a.size) ?? Number.MAX_SAFE_INTEGER) - (parseInch(b.size) ?? Number.MAX_SAFE_INTEGER))
+        || naturalCompare(a.size, b.size)
+        || naturalCompare(a.rating_sch, b.rating_sch)
+        || naturalCompare(a.class, b.class)
+        || naturalCompare(a.material_spec, b.material_spec)
+    ));
+};
+
 const buildBomDesc = (componentType, materialSpec, size) => [componentType, materialSpec, size]
     .map((v) => String(v || '').trim())
     .filter(Boolean)
@@ -80,6 +205,7 @@ export function BomSection({
     const pipeStandards = pipeStandardsProp.length ? pipeStandardsProp : localPipeStandards;
     const systemParameters = systemParametersProp.length ? systemParametersProp : localSystemParams;
     const [loading, setLoading] = useState(false);
+    const [view, setView] = useState('iso'); // 'iso' | 'project'
     const [search, setSearch] = useState('');
     const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
     const [filterDrawing, setFilterDrawing] = useState('');
@@ -317,15 +443,24 @@ export function BomSection({
         [drawingOptions, filterDrawing]
     );
 
-    // BOM selalu terpisah per satu Isometric Drawing (tidak pernah dicampur).
-    const isoBom = useMemo(
-        () => (filterDrawing ? scopedBom.filter((b) => String(b.drawing_id) === String(filterDrawing)) : []),
-        [scopedBom, filterDrawing]
+    // BOM selalu terpisah per satu Isometric Drawing (tidak pernah dicampur) pada tab per drawing,
+    // dan dikumpulkan menjadi satu rekap komponen per project pada tab Rekap BOM Project.
+    const scopedIsoBom = useMemo(
+        () => scopedBom.filter((b) => !b.drawing || !b.drawing.drawing_type || b.drawing.drawing_type === 'ISOMETRIC'),
+        [scopedBom]
     );
 
-    const typeOptions = useMemo(() => (
-        Array.from(new Set(isoBom.map(b => b.component_type).filter(Boolean))).sort()
-    ), [isoBom]);
+    const isoBom = useMemo(
+        () => (filterDrawing ? scopedIsoBom.filter((b) => String(b.drawing_id) === String(filterDrawing)) : []),
+        [scopedIsoBom, filterDrawing]
+    );
+
+    const projectBomRows = useMemo(() => aggregateProjectBom(scopedIsoBom), [scopedIsoBom]);
+
+    const typeOptions = useMemo(() => {
+        const source = view === 'project' ? projectBomRows : isoBom;
+        return Array.from(new Set(source.map((b) => b.component_type).filter(Boolean))).sort();
+    }, [view, projectBomRows, isoBom]);
 
     const bomDrawingOptions = useMemo(() => {
         if (!form.project_id) return drawings;
@@ -334,21 +469,68 @@ export function BomSection({
     }, [drawings, form.project_id]);
 
     const stats = useMemo(() => {
-        const totalItems = isoBom.length;
-        const totalPipe = isoBom
-            .filter(b => (b.component_type || '').toLowerCase().includes('pipe'))
-            .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalFittings = isoBom
-            .filter(b => ['elbow', 'tee', 'reducer', 'flange'].some(t => (b.component_type || '').toLowerCase().includes(t)))
-            .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalValves = isoBom
-            .filter(b => (b.component_type || '').toLowerCase().includes('valve'))
-            .reduce((acc, b) => acc + (parseFloat(b.qty) || 0), 0);
-        const totalAmount = isoBom.reduce((acc, b) => acc + (parseFloat(b.total_price) || 0), 0);
-        return { totalItems, totalPipe, totalFittings, totalValves, totalAmount };
-    }, [isoBom]);
+        if (view === 'project') {
+            const base = computeBomStats(scopedIsoBom);
+            return { ...base, totalItems: projectBomRows.length };
+        }
+        return computeBomStats(isoBom);
+    }, [view, scopedIsoBom, projectBomRows.length, isoBom]);
+
+    const filteredProjectBom = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return projectBomRows.filter((b) => {
+            const matchType = filterType === 'ALL' || b.component_type === filterType;
+            const matchSearch = !q
+                || (b.component_type || '').toLowerCase().includes(q)
+                || (b.material_spec || '').toLowerCase().includes(q)
+                || (b.size || '').toLowerCase().includes(q)
+                || (b.rating_sch || '').toLowerCase().includes(q)
+                || (b.class || '').toLowerCase().includes(q);
+            return matchType && matchSearch;
+        });
+    }, [projectBomRows, search, filterType]);
+
+    const activeProjectObj = useMemo(() => {
+        const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
+        if (!targetId || targetId === 'ALL') return null;
+        return projects.find((p) => String(p.id) === String(targetId)) || null;
+    }, [projects, activeProjectId, filterProject]);
 
     const exportCsvMto = () => {
+        if (view === 'project') {
+            if (filteredProjectBom.length === 0) {
+                alert('Belum ada data komponen BOM untuk project ini.');
+                return;
+            }
+            const headers = [
+                'Item', 'Size', 'Sch', 'Class', 'Specs', 'Total Qty', 'Unit', 'Jumlah Drawing', 'Weight (kg)',
+                ...(SHOW_ENGINEERING_COST ? ['Total Amount (IDR)'] : []),
+            ];
+            const rows = filteredProjectBom.map((b) => [
+                `"${(b.component_type || '').replace(/"/g, '""')}"`,
+                `"${b.size || ''}"`,
+                b.rating_sch || '',
+                b.class || '',
+                `"${(b.material_spec || '').replace(/"/g, '""')}"`,
+                Number((b.totalQty || 0).toFixed(2)),
+                b.unit || '',
+                b.drawingCount || 0,
+                b.totalWeight != null ? Number(b.totalWeight.toFixed(2)) : '',
+                ...(SHOW_ENGINEERING_COST ? [b.totalPrice || 0] : []),
+            ]);
+            const safeProj = String(activeProjectObj?.job_no || activeProjectObj?.name || 'PROJECT').replace(/[^A-Za-z0-9_-]+/g, '_');
+            const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `MTO_BOM_PROJECT_${safeProj}_${localDate()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            return;
+        }
+
         if (!selectedDrawing) {
             alert('Pilih Isometric Drawing terlebih dahulu.');
             return;
@@ -692,20 +874,55 @@ export function BomSection({
                             type="button"
                             className="btn btn-primary btn-sm fw-bold px-3 py-2"
                             style={{ borderRadius: '6px' }}
-                            onClick={() => { const drawing = scopedDrawings.find((d) => String(d.id) === String(filterDrawing)); if(drawing) onOpenDrawing?.(drawing); else notify('Pilih satu Isometric pada filter terlebih dahulu.'); }}
+                            onClick={() => {
+                                if (view === 'project') {
+                                    setView('iso');
+                                    return;
+                                }
+                                const drawing = scopedDrawings.find((d) => String(d.id) === String(filterDrawing));
+                                if (drawing) onOpenDrawing?.(drawing);
+                                else notify('Pilih satu Isometric pada filter terlebih dahulu.');
+                            }}
                         >
-                            Kelola material di Isometric
+                            {view === 'project' ? 'Lihat BOM per Drawing' : 'Kelola material di Isometric'}
                         </button>
                     </div>
                 )}
             </div>
 
-            {isoBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
+            {/* Navigasi 2 Tab: BOM per Drawing | Rekap BOM Project */}
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div className="d-flex flex-wrap align-items-center gap-2" role="tablist" aria-label="Tampilan Bill of Materials">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={view === 'iso'}
+                        style={tabButtonStyle(view === 'iso')}
+                        onClick={() => { setView('iso'); setFilterType('ALL'); }}
+                    >
+                        BOM per Drawing ({isoBom.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={view === 'project'}
+                        style={tabButtonStyle(view === 'project')}
+                        onClick={() => { setView('project'); setFilterType('ALL'); }}
+                    >
+                        Rekap BOM Project ({projectBomRows.length})
+                    </button>
+                </div>
+            </div>
+
+            {view === 'iso' && isoBom.some((b) => b.needs_review) && <div className="alert alert-warning">Kebutuhan ISO berubah pada material yang sudah dikeluarkan gudang. BOM lama dipertahankan. Tinjau pengeluaran terkait sebelum menyinkronkan kembali lewat Isometric.</div>}
             {(() => {
-                const pendingCount = isoBom.filter((b) => Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()).length;
+                const targetRows = view === 'project' ? scopedIsoBom : isoBom;
+                const pendingCount = targetRows.filter((b) => Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()).length;
                 return pendingCount > 0 ? (
                     <div className="alert alert-warning py-2 small mb-3" role="status">
-                        Ada <strong>{pendingCount} item</strong> dari Isometric yang <strong>Qty &amp; Satuannya belum diisi</strong>. Klik ikon edit pada baris terkait untuk melengkapi.
+                        {view === 'project'
+                            ? <>Ada <strong>{pendingCount} baris material</strong> di project ini yang <strong>Qty &amp; Satuannya belum diisi</strong> pada BOM per Drawing.</>
+                            : <>Ada <strong>{pendingCount} item</strong> dari Isometric yang <strong>Qty &amp; Satuannya belum diisi</strong>. Klik ikon edit pada baris terkait untuk melengkapi.</>}
                     </div>
                 ) : null;
             })()}
@@ -717,9 +934,9 @@ export function BomSection({
             <div className="row g-3 mb-4">
                 <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
                     <div className="pcm-tile">
-                        <span className="pcm-tile__label">Total BOM Parts</span>
+                        <span className="pcm-tile__label">{view === 'project' ? 'Total Komponen Project' : 'Total BOM Parts'}</span>
                         <strong className="pcm-tile__value pcm-tile__value--primary">{stats.totalItems}</strong>
-                        <span className="pcm-tile__unit">registered items</span>
+                        <span className="pcm-tile__unit">{view === 'project' ? 'unique items' : 'registered items'}</span>
                     </div>
                 </div>
                 <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'} style={SHOW_ENGINEERING_COST ? { flex: '1 1 20%' } : undefined}>
@@ -780,32 +997,34 @@ export function BomSection({
                         ))}
                     </PcmSelect>
                 )}
-                {/* Filter Isometric Drawing & Sheet (wajib satu ISO, tidak dicampur) */}
-                <PcmSelect
-                    value={filterDrawing}
-                    onChange={(e) => setFilterDrawing(e.target.value)}
-                    style={{ width: 'auto', minWidth: 220 }}
-                    aria-label="Filter Isometric Drawing & Sheet"
-                    searchable
-                    menuAlign="right"
-                    menuWidth={340}
-                    disabled={drawingOptions.length === 0}
-                >
-                    {drawingOptions.length === 0 ? (
-                        <option value="">Belum ada Isometric Drawing</option>
-                    ) : (
-                        drawingOptions.map((d) => {
-                            const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
-                            const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
-                            const sheetLabel = `(${current} of ${total})`;
-                            return (
-                                <option key={d.id} value={d.id}>
-                                    {d.drawing_no} {sheetLabel}
-                                </option>
-                            );
-                        })
-                    )}
-                </PcmSelect>
+                {/* Filter Isometric Drawing & Sheet (khusus tab BOM per Drawing) */}
+                {view === 'iso' && (
+                    <PcmSelect
+                        value={filterDrawing}
+                        onChange={(e) => setFilterDrawing(e.target.value)}
+                        style={{ width: 'auto', minWidth: 220 }}
+                        aria-label="Filter Isometric Drawing & Sheet"
+                        searchable
+                        menuAlign="right"
+                        menuWidth={340}
+                        disabled={drawingOptions.length === 0}
+                    >
+                        {drawingOptions.length === 0 ? (
+                            <option value="">Belum ada Isometric Drawing</option>
+                        ) : (
+                            drawingOptions.map((d) => {
+                                const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
+                                const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
+                                const sheetLabel = `(${current} of ${total})`;
+                                return (
+                                    <option key={d.id} value={d.id}>
+                                        {d.drawing_no} {sheetLabel}
+                                    </option>
+                                );
+                            })
+                        )}
+                    </PcmSelect>
+                )}
                 {/* Filter Component Type */}
                 <PcmSelect
                     value={filterType}
@@ -820,7 +1039,101 @@ export function BomSection({
             </div>
 
             {/* Table */}
-            <div className="pcm-card">
+            {view === 'project' ? (
+                <div className="pcm-card">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
+                        <div className="small text-muted">
+                            Project:{' '}
+                            <span className="pcm-code fw-bold text-dark">
+                                {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
+                            </span>
+                            {' · Rekap total komponen seluruh Isometric Drawing'}
+                        </div>
+                        <span className="pcm-cell-sub">{filteredProjectBom.length} komponen</span>
+                    </div>
+                    <div className="table-responsive">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '920px' : '780px' }}>
+                            <thead>
+                                <tr>
+                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>Item</th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Size</th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Sch</th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>Class</th>
+                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>Specs</th>
+                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>Qty</th>
+                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}>Estimated Cost</th>}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted">
+                                            Memuat data Bill of Materials...
+                                        </td>
+                                    </tr>
+                                ) : filteredProjectBom.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted">
+                                            Belum ada komponen BOM pada project ini.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredProjectBom.map((row) => (
+                                        <tr key={row.key}>
+                                            <td className="ps-3">
+                                                <div className="fw-semibold text-dark">
+                                                    {row.component_type || '-'}
+                                                </div>
+                                            </td>
+                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                {row.size || '-'}
+                                            </td>
+                                            <td className="text-center font-monospace small text-dark text-nowrap">
+                                                {row.rating_sch || <span className="text-muted">-</span>}
+                                            </td>
+                                            <td className="text-center font-monospace small text-dark text-nowrap">
+                                                {row.class || <span className="text-muted">-</span>}
+                                            </td>
+                                            <td>
+                                                <div className="small fw-semibold text-dark">
+                                                    {row.material_spec || '-'}
+                                                </div>
+                                            </td>
+                                            <td className="text-start">
+                                                {row.totalQty > 0 && row.unit ? (
+                                                    <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                        {Number(row.totalQty.toFixed(2))} {row.unit}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-muted pcm-code small">Belum diisi</span>
+                                                )}
+                                                {row.pendingCount > 0 && (
+                                                    <div className="pcm-cell-sub small">
+                                                        {row.pendingCount} drawing belum isi qty
+                                                    </div>
+                                                )}
+                                                {row.totalWeight != null && (
+                                                    <div className="pcm-cell-sub small">
+                                                        {row.totalWeight.toFixed(1)} kg
+                                                    </div>
+                                                )}
+                                            </td>
+                                            {SHOW_ENGINEERING_COST && (
+                                                <td className="text-end">
+                                                    <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
+                                                        {row.totalPrice ? formatRupiah(row.totalPrice) : '-'}
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ) : (
+                <div className="pcm-card">
                 {selectedDrawing && (
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
                         <div className="small text-muted">
@@ -948,6 +1261,7 @@ export function BomSection({
                     </table>
                 </div>
             </div>
+            )}
 
             {/* Modal Master Piping Class */}
             {showClassModal && (

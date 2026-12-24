@@ -1,198 +1,487 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api, notify } from '../../api';
-import { can } from '../../auth';
-import { confirmDelete } from '../../confirm';
-import { formatRupiah } from '../../currency';
+import { localDate } from '../../dates';
 import { defaultProjectId, isProjectLocked, scopeRows, useProjectFilter } from './projectScope';
 import { PcmSelect } from '../SearchSelect';
-import { EngineeringRates } from './EngineeringRates';
-import { SHOW_ENGINEERING_COST } from './featureFlags';
-import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
+import { JOINT_TYPES } from './DrawingJointSheet';
+import { naturalCompare } from './materialCascade';
 
-export function BoqSection({ user, projects = [], drawings = [], activeProjectId = '', onToast }) {
-    const [boqList, setBoqList] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [search, setSearch] = useState('');
-    const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
-    const [showModal, setShowModal] = useState(false);
-    const [editingItem, setEditingItem] = useState(null);
-    const [formLoading, setFormLoading] = useState(false);
-    const [formError, setFormError] = useState('');
-    const [deleteError, setDeleteError] = useState('');
-    const [syncing, setSyncing] = useState(false);
+const tabButtonStyle = (active) => ({
+    background: active ? '#1e40af' : '#ffffff',
+    color: active ? '#ffffff' : '#1e40af',
+    border: '1px solid #1e40af',
+    fontWeight: 600,
+    borderRadius: 6,
+    padding: '0.45rem 0.9rem',
+    fontSize: '0.875rem',
+    lineHeight: 1.3,
+    cursor: 'pointer',
+});
 
-    const [form, setForm] = useState({
-        item_code: 'BOQ-ENG-FAB-01',
-        work_scope: 'Workshop Spool Fabrication (Carbon Steel)',
-        material_group: 'Carbon Steel',
-        dia_inch_total: 0,
-        rate_per_di: 0,
-        joints_count: 0,
-        spools_count: 0,
-        weight_kg: 0,
-        welding_cost_total: 0,
-        total_amount: 0,
-        status: 'APPROVED',
-        line_no: '15-MPP-AB',
-        drawing_id: '',
-        project_id: ''
+const fmtDi = (val) => Number(val || 0).toLocaleString('id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
+const JOINT_TYPE_LABELS = Object.fromEntries(JOINT_TYPES);
+
+const formatJointTypeLabel = (code) => {
+    const clean = String(code || '').trim();
+    if (!clean) return 'Lainnya';
+    return JOINT_TYPE_LABELS[clean.toUpperCase()] || clean;
+};
+
+const formatSheetRatio = (drawing, rawSheet = '') => {
+    const sheetText = String(drawing?.sheet || rawSheet || '').trim();
+    const total = drawing?.sheet_total
+        || (sheetText.match(/of\s+(\d+)/i)?.[1] ?? '')
+        || '1';
+    const current = drawing?.sheet_num
+        || (sheetText.match(/(?:sheet\s*)?(\d+)/i)?.[1] ?? '1');
+    return `${current} of ${total}`;
+};
+
+const inferMaterialGroup = (rawSpec, materialStandards = []) => {
+    const spec = String(rawSpec || '').trim();
+    if (!spec) return '';
+    const specLower = spec.toLowerCase();
+    const matched = (materialStandards || []).find((std) => {
+        const group = String(std?.material_group || '').trim();
+        if (!group) return false;
+        const stdSpec = String(std?.specification || '').trim().toLowerCase();
+        const stdCode = String(std?.code || '').trim().toLowerCase();
+        return (stdSpec.length >= 3 && (specLower.includes(stdSpec) || stdSpec.includes(specLower)))
+            || (stdCode.length >= 2 && specLower === stdCode);
+    });
+    if (matched) return String(matched.material_group).trim();
+    if (/A\s*790|A\s*815|UNS\s*S318|UNS\s*S322|DUPLEX/i.test(spec)) return 'Duplex';
+    if (/A\s*312|A\s*182\s*F?3|A\s*403\s*WP3|SS\s*304|SS\s*316|TP\s*304|TP\s*316|CF8|STAINLESS/i.test(spec)) return 'Stainless Steel';
+    if (/A\s*335|A\s*182\s*F(11|22|5|9|91)|ALLOY/i.test(spec)) return 'Alloy Steel';
+    if (/A\s*106|A\s*105|A\s*216|\bWCB\b|A\s*234\s*WPB|A\s*53\b|API\s*5L|A\s*333|A\s*350\s*LF|A\s*420\s*WPL|CARBON/i.test(spec)) return 'Carbon Steel';
+    if (/PVC|CPVC|HDPE|PP\b|PE100|FRP|GRE/i.test(spec)) return 'Non-Metallic';
+    return spec;
+};
+
+const resolveMaterialLabel = (row, drawing = null, materialStandards = []) => {
+    const a = String(row?.mat_a_group || '').trim() || inferMaterialGroup(row?.mat_a_spec, materialStandards);
+    const b = String(row?.mat_b_group || '').trim() || inferMaterialGroup(row?.mat_b_spec, materialStandards);
+    if (a && b && a.toLowerCase() !== b.toLowerCase()) return `${a} / ${b}`;
+    const resolved = a || b || inferMaterialGroup(drawing?.material_spec || row?.drawing?.material_spec, materialStandards);
+    return resolved || 'Belum ditentukan';
+};
+
+const jointIdentityKey = (drawingId, drawingNo, spoolNo, jointNo) => {
+    const ref = drawingId ? `id:${drawingId}` : `no:${String(drawingNo || '').trim().toUpperCase()}`;
+    const spool = String(spoolNo || '').trim().toUpperCase();
+    const match = String(jointNo || '').match(/(\d+)\s*([A-Za-z]{1,8})?/);
+    const ident = match
+        ? `${parseInt(match[1], 10)}:${String(match[2] || '').toUpperCase()}`
+        : String(jointNo || '').trim().toUpperCase();
+    return `${ref}|${spool}|${ident}`;
+};
+
+export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialStandards = []) {
+    const groups = new Map();
+    (maps || []).forEach((m, idx) => {
+        const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
+        const drawingNo = String(drawing?.drawing_no || m.iso_drawing_no || '-').trim();
+        const sheet = formatSheetRatio(drawing, m.sheet);
+        const material = resolveMaterialLabel(m, drawing, materialStandards);
+        const jointType = String(m.joint_type || '').trim() || '-';
+        const spoolNo = String(m.spool_no || '').trim();
+        const jointNo = String(m.joint_no || '').trim() || '-';
+        const di = parseFloat(m.dia_inch) || 0;
+        const isoGroupKey = `${m.drawing_id ? `id:${m.drawing_id}` : `no:${drawingNo.toLowerCase()}`}|${sheet.toLowerCase()}`;
+        const key = [isoGroupKey, material.toLowerCase(), jointType.toLowerCase()].join('|');
+
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key,
+                isoGroupKey,
+                drawing_id: m.drawing_id || drawing?.id || null,
+                drawing_no: drawingNo,
+                sheet,
+                line_no: String(drawing?.line_no || m.line_no || '').trim(),
+                material,
+                joint_type: jointType,
+                joints: [],
+                total_di: 0,
+                joints_count: 0,
+            });
+        }
+        const g = groups.get(key);
+        g.total_di += di;
+        g.joints_count += 1;
+        g.joints.push({
+            key: String(m.id || `${key}|${spoolNo}|${jointNo}|${idx}`),
+            spool_no: spoolNo,
+            joint_no: jointNo,
+            dia_inch: Math.round(di * 100) / 100,
+            location: String(m.location || '').trim(),
+        });
     });
 
-    const canEdit = can(user, 'drawing.write');
+    return Array.from(groups.values())
+        .map((row) => ({
+            ...row,
+            total_di: Math.round(row.total_di * 100) / 100,
+            joints: [...row.joints].sort((a, b) => (
+                naturalCompare(a.spool_no, b.spool_no)
+                || naturalCompare(a.joint_no, b.joint_no)
+            )),
+        }))
+        .sort((a, b) => (
+            naturalCompare(a.drawing_no, b.drawing_no)
+            || naturalCompare(a.sheet, b.sheet)
+            || ((a.joint_type === '-' ? 1 : 0) - (b.joint_type === '-' ? 1 : 0))
+            || naturalCompare(a.joint_type, b.joint_type)
+            || naturalCompare(a.material, b.material)
+        ));
+}
+
+export function aggregateBoqByWeldType(maps = []) {
+    const groups = new Map();
+    maps.forEach((m) => {
+        const code = String(m.joint_type || '').trim() || 'Lainnya';
+        const key = code.toUpperCase();
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key,
+                joint_type: code,
+                label: formatJointTypeLabel(code),
+                joints_count: 0,
+                shop_di: 0,
+                field_di: 0,
+                total_di: 0,
+            });
+        }
+        const g = groups.get(key);
+        const di = parseFloat(m.dia_inch) || 0;
+        g.joints_count += 1;
+        g.total_di += di;
+        if (String(m.location || '').toLowerCase() === 'field') g.field_di += di;
+        else g.shop_di += di;
+    });
+
+    return Array.from(groups.values())
+        .map((row) => ({
+            ...row,
+            shop_di: Math.round(row.shop_di * 100) / 100,
+            field_di: Math.round(row.field_di * 100) / 100,
+            total_di: Math.round(row.total_di * 100) / 100,
+        }))
+        .sort((a, b) => (b.total_di - a.total_di) || naturalCompare(a.joint_type, b.joint_type));
+}
+
+export function BoqSection({ projects = [], drawings = [], activeProjectId = '' }) {
+    const [maps, setMaps] = useState([]);
+    const [isoReportDrawings, setIsoReportDrawings] = useState([]);
+    const [materialStandards, setMaterialStandards] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [view, setView] = useState('iso'); // 'iso' | 'weld'
+    const [search, setSearch] = useState('');
+    const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
+    const [filterDrawing, setFilterDrawing] = useState('ALL');
+    const [filterMaterial, setFilterMaterial] = useState('ALL');
+    const [filterJointType, setFilterJointType] = useState('ALL');
+    const [filterLocation, setFilterLocation] = useState('ALL');
+
+    const effectiveProjectId = isProjectLocked(activeProjectId)
+        ? activeProjectId
+        : (filterProject && filterProject !== 'ALL' ? filterProject : '');
 
     const loadData = useCallback(async () => {
         setLoading(true);
         try {
             const params = new URLSearchParams();
-            if (activeProjectId && activeProjectId !== 'ALL') {
-                params.append('project_id', activeProjectId);
+            if (effectiveProjectId) {
+                params.append('project_id', effectiveProjectId);
             }
-            const url = params.toString() ? `/engineering-boqs?${params.toString()}` : '/engineering-boqs';
-            const data = await api.get(url);
-            setBoqList(Array.isArray(data) ? data.filter((b) => !(b.source === 'AUTO' && b.needs_review)) : []);
+            const wmUrl = params.toString() ? `/welding-maps?${params.toString()}` : '/welding-maps';
+            const [wmRes, stdRes, isoRes] = await Promise.all([
+                api.get(wmUrl),
+                api.get('/material-standards').catch(() => []),
+                effectiveProjectId
+                    ? api.get(`/projects/${effectiveProjectId}/iso-report`).catch(() => null)
+                    : Promise.resolve(null),
+            ]);
+            setMaps(Array.isArray(wmRes) ? wmRes : []);
+            setMaterialStandards(Array.isArray(stdRes) ? stdRes : []);
+            setIsoReportDrawings(Array.isArray(isoRes?.drawings) ? isoRes.drawings : []);
         } catch (err) {
-            notify(err.message || 'Gagal memuat BOQ engineering.');
+            notify(err.message || 'Gagal memuat data BOQ Engineering.');
         } finally {
             setLoading(false);
         }
-    }, [activeProjectId]);
+    }, [effectiveProjectId]);
 
     useEffect(() => {
         loadData();
     }, [loadData]);
 
-    const scopedBoq = useMemo(
-        () => scopeRows(boqList, activeProjectId, filterProject),
-        [boqList, activeProjectId, filterProject]
-    );
+    useEffect(() => {
+        setFilterDrawing('ALL');
+        setFilterMaterial('ALL');
+        setFilterJointType('ALL');
+        setFilterLocation('ALL');
+    }, [activeProjectId]);
 
-    const scopedDrawings = useMemo(
-        () => scopeRows(drawings, activeProjectId, filterProject),
-        [drawings, activeProjectId, filterProject]
-    );
-
-    const stats = useMemo(() => {
-        const totalDI = scopedBoq.reduce((acc, b) => acc + (parseFloat(b.dia_inch_total) || 0), 0);
-        const totalJoints = scopedBoq.reduce((acc, b) => acc + (parseInt(b.joints_count, 10) || 0), 0);
-        const totalWeight = scopedBoq.reduce((acc, b) => acc + (parseFloat(b.weight_kg) || 0), 0);
-        const totalSpools = scopedBoq.reduce((acc, b) => acc + (parseInt(b.spools_count, 10) || 0), 0);
-        const totalWeldingCost = scopedBoq.reduce((acc, b) => acc + (parseFloat(b.welding_cost_total) || 0), 0);
-        const totalAmount = scopedBoq.reduce((acc, b) => acc + (parseFloat(b.total_amount) || 0), 0);
-        return { totalDI, totalJoints, totalWeight, totalSpools, totalWeldingCost, totalAmount };
-    }, [scopedBoq]);
-
-    const handleSyncFromWeldingMap = async () => {
-        const targetProjId = defaultProjectId(activeProjectId, filterProject, projects);
-        if (!targetProjId) {
-            alert('Pilih project terlebih dahulu untuk sinkron BOQ.');
-            return;
-        }
-
-        setSyncing(true);
-        try {
-            const res = await api.post('/engineering-boqs/sync-from-welding-map', {
-                project_id: targetProjId,
-            });
-            if (onToast) onToast(res.message || 'BOQ berhasil disinkronkan dari Welding Map.');
-            loadData();
-        } catch (err) {
-            alert(err.message || 'Gagal menyinkronkan BOQ dari data welding.');
-        } finally {
-            setSyncing(false);
-        }
-    };
-
-    const visibleBoq = scopedBoq.filter((b) => !(b.source === 'AUTO' && b.needs_review));
-    const filteredBoq = useMemo(() => {
-        const q = search.toLowerCase();
-        return visibleBoq.filter(b => {
-            const matchSearch = !q ||
-                (b.item_code || '').toLowerCase().includes(q) ||
-                (b.work_scope || '').toLowerCase().includes(q) ||
-                (b.material_group || '').toLowerCase().includes(q) ||
-                (b.line_no || '').toLowerCase().includes(q);
-            return matchSearch;
+    const drawingById = useMemo(() => {
+        const map = new Map();
+        (drawings || []).forEach((d) => {
+            if (d?.id) map.set(String(d.id), d);
         });
-    }, [scopedBoq, search]);
+        return map;
+    }, [drawings]);
 
-    const handleOpenModal = (item = null) => {
-        setFormError('');
-        if (item) {
-            setEditingItem(item);
-            setForm({
-                item_code: item.item_code || '',
-                work_scope: item.work_scope || '',
-                material_group: item.material_group || 'Carbon Steel',
-                dia_inch_total: item.dia_inch_total || 0,
-                rate_per_di: item.rate_per_di || 0,
-                joints_count: item.joints_count || 0,
-                spools_count: item.spools_count || 0,
-                weight_kg: item.weight_kg || 0,
-                welding_cost_total: item.welding_cost_total || 0,
-                total_amount: item.total_amount || 0,
-                status: item.status || 'ESTIMATED',
-                line_no: item.line_no || '15-MPP-AB',
-                drawing_id: item.drawing_id || '',
-                project_id: item.project_id || ''
-            });
-        } else {
-            setEditingItem(null);
-            setForm({
-                item_code: `BOQ-ENG-${String(boqList.length + 1).padStart(2, '0')}`,
-                work_scope: 'Workshop Spool Fabrication (Carbon Steel)',
-                material_group: 'Carbon Steel',
-                dia_inch_total: 0,
-                rate_per_di: 0,
-                joints_count: 0,
-                spools_count: 0,
-                weight_kg: 0,
-                welding_cost_total: 0,
-                total_amount: 0,
-                status: 'APPROVED',
-                line_no: '15-MPP-AB',
-                drawing_id: scopedDrawings[0]?.id || '',
-                project_id: defaultProjectId(activeProjectId, filterProject, projects)
-            });
-        }
-        setShowModal(true);
-    };
+    const mergedJointRows = useMemo(() => {
+        const rows = [];
+        const seenKeys = new Set();
 
-    const handleSave = async (e) => {
-        e.preventDefault();
-        setFormError('');
-        if (!form.item_code.trim() || !form.work_scope.trim()) {
-            setFormError('Kode item dan lingkup pekerjaan wajib diisi.');
-            return;
-        }
-
-        setFormLoading(true);
-        try {
-            if (editingItem) {
-                await api.put(`/engineering-boqs/${editingItem.id}`, form);
-                if (onToast) onToast('Item BOQ Engineering berhasil diperbarui.');
-            } else {
-                await api.post('/engineering-boqs', form);
-                if (onToast) onToast('Item BOQ Engineering berhasil ditambahkan.');
+        (maps || []).forEach((m) => {
+            rows.push(m);
+            const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
+            const drawingNo = drawing?.drawing_no || m.iso_drawing_no;
+            seenKeys.add(jointIdentityKey(m.drawing_id, drawingNo, m.spool_no, m.joint_no));
+            if (m.drawing_id && drawingNo) {
+                seenKeys.add(jointIdentityKey(null, drawingNo, m.spool_no, m.joint_no));
             }
-            setShowModal(false);
-            loadData();
-        } catch (err) {
-            setFormError(err.message || 'Gagal menyimpan data BOQ.');
-        } finally {
-            setFormLoading(false);
+        });
+
+        (isoReportDrawings || []).forEach((d) => {
+            const drawingObj = drawingById.get(String(d.id)) || {
+                id: d.id,
+                drawing_no: d.drawing_no,
+                sheet: d.sheet,
+                line_no: d.line_no,
+                drawing_type: 'ISOMETRIC',
+            };
+            (d.joints || []).forEach((j, idx) => {
+                const drawId = j.drawing_id || d.id;
+                const keyById = jointIdentityKey(drawId, d.drawing_no, j.spool_no, j.joint_no);
+                const keyByNo = jointIdentityKey(null, d.drawing_no, j.spool_no, j.joint_no);
+                if (seenKeys.has(keyById) || seenKeys.has(keyByNo)) return;
+                seenKeys.add(keyById);
+                rows.push({
+                    id: `iso-${d.id}-${j.joint_id || idx}`,
+                    project_id: effectiveProjectId || drawingObj.project_id,
+                    drawing_id: drawId,
+                    iso_drawing_no: d.drawing_no,
+                    sheet: d.sheet,
+                    line_no: d.line_no,
+                    spool_no: j.spool_no,
+                    joint_no: j.joint_no,
+                    location: j.location || 'Shop',
+                    joint_type: j.joint_type || '-',
+                    dia_inch: j.dia_inch,
+                    mat_a_spec: j.mat_a_spec || '',
+                    mat_b_spec: j.mat_b_spec || '',
+                    mat_a_item: j.mat_a_item || '',
+                    mat_b_item: j.mat_b_item || '',
+                    mat_a_group: '',
+                    mat_b_group: '',
+                    drawing: drawingObj,
+                });
+            });
+        });
+
+        return rows;
+    }, [maps, isoReportDrawings, drawingById, effectiveProjectId]);
+
+    const scopedMaps = useMemo(() => {
+        const byProj = scopeRows(mergedJointRows, activeProjectId, filterProject);
+        return byProj.filter((m) => {
+            const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
+            return !drawing?.drawing_type || drawing.drawing_type === 'ISOMETRIC';
+        });
+    }, [mergedJointRows, activeProjectId, filterProject, drawingById]);
+
+    const boqIsoRows = useMemo(
+        () => aggregateBoqByIso(scopedMaps, drawingById, materialStandards),
+        [scopedMaps, drawingById, materialStandards]
+    );
+
+    const weldBaseMaps = useMemo(() => scopedMaps.filter((m) => {
+        const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
+        const mat = resolveMaterialLabel(m, drawing, materialStandards);
+        const loc = String(m.location || '').trim();
+        return (filterMaterial === 'ALL' || mat === filterMaterial)
+            && (filterLocation === 'ALL' || loc.toLowerCase() === filterLocation.toLowerCase());
+    }), [scopedMaps, drawingById, materialStandards, filterMaterial, filterLocation]);
+
+    const weldTypeRows = useMemo(
+        () => aggregateBoqByWeldType(weldBaseMaps),
+        [weldBaseMaps]
+    );
+
+    const allProjectWeldTypes = useMemo(
+        () => aggregateBoqByWeldType(scopedMaps),
+        [scopedMaps]
+    );
+
+    const isometricOptions = useMemo(() => {
+        const seen = new Map();
+        boqIsoRows.forEach((r) => {
+            const key = r.drawing_id ? String(r.drawing_id) : r.drawing_no;
+            if (!seen.has(key)) {
+                seen.set(key, { value: key, label: `${r.drawing_no} (${r.sheet})` });
+            }
+        });
+        return Array.from(seen.values()).sort((a, b) => naturalCompare(a.label, b.label));
+    }, [boqIsoRows]);
+
+    const materialOptions = useMemo(() => (
+        Array.from(new Set(scopedMaps.map((m) => {
+            const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
+            return resolveMaterialLabel(m, drawing, materialStandards);
+        }).filter(Boolean))).sort(naturalCompare)
+    ), [scopedMaps, drawingById, materialStandards]);
+
+    const jointTypeOptions = useMemo(() => (
+        Array.from(new Set(scopedMaps.map((m) => String(m.joint_type || '').trim() || '-').filter(Boolean))).sort(naturalCompare)
+    ), [scopedMaps]);
+
+    const filteredIsoRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return boqIsoRows.filter((r) => {
+            const rowDrawKey = r.drawing_id ? String(r.drawing_id) : r.drawing_no;
+            const matchDrawing = filterDrawing === 'ALL' || rowDrawKey === filterDrawing;
+            const matchMaterial = filterMaterial === 'ALL' || r.material === filterMaterial;
+            const matchType = filterJointType === 'ALL' || r.joint_type === filterJointType;
+            const matchSearch = !q
+                || r.drawing_no.toLowerCase().includes(q)
+                || r.sheet.toLowerCase().includes(q)
+                || r.material.toLowerCase().includes(q)
+                || r.joint_type.toLowerCase().includes(q)
+                || r.line_no.toLowerCase().includes(q);
+            return matchDrawing && matchMaterial && matchType && matchSearch;
+        });
+    }, [boqIsoRows, filterDrawing, filterMaterial, filterJointType, search]);
+
+    const filteredWeldRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        const grandDi = weldTypeRows.reduce((sum, r) => sum + r.total_di, 0);
+        return weldTypeRows
+            .filter((r) => !q || r.joint_type.toLowerCase().includes(q) || r.label.toLowerCase().includes(q))
+            .map((r) => ({
+                ...r,
+                share_pct: grandDi > 0 ? Math.round((r.total_di / grandDi) * 1000) / 10 : 0,
+            }));
+    }, [weldTypeRows, search]);
+
+    const summaryStats = useMemo(() => {
+        const totalDi = scopedMaps.reduce((sum, m) => sum + (parseFloat(m.dia_inch) || 0), 0);
+        const totalJoints = scopedMaps.length;
+        const isoKeys = new Set(boqIsoRows.map((r) => (r.drawing_id ? String(r.drawing_id) : `${r.drawing_no}|${r.sheet}`)));
+        return {
+            totalDi: Math.round(totalDi * 100) / 100,
+            totalJoints,
+            totalIsos: isoKeys.size,
+            weldTypesCount: allProjectWeldTypes.length,
+        };
+    }, [scopedMaps, boqIsoRows, allProjectWeldTypes]);
+
+    const activeProjectObj = useMemo(() => {
+        const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
+        if (!targetId || targetId === 'ALL') return null;
+        return projects.find((p) => String(p.id) === String(targetId)) || null;
+    }, [projects, activeProjectId, filterProject]);
+
+    const activeProjectLabel = activeProjectObj
+        ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}`
+        : 'Semua Project';
+
+    const filteredIsoTotals = useMemo(() => ({
+        joints: filteredIsoRows.reduce((s, r) => s + r.joints_count, 0),
+        di: Math.round(filteredIsoRows.reduce((s, r) => s + r.total_di, 0) * 100) / 100,
+    }), [filteredIsoRows]);
+
+    const filteredIsoWeldTotals = useMemo(() => {
+        const byWeld = new Map();
+        filteredIsoRows.forEach((r) => {
+            const code = String(r.joint_type || '').trim() || '-';
+            const key = code.toUpperCase();
+            if (!byWeld.has(key)) {
+                byWeld.set(key, {
+                    key,
+                    joint_type: code,
+                    total_di: 0,
+                });
+            }
+            byWeld.get(key).total_di += Number(r.total_di) || 0;
+        });
+        return Array.from(byWeld.values())
+            .map((w) => ({ ...w, total_di: Math.round(w.total_di * 100) / 100 }))
+            .sort((a, b) => (
+                ((a.joint_type === '-' ? 1 : 0) - (b.joint_type === '-' ? 1 : 0))
+                || (b.total_di - a.total_di)
+                || naturalCompare(a.joint_type, b.joint_type)
+            ));
+    }, [filteredIsoRows]);
+
+    const filteredWeldTotals = useMemo(() => ({
+        joints: filteredWeldRows.reduce((s, r) => s + r.joints_count, 0),
+        shopDi: Math.round(filteredWeldRows.reduce((s, r) => s + r.shop_di, 0) * 100) / 100,
+        fieldDi: Math.round(filteredWeldRows.reduce((s, r) => s + r.field_di, 0) * 100) / 100,
+        totalDi: Math.round(filteredWeldRows.reduce((s, r) => s + r.total_di, 0) * 100) / 100,
+    }), [filteredWeldRows]);
+
+    const exportCsv = () => {
+        const safeProj = String(activeProjectObj?.job_no || activeProjectObj?.name || 'PROJECT').replace(/[^A-Za-z0-9_-]+/g, '_');
+        let headers;
+        let rows;
+        let filename;
+
+        if (view === 'weld') {
+            if (filteredWeldRows.length === 0) {
+                alert('Belum ada data jenis weld untuk diekspor.');
+                return;
+            }
+            headers = ['Jenis Weld', 'Kode', 'Jumlah Joint', 'Shop DI', 'Field DI', 'Total DI', 'Porsi (%)'];
+            rows = filteredWeldRows.map((r) => [
+                `"${r.label.replace(/"/g, '""')}"`,
+                `"${r.joint_type}"`,
+                r.joints_count,
+                r.shop_di.toFixed(2),
+                r.field_di.toFixed(2),
+                r.total_di.toFixed(2),
+                r.share_pct.toFixed(1),
+            ]);
+            filename = `BOQ_JENIS_WELD_${safeProj}_${localDate()}.csv`;
+        } else {
+            if (filteredIsoRows.length === 0) {
+                alert('Belum ada data BOQ Isometric untuk diekspor.');
+                return;
+            }
+            headers = ['Isometric', 'Sheet', 'Material', 'Jenis Joint', 'Total DI'];
+            rows = filteredIsoRows.map((r) => [
+                `"${r.drawing_no.replace(/"/g, '""')}"`,
+                `"${r.sheet}"`,
+                `"${r.material.replace(/"/g, '""')}"`,
+                `"${r.joint_type}"`,
+                r.total_di.toFixed(2),
+            ]);
+            filename = `BOQ_ISOMETRIC_${safeProj}_${localDate()}.csv`;
         }
+
+        const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     };
 
-    const handleDelete = async (id) => {
-        if (!(await confirmDelete('Hapus item BOQ ini?'))) return;
-        setDeleteError('');
-        try {
-            await api.delete(`/engineering-boqs/${id}`);
-            if (onToast) onToast('Item BOQ berhasil dihapus.');
-            loadData();
-        } catch (err) {
-            setDeleteError(err.message || 'Gagal menghapus data.');
-        }
+    const switchView = (nextView) => {
+        setView(nextView);
+        setSearch('');
+        setFilterDrawing('ALL');
+        setFilterJointType('ALL');
+        setFilterLocation('ALL');
     };
 
     return (
@@ -202,99 +491,91 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                 <div>
                     <h2 className="h4 fw-bold text-dark mb-1">Bill of Quantities (BOQ) Engineering</h2>
                     <p className="pcm-cell-sub mb-0">
-                        Technical quantities calculation per work scope: Diameter-Inch (DI) volume, tonnage weight, and estimated construction &amp; electrode welding costs.
+                        Rekapitulasi volume Dia-Inch (DI) per Isometric, Sheet, Material, Jenis Joint, dan total per jenis weld pada project aktif.
                     </p>
                 </div>
-                {canEdit && (
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                        <button
-                            type="button"
-                            className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"
-                            onClick={handleSyncFromWeldingMap}
-                            disabled={syncing}
-                            title="Hitung ulang otomatis volume DI, joint, bobot, dan biaya las dari titik pengelasan ISO aktif"
-                        >
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={syncing ? 'pcm-spin' : ''}>
-                                <polyline points="23 4 23 10 17 10" />
-                                <polyline points="1 20 1 14 7 14" />
-                                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-                            </svg>
-                            {syncing ? 'Syncing...' : 'Perbarui dari Isometric'}
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-sm fw-bold px-3 py-2"
-                            onClick={() => handleOpenModal()}
-                        >
-                            + Pekerjaan tambahan
-                        </button>
-                    </div>
-                )}
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                    <button
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"
+                        style={{ borderRadius: '6px' }}
+                        onClick={exportCsv}
+                    >
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        Ekspor BOQ (CSV)
+                    </button>
+                </div>
             </div>
 
-            {deleteError && (
-                <div role="alert" className="alert alert-danger py-2 small mb-3">{deleteError}</div>
-            )}
+            {/* Navigasi 2 Tab: BOQ per Isometric | Rekap Jenis Weld */}
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div className="d-flex flex-wrap align-items-center gap-2" role="tablist" aria-label="Tampilan Bill of Quantities">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={view === 'iso'}
+                        style={tabButtonStyle(view === 'iso')}
+                        onClick={() => switchView('iso')}
+                    >
+                        BOQ per Isometric ({boqIsoRows.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={view === 'weld'}
+                        style={tabButtonStyle(view === 'weld')}
+                        onClick={() => switchView('weld')}
+                    >
+                        Rekap Jenis Weld ({allProjectWeldTypes.length})
+                    </button>
+                </div>
+            </div>
 
-            {SHOW_ENGINEERING_COST && canEdit && <EngineeringRates projectId={activeProjectId} rows={scopedBoq} onSaved={loadData} />}
-            {scopedBoq.some((b)=>b.needs_review) && <div className="alert alert-warning">Ada BOQ yang perlu ditinjau setelah perubahan Isometric. Estimasi lama dari Welding Map tidak digabungkan dengan volume ISO.</div>}
-            {/* Summary Metrics */}
+            {/* Summary Metric Cards */}
             <div className="row g-3 mb-4">
-                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
+                <div className="col-6 col-md-3">
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Volume DI</span>
-                        <strong className="pcm-tile__value pcm-tile__value--primary">{stats.totalDI.toFixed(1)}</strong>
+                        <strong className="pcm-tile__value pcm-tile__value--primary">{fmtDi(summaryStats.totalDi)}</strong>
                         <span className="pcm-tile__unit">Dia-Inch</span>
                     </div>
                 </div>
-                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
+                <div className="col-6 col-md-3">
                     <div className="pcm-tile">
                         <span className="pcm-tile__label">Total Joints</span>
-                        <strong className="pcm-tile__value text-success">{stats.totalJoints}</strong>
+                        <strong className="pcm-tile__value text-success">{summaryStats.totalJoints}</strong>
                         <span className="pcm-tile__unit">joints</span>
                     </div>
                 </div>
-                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
+                <div className="col-6 col-md-3">
                     <div className="pcm-tile">
-                        <span className="pcm-tile__label">Total Spools</span>
-                        <strong className="pcm-tile__value">{stats.totalSpools}</strong>
-                        <span className="pcm-tile__unit">spools</span>
+                        <span className="pcm-tile__label">Total Isometric</span>
+                        <strong className="pcm-tile__value text-dark">{summaryStats.totalIsos}</strong>
+                        <span className="pcm-tile__unit">drawings</span>
                     </div>
                 </div>
-                <div className={SHOW_ENGINEERING_COST ? 'col-6 col-md-2' : 'col-6 col-md-3'}>
+                <div className="col-6 col-md-3">
                     <div className="pcm-tile">
-                        <span className="pcm-tile__label">Total Weight</span>
-                        <strong className="pcm-tile__value text-dark">{stats.totalWeight.toFixed(0)}</strong>
-                        <span className="pcm-tile__unit">kg</span>
+                        <span className="pcm-tile__label">Jenis Weld</span>
+                        <strong className="pcm-tile__value">{summaryStats.weldTypesCount}</strong>
+                        <span className="pcm-tile__unit">weld types</span>
                     </div>
                 </div>
-                {SHOW_ENGINEERING_COST && (
-                    <>
-                        <div className="col-6 col-md-2">
-                            <div className="pcm-tile">
-                                <span className="pcm-tile__label">Electrode Cost</span>
-                                <strong className="pcm-tile__value text-success">{formatRupiah(stats.totalWeldingCost)}</strong>
-                                <span className="pcm-tile__unit">consumables</span>
-                            </div>
-                        </div>
-                        <div className="col-6 col-md-2">
-                            <div className="pcm-tile">
-                                <span className="pcm-tile__label">Total BOQ Value</span>
-                                <strong className="pcm-tile__value text-primary">{formatRupiah(stats.totalAmount)}</strong>
-                                <span className="pcm-tile__unit">labor + electrodes</span>
-                            </div>
-                        </div>
-                    </>
-                )}
             </div>
 
-            {/* Search & Project Filter Toolbar */}
+            {/* Filter Toolbar */}
             <div className="pcm-filter-bar">
                 <div className="pcm-filter-search">
                     <input
                         type="text"
                         className="form-control form-control-sm"
-                        placeholder="Cari kode item, lingkup pekerjaan, grup material..."
+                        placeholder={view === 'iso'
+                            ? 'Cari isometric, sheet, material, atau jenis joint...'
+                            : 'Cari jenis weld (BW, SW, FW, THD)...'}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -304,8 +585,10 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                         value={filterProject}
                         onChange={(e) => setFilterProject(e.target.value)}
                         style={{ width: 'auto' }}
+                        ariaLabel="Filter Project"
+                        searchable={false}
                     >
-                        <option value="ALL">All Projects ({projects.length})</option>
+                        <option value="ALL">Semua Project</option>
                         {projects.map((p) => (
                             <option key={p.id} value={p.id}>
                                 {p.client ? `[${p.client}] ` : ''}{p.name} (JOB: {p.job_no || '-'})
@@ -313,298 +596,233 @@ export function BoqSection({ user, projects = [], drawings = [], activeProjectId
                         ))}
                     </PcmSelect>
                 )}
+                {view === 'iso' && (
+                    <PcmSelect
+                        value={filterDrawing}
+                        onChange={(e) => setFilterDrawing(e.target.value)}
+                        style={{ width: 'auto', minWidth: 200 }}
+                        ariaLabel="Filter Isometric"
+                        searchable
+                        menuWidth={320}
+                    >
+                        <option value="ALL">Semua Isometric</option>
+                        {isometricOptions.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                    </PcmSelect>
+                )}
+                <PcmSelect
+                    value={filterMaterial}
+                    onChange={(e) => setFilterMaterial(e.target.value)}
+                    style={{ width: 'auto' }}
+                    ariaLabel="Filter Material"
+                    searchable={false}
+                >
+                    <option value="ALL">Material</option>
+                    {materialOptions.map((mat) => (
+                        <option key={mat} value={mat}>{mat}</option>
+                    ))}
+                </PcmSelect>
+                {view === 'iso' ? (
+                    <PcmSelect
+                        value={filterJointType}
+                        onChange={(e) => setFilterJointType(e.target.value)}
+                        style={{ width: 'auto' }}
+                        ariaLabel="Filter Jenis Joint"
+                        searchable={false}
+                    >
+                        <option value="ALL">Jenis Joint</option>
+                        {jointTypeOptions.map((jt) => (
+                            <option key={jt} value={jt}>{jt}</option>
+                        ))}
+                    </PcmSelect>
+                ) : (
+                    <PcmSelect
+                        value={filterLocation}
+                        onChange={(e) => setFilterLocation(e.target.value)}
+                        style={{ width: 'auto' }}
+                        ariaLabel="Filter Lokasi"
+                        searchable={false}
+                    >
+                        <option value="ALL">Semua Lokasi</option>
+                        <option value="Shop">Shop</option>
+                        <option value="Field">Field</option>
+                    </PcmSelect>
+                )}
             </div>
 
             {/* Table */}
-            <div className="pcm-card">
-                <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '820px' : '680px' }}>
-                        <thead>
-                            <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '29%' }}>Item &amp; Scope</th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '20%' }}>Material &amp; Status</th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '21%' }}>Technical Volume</th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '14%' : '18%' }}>Material Weight</th>
-                                {SHOW_ENGINEERING_COST && <th className="py-3" style={{ width: '21%' }}>Contract Value</th>}
-                                {canEdit && <th className="py-3 text-center" style={{ width: '12%' }}>Aksi</th>}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 5 : 4) + (canEdit ? 1 : 0)} className="text-center py-4 pcm-cell-sub">
-                                        Memuat data BOQ Engineering...
-                                    </td>
-                                </tr>
-                            ) : filteredBoq.length === 0 ? (
-                                <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 5 : 4) + (canEdit ? 1 : 0)} className="text-center py-4 pcm-cell-sub">
-                                        Tidak ada item BOQ yang cocok. Klik "Sinkron dari Welding Map" untuk menghitung otomatis dari joint welding aktif.
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredBoq.map((b) => (
-                                    <tr key={b.id}>
-                                        <td className="ps-3">
-                                            <div className="fw-bold pcm-code text-dark" style={{ fontSize: '0.875rem' }}>
-                                                {b.item_code}
-                                            </div>
-                                            <div className="pcm-cell-sub text-truncate" style={{ maxWidth: '240px' }} title={b.work_scope}>
-                                                {b.work_scope}
-                                            </div>
-                                            {b.line_no && (
-                                                <span className="badge bg-light text-muted border font-monospace mt-0.5" style={{ fontSize: '0.6875rem' }}>
-                                                    Line: {b.line_no}
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td>
-                                            <div>
-                                                <span className="pcm-chip pcm-chip--neutral me-1" style={{ fontSize: '0.75rem' }}>
-                                                    {b.material_group}
-                                                </span>
-                                            </div>
-                                            <div className="mt-1">
-                                                <span className={`pcm-chip ${b.status === 'APPROVED' ? 'pcm-chip--success' : 'pcm-chip--warning'}`} style={{ fontSize: '0.6875rem' }}>
-                                                    {b.status}{b.needs_review ? ' / Perlu tinjau' : ''}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div className="fw-bold pcm-code text-dark" style={{ fontSize: '0.9375rem' }}>
-                                                {parseFloat(b.dia_inch_total).toFixed(1)} DI
-                                            </div>
-                                            <div className="pcm-cell-sub small">
-                                                {b.joints_count} joints · {b.spools_count} spools
-                                            </div>
-                                        </td>
-                                        <td>
-                                            {/* Berat dari panjang pipa (length_mm) di welding map; joint tanpa panjang (flange, fitting) tidak menambah berat (E-18). */}
-                                            {(parseFloat(b.weight_kg) || 0) > 0 ? (
-                                                <>
-                                                    <div className="pcm-code fw-semibold text-dark">
-                                                        {parseFloat(b.weight_kg).toFixed(1)} kg
-                                                    </div>
-                                                    <div className="pcm-cell-sub small">
-                                                        {(parseFloat(b.weight_kg) / 1000).toFixed(2)} ton
-                                                    </div>
-                                                </>
-                                            ) : (
-                                                <span className="pcm-cell-sub small" title="Isi panjang pipa (mm) di Welding Map untuk menghitung berat">
-                                                    - (panjang pipa belum diisi)
-                                                </span>
-                                            )}
-                                        </td>
-                                        {SHOW_ENGINEERING_COST && (
-                                            <td>
-                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.9375rem' }}>
-                                                    {b.total_amount ? formatRupiah(b.total_amount) : '-'}
-                                                </div>
-                                                <div className="pcm-cell-sub small">
-                                                    Rate: {b.rate_per_di ? formatRupiah(b.rate_per_di) : '-'}/DI
-                                                    {b.welding_cost_total > 0 && ` · Las: ${formatRupiah(b.welding_cost_total)}`}
-                                                </div>
-                                            </td>
-                                        )}
-                                        {canEdit && (
-                                            <td className="text-center text-nowrap pcm-action-cell">
-                                                <ActionGroup>
-                                                    {b.source === 'ISO' ? <button type="button" className="btn btn-outline-primary" disabled={b.status === 'ESTIMATED' && (!b.rate_per_di || b.needs_review)} onClick={async () => { try { await api.put(`/engineering-boqs/${b.id}`, {status:b.status === 'ESTIMATED' ? 'APPROVED' : 'ESTIMATED'}); await loadData(); } catch(e) { notify(e.message); } }}>{b.status === 'ESTIMATED' ? 'Setujui' : 'Tinjau ulang'}</button> : <EditAction onClick={() => handleOpenModal(b)} title="Ubah" />}
-                                                    {b.source !== 'ISO' && <DeleteAction onClick={() => handleDelete(b.id)} title="Hapus" />}
-                                                </ActionGroup>
-                                            </td>
-                                        )}
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Modal Add / Edit */}
-            {showModal && (
-                <div className="modal fade show d-block pcm-modal" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-                        <div className="modal-content border-0 shadow">
-                            <form onSubmit={handleSave}>
-                                <div className="modal-header">
-                                    <h5 className="modal-title fw-bold">
-                                        {editingItem ? 'Ubah Item BOQ Engineering' : 'Tambah Item BOQ'}
-                                    </h5>
-                                    <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
-                                </div>
-                                <div className="modal-body">
-                                    {formError && (
-                                        <div className="alert alert-danger py-2 small mb-3">{formError}</div>
-                                    )}
-                                    <div className="row g-3">
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Item Code *</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.item_code}
-                                                onChange={(e) => setForm({ ...form, item_code: e.target.value })}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-8">
-                                            <label className="form-label small fw-bold">Work Scope *</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.work_scope}
-                                                onChange={(e) => setForm({ ...form, work_scope: e.target.value })}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-12 col-md-4">
-                                            <label className="form-label small fw-bold">Material Group</label>
-                                            <PcmSelect
-                                                value={form.material_group}
-                                                onChange={(e) => setForm({ ...form, material_group: e.target.value })}
-                                            >
-                                                <option value="Carbon Steel">Carbon Steel</option>
-                                                <option value="Stainless Steel">Stainless Steel</option>
-                                                <option value="Alloy Steel">Alloy Steel</option>
-                                                <option value="Structural Steel">Structural Steel</option>
-                                            </PcmSelect>
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Total DI</label>
-                                            <input
-                                                type="number"
-                                                step="0.1"
-                                                className="form-control"
-                                                value={form.dia_inch_total}
-                                                onChange={(e) => setForm({ ...form, dia_inch_total: parseFloat(e.target.value) || 0 })}
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Joints Count</label>
-                                            <input
-                                                type="number"
-                                                className="form-control"
-                                                value={form.joints_count}
-                                                onChange={(e) => setForm({ ...form, joints_count: parseInt(e.target.value, 10) || 0 })}
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-2">
-                                            <label className="form-label small fw-bold">Spools Count</label>
-                                            <input
-                                                type="number"
-                                                className="form-control"
-                                                value={form.spools_count}
-                                                onChange={(e) => setForm({ ...form, spools_count: parseInt(e.target.value, 10) || 0 })}
-                                            />
-                                        </div>
-                                        <div className="col-6 col-md-3">
-                                            <label className="form-label small fw-bold">Weight (Kg)</label>
-                                            <input
-                                                type="number"
-                                                step="0.1"
-                                                className="form-control"
-                                                value={form.weight_kg}
-                                                onChange={(e) => setForm({ ...form, weight_kg: parseFloat(e.target.value) || 0 })}
-                                            />
-                                        </div>
-                                        {SHOW_ENGINEERING_COST && (
-                                            <>
-                                                <div className="col-12 col-md-4">
-                                                    <label className="form-label small fw-bold">Rate per DI (Rp)</label>
-                                                    <input
-                                                        type="number"
-                                                        step="1000"
-                                                        className="form-control pcm-code"
-                                                        placeholder="55000"
-                                                        value={form.rate_per_di}
-                                                        onChange={(e) => {
-                                                            const r = parseFloat(e.target.value) || 0;
-                                                            setForm((prev) => ({
-                                                                ...prev,
-                                                                rate_per_di: r,
-                                                                total_amount: Math.round(((prev.dia_inch_total || 0) * r) + (prev.welding_cost_total || 0))
-                                                            }));
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div className="col-12 col-md-4">
-                                                    <label className="form-label small fw-bold">Electrode Cost (Rp)</label>
-                                                    <input
-                                                        type="number"
-                                                        step="100"
-                                                        className="form-control pcm-code"
-                                                        placeholder="0"
-                                                        value={form.welding_cost_total}
-                                                        onChange={(e) => {
-                                                            const wc = parseFloat(e.target.value) || 0;
-                                                            setForm((prev) => ({
-                                                                ...prev,
-                                                                welding_cost_total: wc,
-                                                                total_amount: Math.round(((prev.dia_inch_total || 0) * (prev.rate_per_di || 0)) + wc)
-                                                            }));
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div className="col-12 col-md-4">
-                                                    <label className="form-label small fw-bold">Total Work Value (Rp)</label>
-                                                    <input
-                                                        type="number"
-                                                        step="100"
-                                                        className="form-control pcm-code fw-bold text-primary"
-                                                        value={Number(form.rate_per_di) > 0
-                                                            ? Math.round(((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0))
-                                                            : (form.total_amount || 0)}
-                                                        onChange={(e) => setForm({ ...form, total_amount: parseFloat(e.target.value) || 0 })}
-                                                        readOnly={Number(form.rate_per_di) > 0}
-                                                        title={Number(form.rate_per_di) > 0 ? 'Dihitung server: DI × tarif + biaya las' : 'Lump sum tanpa tarif per DI'}
-                                                    />
-                                                </div>
-                                                <div className="col-12">
-                                                    <div className="p-2.5 rounded d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                                                        <div className="small text-muted">
-                                                            Calculation: <span className="font-monospace fw-semibold">{form.dia_inch_total || 0} DI × {formatRupiah(form.rate_per_di || 0)}</span> + Electrode Cost <span className="font-monospace fw-semibold">{formatRupiah(form.welding_cost_total || 0)}</span>
-                                                        </div>
-                                                        <span className="fw-bolder pcm-code text-primary" style={{ fontSize: '0.95rem' }}>
-                                                            = {formatRupiah(form.total_amount || (((form.dia_inch_total || 0) * (form.rate_per_di || 0)) + (form.welding_cost_total || 0)))}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </>
-                                        )}
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Estimate Status</label>
-                                            <PcmSelect
-                                                value={form.status}
-                                                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                                            >
-                                                <option value="ESTIMATED">ESTIMATED</option>
-                                                <option value="REVIEWED">REVIEWED</option>
-                                                <option value="APPROVED">APPROVED</option>
-                                            </PcmSelect>
-                                        </div>
-                                        <div className="col-12 col-md-6">
-                                            <label className="form-label small fw-bold">Related Line Number</label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                value={form.line_no}
-                                                onChange={(e) => setForm({ ...form, line_no: e.target.value })}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="modal-footer">
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
-                                        Batal
-                                    </button>
-                                    <button type="submit" className="btn btn-primary btn-sm fw-bold" disabled={formLoading}>
-                                        {formLoading ? 'Menyimpan...' : 'Simpan BOQ'}
-                                    </button>
-                                </div>
-                            </form>
+            {view === 'iso' ? (
+                <div className="pcm-card">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <div className="text-muted">
+                            Project:{' '}
+                            <span className="pcm-code fw-bold text-dark">{activeProjectLabel}</span>
+                            {' · Rekap BOQ per Isometric Drawing'}
                         </div>
+                        <span className="text-muted fw-semibold">
+                            {filteredIsoRows.length} baris · <strong className="text-dark">{fmtDi(filteredIsoTotals.di)} DI</strong>
+                        </span>
+                    </div>
+                    <div className="table-responsive">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '760px', fontSize: '0.975rem' }}>
+                            <thead>
+                                <tr>
+                                    <th className="ps-3 py-3" style={{ width: '27%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric</span></th>
+                                    <th className="py-3 text-center" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sheet</span></th>
+                                    <th className="py-3" style={{ width: '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
+                                    <th className="py-3 text-center" style={{ width: '16%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Joint</span></th>
+                                    <th className="py-3 pe-3 text-end" style={{ width: '18%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={5} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                            Memuat data BOQ Engineering...
+                                        </td>
+                                    </tr>
+                                ) : filteredIsoRows.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                            Belum ada data joint Isometric pada project ini.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredIsoRows.map((row) => (
+                                        <tr key={row.key}>
+                                            <td className="ps-3 py-2">
+                                                <div className="fw-semibold text-dark pcm-code" style={{ fontSize: '1rem' }}>
+                                                    {row.drawing_no}
+                                                </div>
+                                                {row.line_no && (
+                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>{row.line_no}</div>
+                                                )}
+                                            </td>
+                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {row.sheet}
+                                            </td>
+                                            <td>
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
+                                                    {row.material}
+                                                </div>
+                                            </td>
+                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {row.joint_type}
+                                            </td>
+                                            <td className="pe-3 text-end">
+                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
+                                                    {fmtDi(row.total_di)} DI
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                            {!loading && filteredIsoRows.length > 0 && (
+                                <tfoot>
+                                    {filteredIsoWeldTotals.map((w) => (
+                                        <tr key={w.key} className="bg-light">
+                                            <td className="pe-3 py-2 text-end text-muted fw-semibold" colSpan={4} style={{ fontSize: '0.975rem' }}>
+                                                TOTAL {w.joint_type === '-' ? 'LAINNYA' : w.joint_type} :
+                                            </td>
+                                            <td className="py-2 pe-3 text-end pcm-code fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {fmtDi(w.total_di)} DI
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1' }}>
+                                        <td className="pe-3 py-3 text-end text-dark" colSpan={4} style={{ fontSize: '1.05rem' }}>
+                                            TOTAL :
+                                        </td>
+                                        <td className="py-3 pe-3 text-end pcm-code text-primary text-nowrap" style={{ fontSize: '1.05rem' }}>
+                                            {fmtDi(filteredIsoTotals.di)} DI
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            )}
+                        </table>
+                    </div>
+                </div>
+            ) : (
+                <div className="pcm-card">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <div className="text-muted">
+                            Project:{' '}
+                            <span className="pcm-code fw-bold text-dark">{activeProjectLabel}</span>
+                            {' · Rekap total Dia-Inch per Jenis Weld'}
+                        </div>
+                        <span className="text-muted fw-semibold">
+                            {filteredWeldRows.length} jenis weld · <strong className="text-dark">{fmtDi(filteredWeldTotals.totalDi)} DI</strong>
+                        </span>
+                    </div>
+                    <div className="table-responsive">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '760px', fontSize: '0.975rem' }}>
+                            <thead>
+                                <tr>
+                                    <th className="ps-3 py-3" style={{ width: '28%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Weld</span></th>
+                                    <th className="py-3 text-center" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jumlah Joint</span></th>
+                                    <th className="py-3 text-end pe-3" style={{ width: '16%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Shop DI</span></th>
+                                    <th className="py-3 text-end pe-3" style={{ width: '16%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Field DI</span></th>
+                                    <th className="py-3 text-end pe-3" style={{ width: '16%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
+                                    <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Porsi</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                            Memuat rekap jenis weld...
+                                        </td>
+                                    </tr>
+                                ) : filteredWeldRows.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                            Belum ada data jenis weld pada project ini.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredWeldRows.map((row) => (
+                                        <tr key={row.key}>
+                                            <td className="ps-3 py-2">
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
+                                                    {row.label}
+                                                </div>
+                                            </td>
+                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '1rem' }}>
+                                                {row.joints_count}
+                                            </td>
+                                            <td className="text-end pe-3 pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {fmtDi(row.shop_di)} DI
+                                            </td>
+                                            <td className="text-end pe-3 pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {fmtDi(row.field_di)} DI
+                                            </td>
+                                            <td className="text-end pe-3">
+                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
+                                                    {fmtDi(row.total_di)} DI
+                                                </div>
+                                            </td>
+                                            <td className="text-center pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {row.share_pct.toFixed(1)}%
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                            {!loading && filteredWeldRows.length > 0 && (
+                                <tfoot>
+                                    <tr className="bg-light fw-bold" style={{ fontSize: '1.025rem' }}>
+                                        <td className="pe-3 py-3 text-end text-dark">TOTAL :</td>
+                                        <td className="py-3 text-center font-monospace text-dark">{filteredWeldTotals.joints}</td>
+                                        <td className="py-3 pe-3 text-end pcm-code text-dark text-nowrap">{fmtDi(filteredWeldTotals.shopDi)} DI</td>
+                                        <td className="py-3 pe-3 text-end pcm-code text-dark text-nowrap">{fmtDi(filteredWeldTotals.fieldDi)} DI</td>
+                                        <td className="py-3 pe-3 text-end pcm-code text-primary text-nowrap">{fmtDi(filteredWeldTotals.totalDi)} DI</td>
+                                        <td className="py-3 text-center pcm-code text-dark">100.0%</td>
+                                    </tr>
+                                </tfoot>
+                            )}
+                        </table>
                     </div>
                 </div>
             )}

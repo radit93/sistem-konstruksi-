@@ -442,13 +442,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             {view === 'joints' && (
                 <div className="pcm-card">
                     <div className="table-responsive">
-                        <table className="table pcm-table mb-0">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th>Spool</th>
-                                    <th>Joint</th>
-                                    <th>Connection</th>
-                                    <th>
+                                    <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Spool</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Joint</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Connection</span></th>
+                                    <th className="py-3">
                                         <button
                                             type="button"
                                             className="d-inline-flex align-items-center gap-1"
@@ -457,8 +457,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                 background: 'transparent',
                                                 border: 0,
                                                 color: 'inherit',
-                                                font: 'inherit',
-                                                fontWeight: 'inherit',
+                                                fontFamily: 'inherit',
+                                                fontSize: '0.95rem',
+                                                fontWeight: 700,
                                                 letterSpacing: 'inherit',
                                                 textTransform: 'inherit',
                                                 cursor: 'pointer',
@@ -471,45 +472,48 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             <span aria-hidden="true" style={{ color: sortBy === 'default' ? '#94a3b8' : '#1e40af' }}>{sortIndicator}</span>
                                         </button>
                                     </th>
-                                    <th>Total Dia-Inch</th>
-                                    <th>Lokasi</th>
-                                    <th>Aksi</th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Lokasi</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan="7"><span role="status">Memuat Daftar Joint...</span></td></tr>
+                                    <tr><td colSpan="7" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}><span role="status">Memuat Daftar Joint...</span></td></tr>
                                 ) : !visibleJoints.length ? (
-                                    <tr><td colSpan="7">Belum ada joint yang sesuai. Tambahkan joint melalui form Isometric.</td></tr>
+                                    <tr><td colSpan="7" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}>Belum ada joint yang sesuai. Tambahkan joint melalui form Isometric.</td></tr>
                                 ) : visibleJoints.map((m) => (
                                     <tr key={m.id}>
-                                        <td className="fw-medium">{m.spool_no}</td>
-                                        <td className="pcm-code">{m.joint_no}</td>
+                                        <td className="ps-3 py-2 fw-semibold text-dark" style={{ fontSize: '1rem' }}>{m.spool_no}</td>
+                                        <td className="pcm-code fw-bold text-dark" style={{ fontSize: '1rem' }}>{m.joint_no}</td>
                                         <td>
-                                            {[
-                                                m.mat_a_item ? `${m.mat_a_item}${m.mat_a_class ? ` (${m.mat_a_class})` : ''}` : '-',
-                                                m.mat_b_item ? `${m.mat_b_item}${m.mat_b_class ? ` (${m.mat_b_class})` : ''}` : '-',
-                                            ].join(' - ')}
-                                            <div className="pcm-cell-sub">{m.joint_type}</div>
+                                            <div className="text-dark fw-medium" style={{ fontSize: '0.975rem' }}>
+                                                {[
+                                                    m.mat_a_item ? `${m.mat_a_item}${m.mat_a_class ? ` (${m.mat_a_class})` : ''}` : '-',
+                                                    m.mat_b_item ? `${m.mat_b_item}${m.mat_b_class ? ` (${m.mat_b_class})` : ''}` : '-',
+                                                ].join(' - ')}
+                                            </div>
+                                            <div className="text-muted" style={{ fontSize: '0.85rem' }}>{m.joint_type}</div>
                                         </td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                        <td className="fw-semibold text-dark" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '0.975rem' }}>
                                             {m.size || '-'}
                                         </td>
-                                        <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                        <td className="fw-bold text-dark pcm-code" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '1rem' }}>
                                             {fmtDi(m.dia_inch)} DI
                                         </td>
-                                        <td>{m.location}</td>
+                                        <td className="text-dark" style={{ fontSize: '0.975rem' }}>{m.location}</td>
                                         <td>
                                             {can(user, 'drawing.write') && drawings.some((d) => d.id === m.drawing_id) ? (
                                                 <button
                                                     type="button"
                                                     className="btn btn-outline-primary btn-sm"
+                                                    style={{ fontSize: '0.85rem' }}
                                                     onClick={() => onOpenDrawing?.(drawings.find((d) => d.id === m.drawing_id))}
                                                 >
                                                     Buka Isometric
                                                 </button>
                                             ) : (
-                                                <span className="pcm-cell-sub">{m.drawing_id ? 'Mode baca' : 'ISO belum tertaut'}</span>
+                                                <span className="text-muted" style={{ fontSize: '0.875rem' }}>{m.drawing_id ? 'Mode baca' : 'ISO belum tertaut'}</span>
                                             )}
                                         </td>
                                     </tr>
@@ -524,45 +528,45 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             {/* TAB 2: TOTAL JOINT DI SETIAP ISO */}
             {view === 'iso' && (
                 <div className="pcm-card">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                        <span className="pcm-cell-sub">Total Dia-Inch per Isometric dibagi per ukuran</span>
-                        <span className="pcm-cell-sub">Klik &ldquo;Lihat Joint&rdquo; untuk membuka daftar joint ISO terkait</span>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <span className="text-muted">Total Dia-Inch per Isometric dibagi per ukuran</span>
+                        <span className="text-muted">Klik &ldquo;Lihat Joint&rdquo; untuk membuka daftar joint ISO terkait</span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table pcm-table mb-0">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th>Isometric / Sheet</th>
-                                    <th>Line No</th>
-                                    <th>Rincian per Ukuran</th>
-                                    <th>Joint</th>
-                                    <th>Total Dia-Inch</th>
-                                    <th>Aksi</th>
+                                    <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric / Sheet</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Line No</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Rincian per Ukuran</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Joint</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan="6"><span role="status">Memuat ringkasan Isometric...</span></td></tr>
+                                    <tr><td colSpan="6" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}><span role="status">Memuat ringkasan Isometric...</span></td></tr>
                                 ) : !isoSizeSummary.length ? (
-                                    <tr><td colSpan="6">Belum ada data Isometric pada filter aktif.</td></tr>
+                                    <tr><td colSpan="6" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}>Belum ada data Isometric pada filter aktif.</td></tr>
                                 ) : isoSizeSummary.map((row) => (
                                     <tr key={row.key}>
-                                        <td>
-                                            <span className="pcm-code fw-semibold">{row.iso_drawing_no}</span>
-                                            <div className="pcm-cell-sub">{row.sheet}</div>
+                                        <td className="ps-3 py-2">
+                                            <span className="pcm-code fw-semibold text-dark" style={{ fontSize: '1rem' }}>{row.iso_drawing_no}</span>
+                                            <div className="text-muted" style={{ fontSize: '0.85rem' }}>{row.sheet}</div>
                                         </td>
-                                        <td>{row.line_no}</td>
+                                        <td className="text-dark" style={{ fontSize: '0.975rem' }}>{row.line_no}</td>
                                         <td>
                                             <div className="d-flex flex-wrap gap-2">
                                                 {row.sizes.map((s) => (
-                                                    <span key={s.size} className="pcm-chip pcm-chip--neutral" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                    <span key={s.size} className="pcm-chip pcm-chip--neutral" style={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.875rem' }}>
                                                         <strong>{s.size}</strong>: {fmtDi(s.total_di)} DI ({s.joints} joint)
                                                     </span>
                                                 ))}
                                             </div>
                                         </td>
-                                        <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>{row.total_joints}</td>
-                                        <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af', whiteSpace: 'nowrap' }}>
+                                        <td className="fw-bold text-dark" style={{ fontVariantNumeric: 'tabular-nums', fontSize: '1rem' }}>{row.total_joints}</td>
+                                        <td className="fw-bold pcm-code" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af', whiteSpace: 'nowrap', fontSize: '1rem' }}>
                                             {fmtDi(row.total_di)} DI
                                         </td>
                                         <td>
@@ -570,12 +574,13 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                                 <button
                                                     type="button"
                                                     className="btn btn-outline-primary btn-sm"
+                                                    style={{ fontSize: '0.85rem' }}
                                                     onClick={() => openIsoJoints(row.drawing_id)}
                                                 >
                                                     Lihat Joint
                                                 </button>
                                             ) : (
-                                                <span className="pcm-cell-sub">-</span>
+                                                <span className="text-muted">-</span>
                                             )}
                                         </td>
                                     </tr>
@@ -589,50 +594,50 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
             {/* TAB 3: GABUNGAN PROJECT BANYAK ISO DIKUMPULKAN PER SPECS */}
             {view === 'specs' && (
                 <div className="pcm-card">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                        <span className="pcm-cell-sub">
-                            Gabungan seluruh Isometric pada project <strong>{project?.name || '-'}</strong>, dikumpulkan per specs material ({projectSpecsSummary.length} grup)
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <span className="text-muted">
+                            Gabungan seluruh Isometric pada project <strong className="text-dark">{project?.name || '-'}</strong>, dikumpulkan per specs material ({projectSpecsSummary.length} grup)
                         </span>
-                        <span className="fw-semibold small" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                        <span className="fw-bold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums', fontSize: '0.95rem' }}>
                             Total Project: {fmtDi(totalProjectSpecDi)} DI
                         </span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table pcm-table mb-0">
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th>Material</th>
-                                    <th>Specs &amp; Sch / Class</th>
-                                    <th>Ukuran</th>
-                                    <th>Dipakai di ISO</th>
-                                    <th>Qty</th>
-                                    <th>Total Dia-Inch</th>
+                                    <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Specs &amp; Sch / Class</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Ukuran</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Dipakai di ISO</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span></th>
+                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <tr><td colSpan="6"><span role="status">Memuat specs material project...</span></td></tr>
+                                    <tr><td colSpan="6" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}><span role="status">Memuat specs material project...</span></td></tr>
                                 ) : !projectSpecsSummary.length ? (
-                                    <tr><td colSpan="6">Belum ada specs material pada project ini.</td></tr>
+                                    <tr><td colSpan="6" className="py-4 text-center text-muted" style={{ fontSize: '0.975rem' }}>Belum ada specs material pada project ini.</td></tr>
                                 ) : projectSpecsSummary.map((r) => (
                                     <tr key={r.key}>
-                                        <td className="fw-medium">{r.component_type}</td>
+                                        <td className="ps-3 py-2 fw-semibold text-dark" style={{ fontSize: '1rem' }}>{r.component_type}</td>
                                         <td>
-                                            <div>{r.material_spec}</div>
+                                            <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>{r.material_spec}</div>
                                             {(r.rating_sch || r.material_class) && (
-                                                <div className="pcm-cell-sub">
+                                                <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                                     {[r.rating_sch, r.material_class].filter(Boolean).join(' · ')}
                                                 </div>
                                             )}
                                         </td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{r.size}</td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                            {r.isoCount > 0 ? `${r.isoCount} ISO` : <span className="pcm-cell-sub">BOM Project</span>}
+                                        <td className="fw-semibold text-dark" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '0.975rem' }}>{r.size}</td>
+                                        <td className="text-dark" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '0.975rem' }}>
+                                            {r.isoCount > 0 ? `${r.isoCount} ISO` : <span className="text-muted">BOM Project</span>}
                                         </td>
-                                        <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                        <td className="fw-semibold text-dark" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '0.975rem' }}>
                                             {r.qty > 0 ? `${fmtQty(r.qty)} ${r.unit}`.trim() : <span className="text-muted">Belum diisi</span>}
                                         </td>
-                                        <td className="fw-semibold" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                        <td className="fw-bold pcm-code text-dark" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontSize: '1rem' }}>
                                             {fmtDi(r.totalDi)} DI
                                         </td>
                                     </tr>

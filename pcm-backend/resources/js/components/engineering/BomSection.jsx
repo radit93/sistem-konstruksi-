@@ -1063,86 +1063,86 @@ export function BomSection({
             {/* Table */}
             {view === 'project' ? (
                 <div className="pcm-card">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
-                        <div className="small text-muted">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <div className="text-muted">
                             Project:{' '}
                             <span className="pcm-code fw-bold text-dark">
                                 {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
                             </span>
                             {' · Rekap total komponen seluruh Isometric Drawing'}
                         </div>
-                        <span className="pcm-cell-sub">{filteredProjectBom.length} komponen</span>
+                        <span className="text-muted fw-semibold">{filteredProjectBom.length} komponen</span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '920px' : '780px' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>Item</th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Size</th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Sch</th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>Class</th>
-                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>Specs</th>
-                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>Qty</th>
-                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}>Estimated Cost</th>}
+                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Item</span></th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Size</span></th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sch</span></th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Class</span></th>
+                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Specs</span></th>
+                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span></th>
+                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted">
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Memuat data Bill of Materials...
                                         </td>
                                     </tr>
                                 ) : filteredProjectBom.length === 0 ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted">
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Belum ada komponen BOM pada project ini.
                                         </td>
                                     </tr>
                                 ) : (
                                     filteredProjectBom.map((row) => (
                                         <tr key={row.key}>
-                                            <td className="ps-3">
-                                                <div className="fw-semibold text-dark">
+                                            <td className="ps-3 py-2">
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
                                                     {row.component_type || '-'}
                                                 </div>
                                             </td>
-                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                                 {row.size || '-'}
                                             </td>
-                                            <td className="text-center font-monospace small text-dark text-nowrap">
+                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                                 {row.rating_sch || <span className="text-muted">-</span>}
                                             </td>
-                                            <td className="text-center font-monospace small text-dark text-nowrap">
+                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                                 {row.class || <span className="text-muted">-</span>}
                                             </td>
                                             <td>
-                                                <div className="small fw-semibold text-dark">
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.material_spec || '-'}
                                                 </div>
                                             </td>
                                             <td className="text-start">
                                                 {row.totalQty > 0 && row.unit ? (
-                                                    <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                    <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
                                                         {Number(row.totalQty.toFixed(2))} {row.unit}
                                                     </div>
                                                 ) : (
-                                                    <span className="text-muted pcm-code small">Belum diisi</span>
+                                                    <span className="text-muted pcm-code" style={{ fontSize: '0.95rem' }}>Belum diisi</span>
                                                 )}
                                                 {row.pendingCount > 0 && (
-                                                    <div className="pcm-cell-sub small">
+                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                                         {row.pendingCount} drawing belum isi qty
                                                     </div>
                                                 )}
                                                 {row.totalWeight != null && (
-                                                    <div className="pcm-cell-sub small">
+                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                                         {row.totalWeight.toFixed(1)} kg
                                                     </div>
                                                 )}
                                             </td>
                                             {SHOW_ENGINEERING_COST && (
                                                 <td className="text-end">
-                                                    <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
+                                                    <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
                                                         {row.totalPrice ? formatRupiah(row.totalPrice) : '-'}
                                                     </div>
                                                 </td>
@@ -1157,61 +1157,61 @@ export function BomSection({
             ) : (
                 <div className="pcm-card">
                 {selectedDrawing && (
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light">
-                        <div className="small text-muted">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                        <div className="text-muted">
                             Isometric:{' '}
                             <span className="pcm-code fw-bold text-dark">{drawingLabel(selectedDrawing)}</span>
                             {selectedDrawing.line_no ? ` · ${selectedDrawing.line_no}` : ''}
                             {selectedDrawing.title ? ` — ${selectedDrawing.title}` : ''}
                         </div>
-                        <span className="pcm-cell-sub">{filteredBom.length} item</span>
+                        <span className="text-muted fw-semibold">{filteredBom.length} item</span>
                     </div>
                 )}
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '920px' : '780px' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>Item</th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>Size</th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>Sch</th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>Class</th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>Specs</th>
-                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>Qty</th>
-                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}>Estimated Cost</th>}
-                                {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}>Aksi</th>}
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Item</span></th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Size</span></th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sch</span></th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Class</span></th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Specs</span></th>
+                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span></th>
+                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Memuat data Bill of Materials...
                                     </td>
                                 </tr>
                             ) : !selectedDrawing ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Belum ada Isometric Drawing pada project ini.
                                     </td>
                                 </tr>
                             ) : filteredBom.length === 0 ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted">
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Belum ada item BOM untuk Isometric {drawingLabel(selectedDrawing)}.
                                     </td>
                                 </tr>
                             ) : (
                                 filteredBom.map((b) => (
                                     <tr key={b.id}>
-                                        <td className="ps-3">
-                                            <div className="fw-semibold text-dark">
+                                        <td className="ps-3 py-2">
+                                            <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
                                                 {b.component_type || b.description || '-'}
                                             </div>
                                             {b.needs_review && (
                                                 <div className="mt-0.5">
                                                     <span
                                                         className="pcm-chip fw-semibold border"
-                                                        style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.6875rem', padding: '0.12rem 0.45rem' }}
+                                                        style={{ backgroundColor: '#fef3c7', borderColor: '#fcd34d', color: '#92400e', fontSize: '0.75rem', padding: '0.15rem 0.5rem' }}
                                                         title="Kebutuhan ISO berubah setelah pengeluaran gudang"
                                                     >
                                                         Perlu tinjau
@@ -1219,17 +1219,17 @@ export function BomSection({
                                                 </div>
                                             )}
                                         </td>
-                                        <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                        <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                             {b.size || '-'}
                                         </td>
-                                        <td className="text-center font-monospace small text-dark text-nowrap">
+                                        <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                             {b.rating_sch || <span className="text-muted">-</span>}
                                         </td>
-                                        <td className="text-center font-monospace small text-dark text-nowrap">
+                                        <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
                                             {b.class || <span className="text-muted">-</span>}
                                         </td>
                                         <td>
-                                            <div className="small fw-semibold text-dark">
+                                            <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                 {b.material_spec || '-'}
                                             </div>
                                         </td>
@@ -1237,20 +1237,20 @@ export function BomSection({
                                             {(Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()) ? (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-primary btn-sm fw-semibold py-0 px-2"
-                                                    style={{ fontSize: '0.75rem' }}
+                                                    className="btn btn-primary btn-sm fw-semibold py-1 px-2"
+                                                    style={{ fontSize: '0.85rem' }}
                                                     onClick={() => handleOpenModal(b)}
                                                     disabled={!canEdit}
                                                 >
                                                     Isi Qty
                                                 </button>
                                             ) : (
-                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '0.875rem' }}>
+                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
                                                     {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
                                                 </div>
                                             )}
                                             {b.weight_kg != null && (
-                                                <div className="pcm-cell-sub small">
+                                                <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                                     {parseFloat(b.weight_kg).toFixed(1)} kg
                                                     {b.od_mm != null && b.wall_mm != null && ` (Ø${b.od_mm})`}
                                                 </div>
@@ -1258,11 +1258,11 @@ export function BomSection({
                                         </td>
                                         {SHOW_ENGINEERING_COST && (
                                             <td className="text-end">
-                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.875rem' }}>
+                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
                                                     {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
                                                 </div>
                                                 {b.unit_price > 0 && (
-                                                    <div className="pcm-cell-sub small">
+                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                                         @{formatRupiah(b.unit_price)}/{b.unit}
                                                     </div>
                                                 )}

@@ -454,7 +454,27 @@ export function EngineeringTab({
                 }
                 return '';
             };
-            const materials = drawingData.material_items ?? bom.map((b) => ({key:`bom-${b.id}`,bom_id:b.id,material_standard_id:b.material_standard_id,component_type:b.component_type,category:b.component_type,material_spec:b.material_spec,material_group:b.materialStandard?.material_group || b.material_standard?.material_group || '',size:b.size,schedule:b.rating_sch,class:b.class || findJointClass(b),qty:b.qty,unit:b.unit,spool_no:b.spool_no}));
+            const materials = drawingData.material_items ?? bom.map((b) => {
+                const matchedStd = (materialStandards || []).find((s) => String(s.id) === String(b.material_standard_id));
+                const rawGroup = b.materialStandard?.material_group || b.material_standard?.material_group || matchedStd?.material_group || '';
+                const specUpper = String(b.material_spec || '').toUpperCase();
+                const inferredGroup = rawGroup || ((specUpper.includes('304') || specUpper.includes('316') || specUpper.includes('A312') || specUpper.includes('A403') || specUpper.includes('A182 F3')) ? 'Stainless Steel' : 'Carbon Steel');
+                return {
+                    key: `bom-${b.id}`,
+                    bom_id: b.id,
+                    material_standard_id: b.material_standard_id,
+                    component_type: b.component_type || '',
+                    category: b.component_type || '',
+                    material_spec: b.material_spec || '',
+                    material_group: inferredGroup,
+                    size: b.size || '',
+                    schedule: b.rating_sch || '',
+                    class: b.class || findJointClass(b),
+                    qty: Number(b.qty) > 0 ? b.qty : '',
+                    unit: b.unit || '',
+                    spool_no: b.spool_no || '',
+                };
+            });
             if (requestId !== jointSheetRequest.current) return;
             setSheetReady(true);
             setIsoMaterials(materials);
@@ -474,7 +494,7 @@ export function EngineeringTab({
         } finally {
             if (requestId === jointSheetRequest.current) setJointRowsLoading(false);
         }
-    }, []);
+    }, [materialStandards]);
     const [drawingLoading, setDrawingLoading] = useState(false);
     const [drawingError, setDrawingError] = useState('');
     const [editingDrawing, setEditingDrawing] = useState(null);
@@ -1980,15 +2000,20 @@ export function EngineeringTab({
                                 />
                             </div>
 
-                            <div className="modal-footer d-flex justify-content-end gap-2">
-                                <button
-                                    type="submit"
-                                    className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
-                                    disabled={drawingLoading || jointRowsLoading || !sheetReady}
-                                >
-                                    {drawingLoading ? 'Menyimpan...' : (editingDrawing ? 'Simpan Perubahan Drawing' : 'Simpan Drawing')}
-                                </button>
+                            <div className="modal-footer d-flex flex-column align-items-stretch gap-2">
+                                {drawingError && (
+                                    <div className="alert alert-danger py-2 px-3 mb-0 small" role="alert">{drawingError}</div>
+                                )}
+                                <div className="d-flex justify-content-end gap-2">
+                                    <button
+                                        type="submit"
+                                        className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
+                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                        disabled={drawingLoading || jointRowsLoading || !sheetReady}
+                                    >
+                                        {drawingLoading ? 'Menyimpan...' : (editingDrawing ? 'Simpan Perubahan Drawing' : 'Simpan Drawing')}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>

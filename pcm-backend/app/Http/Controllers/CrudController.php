@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Admin\DepartmentController;
 use App\Models\BillOfMaterial;
 use App\Models\BudgetItem;
 use App\Models\DailyProgress;
@@ -50,9 +51,11 @@ use App\Services\MaterialRequirementService;
 use App\Services\NdtSamplingService;
 use App\Services\ProjectIsoExcelExport;
 use App\Services\ProjectIsoReport;
+use App\Services\TdiCalculator;
 use App\Services\WeldingMapExcelExport;
 use App\Support\MaterialText;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -68,6 +71,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * One generic controller for nine resources. Writes are gated by permission
@@ -2607,7 +2611,7 @@ class CrudController extends Controller
         $maps = $query->orderBy('drawing_id')->orderBy('spool_no')->orderBy('joint_no')->get();
         $sort = $filters['sort'] ?? 'iso';
         if ($sort === 'size_asc' || $sort === 'size_desc') {
-            $calc = app(\App\Services\TdiCalculator::class);
+            $calc = app(TdiCalculator::class);
             $dir = $sort === 'size_desc' ? -1 : 1;
             $maps = $maps->sort(function (WeldingMap $a, WeldingMap $b) use ($calc, $dir) {
                 $sizesA = $calc->parseSizes($a->size);
@@ -2707,10 +2711,10 @@ class CrudController extends Controller
             'materials.*.size' => ['required', 'string', 'max:32'],
             'materials.*.schedule' => ['nullable', 'string', 'max:32'],
             'materials.*.class' => ['nullable', 'string', 'max:32'],
-            'materials.*.material_group' => ['required', 'string', 'max:64'],
+            'materials.*.material_group' => ['nullable', 'string', 'max:64'],
             'materials.*.category' => ['nullable', 'string', 'max:64'],
             'materials.*.spool_no' => ['nullable', 'string', 'max:64'],
-            'materials.*.qty' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
+            'materials.*.qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'materials.*.unit' => ['nullable', 'string', 'max:32'],
             'joints.*.mat_a_item' => $text, 'joints.*.mat_a_group' => $text, 'joints.*.mat_a_category' => $text,
             'joints.*.mat_a_spec' => $text, 'joints.*.mat_a_size' => $text, 'joints.*.mat_a_sch' => $text, 'joints.*.mat_a_class' => $text,
@@ -2730,13 +2734,23 @@ class CrudController extends Controller
             $payload['materials'] = $drawing->material_items;
         }
         if (array_key_exists('materials', $payload)) {
+            $payload['materials'] = $this->normalizeMaterialGroups($payload['materials']);
             $this->assertMaterialClasses($payload['materials']);
             $rows = app(IsometricEngineeringService::class)->resolveMaterials($rows, $payload['materials']);
-            $tdiCalculator = app(\App\Services\TdiCalculator::class);
+            $tdiCalculator = app(TdiCalculator::class);
+            $existingMaps = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
             foreach ($rows as &$row) {
                 $sizes = array_values(array_unique(array_filter([$row['mat_a_size'] ?? null, $row['mat_b_size'] ?? null])));
                 $row['size'] = implode(' x ', $sizes);
-                $row['dia_inch'] = $tdiCalculator->calculateJointDiaInch($row);
+                $existingMap = isset($row['id']) ? $existingMaps->get((int) $row['id']) : null;
+                $existingJoint = $existingMap ? $this->jointOfWeldingMap($existingMap) : null;
+                $isLocked = $existingJoint && ($existingJoint->inspections()->exists() || $this->isJointIdentityLocked($existingJoint));
+                // Jangan memicu error perubahan size pada joint terkunci jika material/tipe tidak diubah user.
+                if ($isLocked && $this->weldingMapMaterialUnchanged($existingMap, $row)) {
+                    $row['dia_inch'] = $existingMap->dia_inch;
+                } else {
+                    $row['dia_inch'] = $tdiCalculator->calculateJointDiaInch($row);
+                }
             }
             unset($row);
         }
@@ -2950,7 +2964,7 @@ class CrudController extends Controller
                 continue;
             }
             if (! $row) {
-                if ($locked || ! $this->isJointUntouched($joint) || $joint->testPackages()->exists()) {
+                if ($locked || ! $this->isJointDeletable($joint)) {
                     throw ValidationException::withMessages([
                         'joints' => "Joint {$joint->spool_no} {$label} sudah dikerjakan di lapangan ({$joint->status}); tidak bisa dihapus dari drawing.",
                     ]);
@@ -3053,6 +3067,7 @@ class CrudController extends Controller
             'joint_id' => $joint?->id,
             'joint_status' => $joint?->status,
             'joint_locked' => $joint ? ($joint->inspections()->exists() || $this->isJointIdentityLocked($joint)) : false,
+            'joint_deletable' => ! $joint || $this->isJointDeletable($joint),
             'fit_date' => $date($joint?->fit_date),
             'weld_date' => $date($joint?->weld_date),
             'welding_process' => $joint?->welding_process,
@@ -5634,6 +5649,11 @@ class CrudController extends Controller
         }
 
         $projectId = $this->weldingMapProjectId($map);
+        $sharedInProject = $map->drawing_id && Drawing::query()
+            ->where('project_id', $projectId)
+            ->where('drawing_no', $map->iso_drawing_no)
+            ->whereKeyNot($map->drawing_id)
+            ->exists();
 
         return Joint::query()
             ->where('drawing_no', $map->iso_drawing_no)
@@ -5644,10 +5664,58 @@ class CrudController extends Controller
             // Sheet lain dengan nomor drawing sama punya joint sendiri.
             ->when($map->drawing_id, fn (Builder $query) => $query->where(fn (Builder $sheet) => $sheet
                 ->where('drawing_id', $map->drawing_id)
-                ->orWhereNull('drawing_id')))
+                ->when(! $sharedInProject, fn (Builder $legacy) => $legacy->orWhereNull('drawing_id'))))
             ->orderByRaw('drawing_id IS NULL')
             ->orderByRaw('project_id IS NULL')
             ->first();
+    }
+
+    /**
+     * Isi material_group kosong pada fallback BOM agar validasi tetap aman untuk data lama.
+     *
+     * @param  array<int, array<string, mixed>>  $materials
+     * @return array<int, array<string, mixed>>
+     */
+    private function normalizeMaterialGroups(array $materials): array
+    {
+        $stdIds = collect($materials)->pluck('material_standard_id')->filter()->unique()->all();
+        $stdGroups = $stdIds !== []
+            ? MaterialStandard::query()->whereIn('id', $stdIds)->pluck('material_group', 'id')
+            : collect();
+
+        foreach ($materials as $index => $material) {
+            if (trim((string) ($material['material_group'] ?? '')) !== '') {
+                continue;
+            }
+            $stdId = $material['material_standard_id'] ?? null;
+            $group = $stdId ? trim((string) ($stdGroups->get($stdId) ?? '')) : '';
+            if ($group === '') {
+                $spec = strtoupper((string) ($material['material_spec'] ?? ''));
+                $group = (str_contains($spec, '304') || str_contains($spec, '316') || str_contains($spec, 'A312') || str_contains($spec, 'A403') || str_contains($spec, 'A182 F3'))
+                    ? 'Stainless Steel'
+                    : 'Carbon Steel';
+            }
+            $materials[$index]['material_group'] = $group;
+        }
+
+        return $materials;
+    }
+
+    /**
+     * Cek apakah spesifikasi material dan tipe joint pada baris tidak berubah dari welding map tersimpan.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function weldingMapMaterialUnchanged(WeldingMap $map, array $row): bool
+    {
+        $fields = ['joint_type', 'mat_a_item', 'mat_a_spec', 'mat_a_size', 'mat_b_item', 'mat_b_spec', 'mat_b_size'];
+        foreach ($fields as $field) {
+            if (trim((string) ($map->{$field} ?? '')) !== trim((string) ($row[$field] ?? ''))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Baris welding map lain yang menunjuk joint yang sama. */
@@ -5777,6 +5845,17 @@ class CrudController extends Controller
     }
 
     /**
+     * Joint masih boleh dihapus Engineering selama belum di-weld (maksimal FITUP_OK),
+     * belum punya inspeksi, dan belum masuk test package.
+     */
+    private function isJointDeletable(Joint $joint): bool
+    {
+        return in_array($joint->status, ['PLANNED', 'RECEIVED', 'ISSUED', 'FITUP_OK'], true)
+            && ! $joint->inspections()->exists()
+            && ! $joint->testPackages()->exists();
+    }
+
+    /**
      * Joint yang sudah TESTED atau berada di paket yang mulai diuji adalah
      * rekaman uji tekan: identitasnya tidak boleh berubah lagi.
      */
@@ -5837,7 +5916,7 @@ class CrudController extends Controller
             return;
         }
 
-        if (! $this->isJointUntouched($joint) || $joint->inspections()->exists() || $joint->testPackages()->exists()) {
+        if (! $this->isJointDeletable($joint)) {
             throw ValidationException::withMessages([
                 'joint_no' => "Joint {$map->joint_no} sudah dikerjakan di lapangan ({$joint->status}); welding map-nya tidak bisa dihapus.",
             ]);
@@ -6693,7 +6772,7 @@ class CrudController extends Controller
         $unwrap = static function ($result) {
             if ($result instanceof JsonResponse) {
                 $data = $result->getData(true);
-            } elseif ($result instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+            } elseif ($result instanceof LengthAwarePaginator) {
                 $data = $result->items();
             } elseif ($result instanceof Collection) {
                 $data = $result->values()->all();
@@ -6711,7 +6790,7 @@ class CrudController extends Controller
         $safe = static function (callable $fn, $fallback = []) use ($unwrap) {
             try {
                 return $unwrap($fn());
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            } catch (HttpExceptionInterface $e) {
                 if ($e->getStatusCode() === 403) {
                     return $fallback;
                 }
@@ -6724,7 +6803,7 @@ class CrudController extends Controller
 
         $payload = [
             'me' => $unwrap(app(AuthController::class)->me($request)),
-            'departments' => $isSuper ? $unwrap(app(\App\Http\Controllers\Admin\DepartmentController::class)->index()) : [],
+            'departments' => $isSuper ? $unwrap(app(DepartmentController::class)->index()) : [],
             'overview' => $safe(fn () => $this->overview($request), null),
             'drawings' => $canViewDrawings ? $safe(fn () => $this->index($request, 'drawings')) : [],
             'joints' => $hasAny('joint.view', 'joint.write', 'inspection.view', 'inspection.write', 'testpackage.view', 'testpackage.write', 'stock.view')

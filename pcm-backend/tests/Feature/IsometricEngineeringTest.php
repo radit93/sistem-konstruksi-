@@ -121,4 +121,59 @@ class IsometricEngineeringTest extends TestCase
             DB::rollBack();
         }
     }
+
+    public function test_deleting_joint_succeeds_with_bom_fallback_zero_qty_and_empty_material_group(): void
+    {
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create(['role' => 'superadmin']), 'sanctum');
+            $project = Project::create(['name' => 'BOM Fallback Delete']);
+            $drawing = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'ISO-BOM-FALLBACK', 'sheet' => 'Sheet 3 of 9']);
+            $bom = BillOfMaterial::create([
+                'project_id' => $project->id,
+                'drawing_id' => $drawing->id,
+                'component_type' => 'Flange SO RF',
+                'material_spec' => 'ASTM A105',
+                'size' => '3"',
+                'qty' => 0,
+                'unit' => 'pcs',
+            ]);
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $fallbackMaterial = [
+                'key' => "bom-{$bom->id}",
+                'bom_id' => $bom->id,
+                'component_type' => 'Flange SO RF',
+                'material_spec' => 'ASTM A105',
+                'size' => '3"',
+                'material_group' => '',
+                'qty' => 0,
+                'unit' => 'pcs',
+            ];
+            $joint1 = [
+                'spool_no' => 'SP-01', 'joint_no' => 'J-01', 'joint_type' => 'THD',
+                'location' => 'Field', 'mat_a_key' => $fallbackMaterial['key'], 'mat_b_key' => '',
+            ];
+            $joint2 = [
+                'spool_no' => 'SP-01', 'joint_no' => 'J-02', 'joint_type' => 'BW',
+                'location' => 'Field', 'mat_a_key' => $fallbackMaterial['key'], 'mat_b_key' => $fallbackMaterial['key'],
+            ];
+
+            $saved = $this->putJson($url, ['materials' => [$fallbackMaterial], 'joints' => [$joint1, $joint2]])
+                ->assertOk()
+                ->assertJsonCount(2)
+                ->json();
+
+            // Hapus J-02 sementara BOM fallback masih punya qty=0 dan material_group kosong.
+            $remaining = $saved[0];
+            $remaining['mat_a_key'] = $fallbackMaterial['key'];
+            $remaining['mat_b_key'] = '';
+            $this->putJson($url, ['materials' => [$fallbackMaterial], 'joints' => [$remaining]])
+                ->assertOk()
+                ->assertJsonCount(1)
+                ->assertJsonPath('0.joint_no', 'J-01');
+        } finally {
+            DB::rollBack();
+        }
+    }
 }

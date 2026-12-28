@@ -881,7 +881,17 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                             Insert Joint
                         </button>
                     )}
-                    <button type="button" className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none" onClick={remove} disabled={row.joint_locked} title={row.joint_locked ? 'Joint sudah diinspeksi atau diuji' : 'Hapus joint ini'}>
+                    <button
+                        type="button"
+                        className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none"
+                        onClick={remove}
+                        disabled={row.joint_locked || row.joint_deletable === false}
+                        title={row.joint_locked
+                            ? 'Joint sudah diinspeksi atau diuji'
+                            : (row.joint_deletable === false
+                                ? `Joint sudah dikerjakan di lapangan (${row.joint_status}); tidak bisa dihapus`
+                                : 'Hapus joint ini')}
+                    >
                         Hapus
                     </button>
                 </div>

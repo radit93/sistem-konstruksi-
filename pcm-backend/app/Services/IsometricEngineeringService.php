@@ -44,6 +44,11 @@ class IsometricEngineeringService
         foreach ($rows as $i => &$row) {
             foreach (['a', 'b'] as $side) {
                 $key = $row["mat_{$side}_key"] ?? null;
+                $item = trim((string) ($row["mat_{$side}_item"] ?? ''));
+                $spec = trim((string) ($row["mat_{$side}_spec"] ?? ''));
+                if (($key === null || $key === '') && $item === '' && $spec === '') {
+                    continue;
+                }
                 $material = $key ? $byKey->get($key) : null;
                 if (! $material) {
                     throw ValidationException::withMessages(["joints.{$i}.mat_{$side}_key" => 'Pilih material dari daftar material Isometric ini.']);

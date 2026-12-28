@@ -304,6 +304,42 @@ class DrawingJointSheetTest extends TestCase
         });
     }
 
+    public function test_joint_deletable_flag_reflects_pre_weld_status_and_allows_deleting_fitup_ok(): void
+    {
+        $this->rolledBack(function () {
+            $drawing = $this->makeDrawing();
+            $this->actAs('engineer');
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $saved = $this->putJson($url, ['joints' => [
+                $this->row('SP-01', 'J-01'),
+                $this->row('SP-01', 'J-02'),
+                $this->row('SP-01', 'J-03'),
+            ]])->assertOk()->json();
+
+            Joint::query()->whereKey($saved[0]['joint_id'])->update(['status' => 'FITUP_OK']);
+            Joint::query()->whereKey($saved[1]['joint_id'])->update(['status' => 'WELDED', 'welder' => 'W-JS1']);
+            Joint::query()->whereKey($saved[2]['joint_id'])->update(['status' => 'WELDED', 'welder' => 'W-JS1']);
+            Inspection::create(['joint_id' => $saved[2]['joint_id'], 'kind' => 'VISUAL', 'result' => 'PASS', 'insp_date' => '2026-12-03']);
+
+            $rows = $this->getJson($url)->assertOk()->json();
+            $this->assertFalse($rows[0]['joint_locked']);
+            $this->assertTrue($rows[0]['joint_deletable']);
+            $this->assertFalse($rows[1]['joint_locked']);
+            $this->assertFalse($rows[1]['joint_deletable']);
+            $this->assertTrue($rows[2]['joint_locked']);
+            $this->assertFalse($rows[2]['joint_deletable']);
+
+            // J-01 (FITUP_OK, belum di-weld) bisa dihapus; J-02 (WELDED tanpa inspeksi) tetap ditolak.
+            $this->putJson($url, ['joints' => [$rows[1], $rows[2]]])
+                ->assertOk()
+                ->assertJsonCount(2);
+            $this->putJson($url, ['joints' => [$rows[2]]])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('joint_no');
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>

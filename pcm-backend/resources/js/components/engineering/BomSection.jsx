@@ -221,37 +221,6 @@ const compareSizeValues = (aSize, bSize) => (
     || naturalCompare(aSize, bSize)
 );
 
-const sortBomRows = (rows, sortState, getIsoText) => {
-    if (!sortState || sortState.key === 'default') return rows;
-    const factor = sortState.dir === 'desc' ? -1 : 1;
-    return [...rows].sort((a, b) => {
-        let cmp = 0;
-        if (sortState.key === 'isometric') {
-            cmp = naturalCompare(getIsoText(a), getIsoText(b));
-        } else if (sortState.key === 'item') {
-            cmp = naturalCompare(a.component_type || a.description, b.component_type || b.description);
-        } else if (sortState.key === 'size') {
-            cmp = compareSizeValues(a.size, b.size);
-        } else if (sortState.key === 'sch') {
-            cmp = naturalCompare(a.rating_sch, b.rating_sch);
-        } else if (sortState.key === 'class') {
-            cmp = naturalCompare(a.class, b.class);
-        } else if (sortState.key === 'specs') {
-            cmp = naturalCompare(a.material_spec, b.material_spec);
-        } else if (sortState.key === 'qty') {
-            const qa = parseFloat(a.totalQty ?? a.qty) || 0;
-            const qb = parseFloat(b.totalQty ?? b.qty) || 0;
-            cmp = (qa - qb) || naturalCompare(normalizeUnitCode(a.unit), normalizeUnitCode(b.unit));
-        }
-        if (cmp !== 0) return cmp * factor;
-        return (
-            naturalCompare(a.component_type || a.description, b.component_type || b.description)
-            || compareSizeValues(a.size, b.size)
-            || naturalCompare(a.rating_sch, b.rating_sch)
-        );
-    });
-};
-
 const summarizeQtyTotals = (rows, isProjectView) => {
     const byUnit = new Map();
     let totalWeight = null;
@@ -294,14 +263,9 @@ const summarizeQtyTotals = (rows, isProjectView) => {
 function ColumnFilterHeader({
     label,
     colKey,
-    sortKey,
-    sortState,
-    onSetSort,
     filterValue,
     onChangeFilter,
     options = [],
-    ascLabel = 'Urutkan A → Z',
-    descLabel = 'Urutkan Z → A',
     openMenuKey,
     setOpenMenuKey,
 }) {
@@ -311,15 +275,13 @@ function ColumnFilterHeader({
     const [rect, setRect] = useState(null);
 
     const isOpen = openMenuKey === colKey;
-    const isSorted = sortState.key === sortKey;
     const isFiltered = options.length > 0 && filterValue !== 'ALL';
-    const isActive = isSorted || isFiltered;
 
     const positionMenu = useCallback(() => {
         const el = btnRef.current;
         if (!el) return;
         const r = el.getBoundingClientRect();
-        const width = 236;
+        const width = 232;
         const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
         const spaceBelow = window.innerHeight - r.bottom;
         const openUp = spaceBelow < 240 && r.top > 240;
@@ -361,39 +323,40 @@ function ColumnFilterHeader({
         return options.filter((o) => String(o).toLowerCase().includes(q));
     }, [options, menuQuery]);
 
-    const indicator = isSorted ? (sortState.dir === 'asc' ? '▲' : '▼') : '▾';
-
     return (
         <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '0.95rem', fontWeight: 700 }}>
             <span>{label}</span>
-            <button
-                ref={btnRef}
-                type="button"
-                onClick={() => setOpenMenuKey(isOpen ? null : colKey)}
-                aria-label={`Filter & Sort ${label}`}
-                aria-expanded={isOpen}
-                aria-haspopup="menu"
-                title={isFiltered ? `${label}: ${filterValue}` : `Filter & urutkan ${label}`}
-                style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 20,
-                    height: 20,
-                    padding: 0,
-                    margin: 0,
-                    borderRadius: 4,
-                    border: `1px solid ${isActive ? '#1e3a8a' : '#cbd5e1'}`,
-                    background: isActive ? '#1e3a8a' : '#ffffff',
-                    color: isActive ? '#ffffff' : '#475569',
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
-                    lineHeight: 1,
-                    cursor: 'pointer',
-                }}
-            >
-                {indicator}
-            </button>
+            {options.length > 0 && (
+                <button
+                    ref={btnRef}
+                    type="button"
+                    onClick={() => setOpenMenuKey(isOpen ? null : colKey)}
+                    aria-label={`Filter ${label}`}
+                    aria-expanded={isOpen}
+                    aria-haspopup="menu"
+                    title={isFiltered ? `Filter aktif: ${filterValue}` : `Filter ${label}`}
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 22,
+                        height: 22,
+                        padding: 0,
+                        margin: 0,
+                        borderRadius: 5,
+                        border: `1px solid ${isFiltered ? '#1e3a8a' : (isOpen ? '#94a3b8' : '#e2e8f0')}`,
+                        background: isFiltered ? '#1e3a8a' : (isOpen ? '#f1f5f9' : '#ffffff'),
+                        color: isFiltered ? '#ffffff' : '#64748b',
+                        lineHeight: 1,
+                        cursor: 'pointer',
+                        transition: 'background-color .15s ease, border-color .15s ease, color .15s ease',
+                    }}
+                >
+                    <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">
+                        <path d="M1.5 2.5A.5.5 0 0 1 2 2h12a.5.5 0 0 1 .39.812L10 8.2V13a.5.5 0 0 1-.276.447l-2.5 1.25A.5.5 0 0 1 6.5 14.25V8.2L1.61 2.812A.5.5 0 0 1 1.5 2.5z" />
+                    </svg>
+                </button>
+            )}
             {isOpen && rect && createPortal(
                 <div
                     ref={menuRef}
@@ -408,141 +371,120 @@ function ColumnFilterHeader({
                         background: '#ffffff',
                         border: '1px solid #cbd5e1',
                         borderRadius: 8,
-                        boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
-                        padding: '6px',
+                        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+                        padding: '8px',
                         fontFamily: 'inherit',
                         fontSize: '0.85rem',
                         color: '#0f172a',
                         textAlign: 'left',
                     }}
                 >
-                    <div className="d-flex flex-column gap-1 pb-1">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onSetSort(isSorted && sortState.dir === 'asc' ? { key: 'default', dir: 'asc' } : { key: sortKey, dir: 'asc' });
-                                setOpenMenuKey(null);
-                            }}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                width: '100%',
-                                padding: '6px 8px',
-                                border: 0,
-                                borderRadius: 5,
-                                background: isSorted && sortState.dir === 'asc' ? '#eff6ff' : 'transparent',
-                                color: isSorted && sortState.dir === 'asc' ? '#1e3a8a' : '#0f172a',
-                                fontWeight: isSorted && sortState.dir === 'asc' ? 700 : 500,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                            }}
-                        >
-                            <span>↑ {ascLabel}</span>
-                            {isSorted && sortState.dir === 'asc' && <span>✓</span>}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onSetSort(isSorted && sortState.dir === 'desc' ? { key: 'default', dir: 'asc' } : { key: sortKey, dir: 'desc' });
-                                setOpenMenuKey(null);
-                            }}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                width: '100%',
-                                padding: '6px 8px',
-                                border: 0,
-                                borderRadius: 5,
-                                background: isSorted && sortState.dir === 'desc' ? '#eff6ff' : 'transparent',
-                                color: isSorted && sortState.dir === 'desc' ? '#1e3a8a' : '#0f172a',
-                                fontWeight: isSorted && sortState.dir === 'desc' ? 700 : 500,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                            }}
-                        >
-                            <span>↓ {descLabel}</span>
-                            {isSorted && sortState.dir === 'desc' && <span>✓</span>}
-                        </button>
+                    <div className="d-flex align-items-center justify-content-between px-1 pb-2 mb-1" style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569' }}>
+                            Filter {label}
+                        </span>
+                        {isFiltered && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onChangeFilter('ALL');
+                                    setOpenMenuKey(null);
+                                }}
+                                style={{
+                                    padding: 0,
+                                    border: 0,
+                                    background: 'transparent',
+                                    color: '#1e3a8a',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                Reset
+                            </button>
+                        )}
                     </div>
-                    {options.length > 0 && (
-                        <>
-                            <div style={{ borderTop: '1px solid #e2e8f0', margin: '4px 0 6px' }} />
-                            {options.length > 5 && (
-                                <div className="mb-1">
-                                    <input
-                                        type="text"
-                                        className="form-control form-control-sm"
-                                        placeholder={`Cari ${label}...`}
-                                        value={menuQuery}
-                                        onChange={(e) => setMenuQuery(e.target.value)}
-                                        autoFocus
-                                    />
-                                </div>
+                    {options.length > 5 && (
+                        <div className="mb-2">
+                            <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder={`Cari ${label}...`}
+                                value={menuQuery}
+                                onChange={(e) => setMenuQuery(e.target.value)}
+                                autoFocus
+                            />
+                        </div>
+                    )}
+                    <div style={{ maxHeight: 220, overflowY: 'auto' }} className="d-flex flex-column gap-1">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onChangeFilter('ALL');
+                                setOpenMenuKey(null);
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                width: '100%',
+                                padding: '6px 8px',
+                                border: 0,
+                                borderRadius: 6,
+                                background: filterValue === 'ALL' ? '#eff6ff' : 'transparent',
+                                color: filterValue === 'ALL' ? '#1e3a8a' : '#0f172a',
+                                fontWeight: filterValue === 'ALL' ? 700 : 500,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                            }}
+                        >
+                            <span>Semua {label}</span>
+                            {filterValue === 'ALL' && (
+                                <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                                    <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
+                                </svg>
                             )}
-                            <div style={{ maxHeight: 210, overflowY: 'auto' }} className="d-flex flex-column gap-1">
+                        </button>
+                        {visibleOptions.length === 0 ? (
+                            <div className="text-muted px-2 py-2 text-center" style={{ fontSize: '0.8rem' }}>
+                                Tidak ada pilihan cocok
+                            </div>
+                        ) : visibleOptions.map((opt) => {
+                            const selected = filterValue === opt;
+                            return (
                                 <button
+                                    key={opt}
                                     type="button"
                                     onClick={() => {
-                                        onChangeFilter('ALL');
+                                        onChangeFilter(opt);
                                         setOpenMenuKey(null);
                                     }}
                                     style={{
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'space-between',
+                                        gap: 8,
                                         width: '100%',
-                                        padding: '5px 8px',
+                                        padding: '6px 8px',
                                         border: 0,
-                                        borderRadius: 5,
-                                        background: filterValue === 'ALL' ? '#eff6ff' : 'transparent',
-                                        color: filterValue === 'ALL' ? '#1e3a8a' : '#0f172a',
-                                        fontWeight: filterValue === 'ALL' ? 700 : 500,
+                                        borderRadius: 6,
+                                        background: selected ? '#eff6ff' : 'transparent',
+                                        color: selected ? '#1e3a8a' : '#0f172a',
+                                        fontWeight: selected ? 700 : 500,
                                         cursor: 'pointer',
                                         textAlign: 'left',
                                     }}
                                 >
-                                    <span>Semua {label}</span>
-                                    {filterValue === 'ALL' && <span>✓</span>}
+                                    <span className="text-truncate">{opt}</span>
+                                    {selected && (
+                                        <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" className="flex-shrink-0" aria-hidden="true">
+                                            <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
+                                        </svg>
+                                    )}
                                 </button>
-                                {visibleOptions.length === 0 ? (
-                                    <div className="text-muted px-2 py-1" style={{ fontSize: '0.8rem' }}>
-                                        Tidak ada hasil
-                                    </div>
-                                ) : visibleOptions.map((opt) => {
-                                    const selected = filterValue === opt;
-                                    return (
-                                        <button
-                                            key={opt}
-                                            type="button"
-                                            onClick={() => {
-                                                onChangeFilter(opt);
-                                                setOpenMenuKey(null);
-                                            }}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                width: '100%',
-                                                padding: '5px 8px',
-                                                border: 0,
-                                                borderRadius: 5,
-                                                background: selected ? '#eff6ff' : 'transparent',
-                                                color: selected ? '#1e3a8a' : '#0f172a',
-                                                fontWeight: selected ? 700 : 500,
-                                                cursor: 'pointer',
-                                                textAlign: 'left',
-                                            }}
-                                        >
-                                            <span className="text-truncate">{opt}</span>
-                                            {selected && <span>✓</span>}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </>
-                    )}
+                            );
+                        })}
+                    </div>
                 </div>,
                 document.body
             )}
@@ -610,7 +552,6 @@ export function BomSection({
     const [filterSch, setFilterSch] = useState('ALL');
     const [filterClass, setFilterClass] = useState('ALL');
     const [filterSpecs, setFilterSpecs] = useState('ALL');
-    const [sortState, setSortState] = useState({ key: 'default', dir: 'asc' });
     const [openHeaderMenu, setOpenHeaderMenu] = useState(null);
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
@@ -686,7 +627,7 @@ export function BomSection({
         setFilterSch('ALL');
         setFilterClass('ALL');
         setFilterSpecs('ALL');
-        setSortState({ key: 'default', dir: 'asc' });
+        setOpenHeaderMenu(null);
     }, [activeProjectId]);
 
     useEffect(() => {
@@ -948,7 +889,7 @@ export function BomSection({
 
     const filteredProjectBom = useMemo(() => {
         const q = search.trim().toLowerCase();
-        const filtered = projectBomRows.filter((b) => {
+        return projectBomRows.filter((b) => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
             const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
             const matchSch = filterSch === 'ALL' || String(b.rating_sch || '').trim() === filterSch;
@@ -963,12 +904,11 @@ export function BomSection({
                 || (b.isometricSummary || '').toLowerCase().includes(q);
             return matchType && matchSize && matchSch && matchClass && matchSpecs && matchSearch;
         });
-        return sortBomRows(filtered, sortState, (row) => row.isometricSortKey || row.isometricSummary || '');
-    }, [projectBomRows, search, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
+    }, [projectBomRows, search, filterType, filterSize, filterSch, filterClass, filterSpecs]);
 
     const filteredBom = useMemo(() => {
         const q = search.trim().toLowerCase();
-        const filtered = isoBom.filter((b) => {
+        return isoBom.filter((b) => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
             const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
             const matchSch = filterSch === 'ALL' || String(b.rating_sch || '').trim() === filterSch;
@@ -986,8 +926,7 @@ export function BomSection({
                 || (b.tag_number || '').toLowerCase().includes(q);
             return matchType && matchSize && matchSch && matchClass && matchSpecs && matchSearch;
         });
-        return sortBomRows(filtered, sortState, (row) => row._isoLabel || '');
-    }, [isoBom, search, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
+    }, [isoBom, search, filterType, filterSize, filterSch, filterClass, filterSpecs]);
 
     const projectQtyTotals = useMemo(
         () => summarizeQtyTotals(filteredProjectBom, true),
@@ -999,16 +938,18 @@ export function BomSection({
         [filteredBom]
     );
 
-    const hasActiveFilterOrSort = (
-        Boolean(search.trim())
-        || filterDrawing !== 'ALL'
-        || filterType !== 'ALL'
-        || filterSize !== 'ALL'
-        || filterSch !== 'ALL'
-        || filterClass !== 'ALL'
-        || filterSpecs !== 'ALL'
-        || sortState.key !== 'default'
-    );
+    const activeFilterChips = useMemo(() => {
+        const chips = [];
+        if (selectedDrawing) chips.push({ key: 'drawing', label: `Isometric: ${drawingLabel(selectedDrawing)}`, clear: () => setFilterDrawing('ALL') });
+        if (filterType !== 'ALL') chips.push({ key: 'item', label: `Item: ${filterType}`, clear: () => setFilterType('ALL') });
+        if (filterSize !== 'ALL') chips.push({ key: 'size', label: `Size: ${filterSize}`, clear: () => setFilterSize('ALL') });
+        if (filterSch !== 'ALL') chips.push({ key: 'sch', label: `Sch: ${filterSch}`, clear: () => setFilterSch('ALL') });
+        if (filterClass !== 'ALL') chips.push({ key: 'class', label: `Class: ${filterClass}`, clear: () => setFilterClass('ALL') });
+        if (filterSpecs !== 'ALL') chips.push({ key: 'specs', label: `Specs: ${filterSpecs}`, clear: () => setFilterSpecs('ALL') });
+        return chips;
+    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs]);
+
+    const hasActiveFilters = Boolean(search.trim()) || activeFilterChips.length > 0;
 
     const resetAllFilters = () => {
         setSearch('');
@@ -1018,7 +959,7 @@ export function BomSection({
         setFilterSch('ALL');
         setFilterClass('ALL');
         setFilterSpecs('ALL');
-        setSortState({ key: 'default', dir: 'asc' });
+        setOpenHeaderMenu(null);
     };
 
     const activeFilterLabel = useMemo(() => {
@@ -1029,20 +970,8 @@ export function BomSection({
         if (filterSch !== 'ALL') parts.push(filterSch);
         if (filterClass !== 'ALL') parts.push(filterClass);
         if (filterSpecs !== 'ALL') parts.push(filterSpecs);
-        if (sortState.key !== 'default') {
-            const labels = {
-                isometric: 'Isometric',
-                item: 'Item',
-                size: 'Size',
-                sch: 'Sch',
-                class: 'Class',
-                specs: 'Specs',
-                qty: 'Qty',
-            };
-            parts.push(`Sort ${labels[sortState.key] || sortState.key} ${sortState.dir === 'asc' ? '↑' : '↓'}`);
-        }
         return parts.join(' · ');
-    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
+    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs]);
 
     const activeProjectObj = useMemo(() => {
         const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
@@ -1057,11 +986,10 @@ export function BomSection({
                 return;
             }
             const headers = [
-                'Isometric', 'Item', 'Size', 'Sch', 'Class', 'Specs', 'Total Qty', 'Unit', 'Jumlah Drawing', 'Weight (kg)',
+                'Item', 'Size', 'Sch', 'Class', 'Specs', 'Total Qty', 'Unit', 'Jumlah Drawing', 'Weight (kg)',
                 ...(SHOW_ENGINEERING_COST ? ['Total Amount (IDR)'] : []),
             ];
             const rows = filteredProjectBom.map((b) => [
-                `"${(b.isometricSummary || '').replace(/"/g, '""')}"`,
                 `"${(b.component_type || '').replace(/"/g, '""')}"`,
                 `"${b.size || ''}"`,
                 b.rating_sch || '',
@@ -1415,7 +1343,7 @@ export function BomSection({
                             onClick={() => {
                                 if (view === 'project') {
                                     setView('iso');
-                                    setSortState({ key: 'default', dir: 'asc' });
+                                    setOpenHeaderMenu(null);
                                     return;
                                 }
                                 const drawing = selectedDrawing || (drawingOptions.length === 1 ? drawingOptions[0] : null);
@@ -1444,7 +1372,7 @@ export function BomSection({
                             setFilterSch('ALL');
                             setFilterClass('ALL');
                             setFilterSpecs('ALL');
-                            setSortState({ key: 'default', dir: 'asc' });
+                            setOpenHeaderMenu(null);
                         }}
                     >
                         Rekap BOM Project ({projectBomRows.length})
@@ -1461,7 +1389,7 @@ export function BomSection({
                             setFilterSch('ALL');
                             setFilterClass('ALL');
                             setFilterSpecs('ALL');
-                            setSortState({ key: 'default', dir: 'asc' });
+                            setOpenHeaderMenu(null);
                         }}
                     >
                         BOM per Isometric ({isoBom.length})
@@ -1569,62 +1497,71 @@ export function BomSection({
                         </option>
                     ))}
                 </PcmSelect>
-                {hasActiveFilterOrSort && (
+                {hasActiveFilters && (
                     <button
                         type="button"
                         className="btn btn-outline-secondary btn-sm fw-semibold"
                         onClick={resetAllFilters}
-                        title="Reset semua filter dan urutan"
+                        title="Reset semua filter"
                     >
                         Reset
                     </button>
                 )}
             </div>
 
+            {activeFilterChips.length > 0 && (
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    {activeFilterChips.map((chip) => (
+                        <button
+                            key={chip.key}
+                            type="button"
+                            onClick={chip.clear}
+                            title="Klik untuk hapus filter ini"
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '4px 10px',
+                                borderRadius: 999,
+                                border: '1px solid #bfdbfe',
+                                background: '#eff6ff',
+                                color: '#1e3a8a',
+                                fontSize: '0.8rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            <span>{chip.label}</span>
+                            <span aria-hidden="true" style={{ fontWeight: 700, opacity: 0.75 }}>×</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+
             {/* Table */}
             {view === 'project' ? (
                 <div className="pcm-card">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
-                        <div className="text-muted">
-                            Project:{' '}
-                            <span className="fw-bold text-dark">
-                                {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
-                            </span>
-                            {selectedDrawing ? ` · Isometric ${drawingLabel(selectedDrawing)}` : ' · Rekap total komponen seluruh Isometric Drawing'}
-                        </div>
-                        <div className="d-flex flex-wrap align-items-center gap-2 text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                            <span>{filteredProjectBom.length} komponen</span>
-                            {projectQtyTotals.unitTotals.length > 0 && (
-                                <span>
-                                    · Total QTY:{' '}
-                                    <strong className="text-dark">
-                                        {projectQtyTotals.unitTotals.map((t) => `${fmtBomNum(t.qty)} ${t.unit}`).join(' · ')}
-                                    </strong>
-                                </span>
-                            )}
-                        </div>
-                    </div>
                     <div className="table-responsive">
                         <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
                                     <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>
-                                        <ColumnFilterHeader label="Item" colKey="p-item" sortKey="item" sortState={sortState} onSetSort={setSortState} filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <ColumnFilterHeader label="Item" colKey="p-item" filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                        <ColumnFilterHeader label="Size" colKey="p-size" sortKey="size" sortState={sortState} onSetSort={setSortState} filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} ascLabel="Kecil → Besar" descLabel="Besar → Kecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <ColumnFilterHeader label="Size" colKey="p-size" filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
-                                        <ColumnFilterHeader label="Sch" colKey="p-sch" sortKey="sch" sortState={sortState} onSetSort={setSortState} filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <ColumnFilterHeader label="Sch" colKey="p-sch" filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>
-                                        <ColumnFilterHeader label="Class" colKey="p-class" sortKey="class" sortState={sortState} onSetSort={setSortState} filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <ColumnFilterHeader label="Class" colKey="p-class" filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>
-                                        <ColumnFilterHeader label="Specs" colKey="p-specs" sortKey="specs" sortState={sortState} onSetSort={setSortState} filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <ColumnFilterHeader label="Specs" colKey="p-specs" filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>
-                                        <ColumnFilterHeader label="Qty" colKey="p-qty" sortKey="qty" sortState={sortState} onSetSort={setSortState} ascLabel="Terkecil → Terbesar" descLabel="Terbesar → Terkecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                        <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span>
                                     </th>
                                     {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
@@ -1736,58 +1673,27 @@ export function BomSection({
                 </div>
             ) : (
                 <div className="pcm-card">
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
-                    <div className="text-muted">
-                        {selectedDrawing ? (
-                            <>
-                                Isometric:{' '}
-                                <span className="fw-bold text-dark">{drawingLabel(selectedDrawing)}</span>
-                                {selectedDrawing.line_no ? ` · ${selectedDrawing.line_no}` : ''}
-                                {selectedDrawing.title ? ` — ${selectedDrawing.title}` : ''}
-                            </>
-                        ) : (
-                            <>
-                                Project:{' '}
-                                <span className="fw-bold text-dark">
-                                    {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
-                                </span>
-                                {' · Detail BOM seluruh Isometric Drawing'}
-                            </>
-                        )}
-                    </div>
-                    <div className="d-flex flex-wrap align-items-center gap-2 text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                        <span>{filteredBom.length} item</span>
-                        {isoQtyTotals.unitTotals.length > 0 && (
-                            <span>
-                                · Total QTY:{' '}
-                                <strong className="text-dark">
-                                    {isoQtyTotals.unitTotals.map((t) => `${fmtBomNum(t.qty)} ${t.unit}`).join(' · ')}
-                                </strong>
-                            </span>
-                        )}
-                    </div>
-                </div>
                 <div className="table-responsive">
                     <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                         <thead>
                             <tr>
                                 <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>
-                                    <ColumnFilterHeader label="Item" colKey="i-item" sortKey="item" sortState={sortState} onSetSort={setSortState} filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <ColumnFilterHeader label="Item" colKey="i-item" filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
-                                    <ColumnFilterHeader label="Size" colKey="i-size" sortKey="size" sortState={sortState} onSetSort={setSortState} filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} ascLabel="Kecil → Besar" descLabel="Besar → Kecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <ColumnFilterHeader label="Size" colKey="i-size" filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                    <ColumnFilterHeader label="Sch" colKey="i-sch" sortKey="sch" sortState={sortState} onSetSort={setSortState} filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <ColumnFilterHeader label="Sch" colKey="i-sch" filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
-                                    <ColumnFilterHeader label="Class" colKey="i-class" sortKey="class" sortState={sortState} onSetSort={setSortState} filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <ColumnFilterHeader label="Class" colKey="i-class" filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>
-                                    <ColumnFilterHeader label="Specs" colKey="i-specs" sortKey="specs" sortState={sortState} onSetSort={setSortState} filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <ColumnFilterHeader label="Specs" colKey="i-specs" filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>
-                                    <ColumnFilterHeader label="Qty" colKey="i-qty" sortKey="qty" sortState={sortState} onSetSort={setSortState} ascLabel="Terkecil → Terbesar" descLabel="Terbesar → Terkecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
+                                    <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span>
                                 </th>
                                 {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}

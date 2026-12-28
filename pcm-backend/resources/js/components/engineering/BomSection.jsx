@@ -281,7 +281,7 @@ function ColumnFilterHeader({
         const el = btnRef.current;
         if (!el) return;
         const r = el.getBoundingClientRect();
-        const width = 232;
+        const width = 236;
         const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
         const spaceBelow = window.innerHeight - r.bottom;
         const openUp = spaceBelow < 240 && r.top > 240;
@@ -323,44 +323,46 @@ function ColumnFilterHeader({
         return options.filter((o) => String(o).toLowerCase().includes(q));
     }, [options, menuQuery]);
 
+    if (options.length === 0) {
+        return <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>{label}</span>;
+    }
+
     return (
-        <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '0.95rem', fontWeight: 700 }}>
-            <span>{label}</span>
-            {options.length > 0 && (
-                <button
-                    ref={btnRef}
-                    type="button"
-                    onClick={() => setOpenMenuKey(isOpen ? null : colKey)}
-                    aria-label={`Filter ${label}`}
-                    aria-expanded={isOpen}
-                    aria-haspopup="menu"
-                    title={isFiltered ? `Filter aktif: ${filterValue}` : `Filter ${label}`}
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: 22,
-                        height: 22,
-                        padding: 0,
-                        margin: 0,
-                        borderRadius: 5,
-                        border: `1px solid ${isFiltered ? '#1e3a8a' : (isOpen ? '#94a3b8' : '#e2e8f0')}`,
-                        background: isFiltered ? '#1e3a8a' : (isOpen ? '#f1f5f9' : '#ffffff'),
-                        color: isFiltered ? '#ffffff' : '#64748b',
-                        lineHeight: 1,
-                        cursor: 'pointer',
-                        transition: 'background-color .15s ease, border-color .15s ease, color .15s ease',
-                    }}
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                className={`pcm-th-filter-btn${isFiltered ? ' is-active' : ''}${isOpen ? ' is-open' : ''}`}
+                onClick={() => setOpenMenuKey(isOpen ? null : colKey)}
+                aria-label={`Filter ${label}`}
+                aria-expanded={isOpen}
+                aria-haspopup="menu"
+                title={isFiltered ? `Filter aktif: ${filterValue}` : `Filter ${label}`}
+            >
+                <span>{label}</span>
+                {isFiltered && <span className="pcm-th-filter-dot" aria-hidden="true" />}
+                <svg
+                    className="pcm-th-filter-icon"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                 >
-                    <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">
-                        <path d="M1.5 2.5A.5.5 0 0 1 2 2h12a.5.5 0 0 1 .39.812L10 8.2V13a.5.5 0 0 1-.276.447l-2.5 1.25A.5.5 0 0 1 6.5 14.25V8.2L1.61 2.812A.5.5 0 0 1 1.5 2.5z" />
-                    </svg>
-                </button>
-            )}
+                    <path d="M2.5 4.25h11" />
+                    <path d="M4.5 8h7" />
+                    <path d="M6.5 11.75h3" />
+                </svg>
+            </button>
             {isOpen && rect && createPortal(
                 <div
                     ref={menuRef}
                     role="menu"
+                    className="pcm-th-filter-menu"
                     style={{
                         position: 'fixed',
                         top: rect.top,
@@ -368,15 +370,6 @@ function ColumnFilterHeader({
                         left: rect.left,
                         width: rect.width,
                         zIndex: 2000,
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 8,
-                        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
-                        padding: '8px',
-                        fontFamily: 'inherit',
-                        fontSize: '0.85rem',
-                        color: '#0f172a',
-                        textAlign: 'left',
                     }}
                 >
                     <div className="d-flex align-items-center justify-content-between px-1 pb-2 mb-1" style={{ borderBottom: '1px solid #e2e8f0' }}>
@@ -386,18 +379,10 @@ function ColumnFilterHeader({
                         {isFiltered && (
                             <button
                                 type="button"
+                                className="pcm-th-filter-reset"
                                 onClick={() => {
                                     onChangeFilter('ALL');
                                     setOpenMenuKey(null);
-                                }}
-                                style={{
-                                    padding: 0,
-                                    border: 0,
-                                    background: 'transparent',
-                                    color: '#1e3a8a',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
                                 }}
                             >
                                 Reset
@@ -419,23 +404,10 @@ function ColumnFilterHeader({
                     <div style={{ maxHeight: 220, overflowY: 'auto' }} className="d-flex flex-column gap-1">
                         <button
                             type="button"
+                            className={`pcm-th-filter-opt${filterValue === 'ALL' ? ' is-selected' : ''}`}
                             onClick={() => {
                                 onChangeFilter('ALL');
                                 setOpenMenuKey(null);
-                            }}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                width: '100%',
-                                padding: '6px 8px',
-                                border: 0,
-                                borderRadius: 6,
-                                background: filterValue === 'ALL' ? '#eff6ff' : 'transparent',
-                                color: filterValue === 'ALL' ? '#1e3a8a' : '#0f172a',
-                                fontWeight: filterValue === 'ALL' ? 700 : 500,
-                                cursor: 'pointer',
-                                textAlign: 'left',
                             }}
                         >
                             <span>Semua {label}</span>
@@ -455,24 +427,10 @@ function ColumnFilterHeader({
                                 <button
                                     key={opt}
                                     type="button"
+                                    className={`pcm-th-filter-opt${selected ? ' is-selected' : ''}`}
                                     onClick={() => {
                                         onChangeFilter(opt);
                                         setOpenMenuKey(null);
-                                    }}
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 8,
-                                        width: '100%',
-                                        padding: '6px 8px',
-                                        border: 0,
-                                        borderRadius: 6,
-                                        background: selected ? '#eff6ff' : 'transparent',
-                                        color: selected ? '#1e3a8a' : '#0f172a',
-                                        fontWeight: selected ? 700 : 500,
-                                        cursor: 'pointer',
-                                        textAlign: 'left',
                                     }}
                                 >
                                     <span className="text-truncate">{opt}</span>
@@ -488,7 +446,7 @@ function ColumnFilterHeader({
                 </div>,
                 document.body
             )}
-        </span>
+        </>
     );
 }
 

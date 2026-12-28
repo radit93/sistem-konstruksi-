@@ -570,6 +570,11 @@ function JointIsoMaterialSelector({
         return [...isoOpts, ...masterOpts];
     }, [isoMaterials, materialStandards]);
 
+    const normalizeGroupValue = (raw) => {
+        const clean = String(raw || '').trim();
+        return !clean || /^(n\/a|na|-)$/i.test(clean) ? '' : clean;
+    };
+
     const applyIsoItemToJoint = (m) => {
         if (!m) return;
         update({
@@ -580,7 +585,7 @@ function JointIsoMaterialSelector({
             [key('size')]: m.size || '',
             [key('sch')]: m.schedule || '',
             [key('class')]: hasClassItem(m.component_type) ? (m.class || '') : '',
-            [key('group')]: m.material_group || '',
+            [key('group')]: normalizeGroupValue(m.material_group),
             [key('category')]: m.category || m.component_type || '',
         });
     };
@@ -596,7 +601,7 @@ function JointIsoMaterialSelector({
             [key('item')]: std.category || '',
             [key('category')]: std.category || '',
             [key('spec')]: std.specification || std.code || '',
-            [key('group')]: std.material_group || 'Carbon Steel',
+            [key('group')]: normalizeGroupValue(std.material_group) || 'Carbon Steel',
             [key('size')]: row[key('size')] || '',
             [key('sch')]: autoSchedule || (std.schedule && std.schedule !== 'N/A' ? std.schedule : ''),
             [key('class')]: autoClass || '',

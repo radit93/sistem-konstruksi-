@@ -65,22 +65,34 @@ class TdiCalculatorTest extends TestCase
     {
         $calc = new TdiCalculator;
 
-        // Reducer 3" & 2" -> Large + Small = 5 DI (bukan max = 3)
-        $this->assertEquals(5.0, $calc->calculateJointDiaInch([
-            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
-            'mat_b_item' => 'Reducer Concentric', 'mat_b_size' => '2"',
+        // Reducer 4"x3" + Pipe 4" -> sambungan pada sisi 4" = 4 DI
+        $this->assertEquals(4.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Reducer Concentric', 'mat_a_size' => '4" x 3"',
+            'mat_b_item' => 'Pipe', 'mat_b_size' => '4"',
         ]));
 
-        // Reducer dengan ukuran sama -> 2 x NPS = 6 DI
+        // Elbow 3" + Reducer 4"x3" -> sambungan pada sisi 3" = 3 DI
+        $this->assertEquals(3.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Elbow 90 LR', 'mat_a_size' => '3"',
+            'mat_b_item' => 'Reducer Concentric', 'mat_b_size' => '4" x 3"',
+        ]));
+
+        // Flange 2" + Reducer 3" (ukuran reducer ditulis tunggal) -> ikut sisi flange 2" = 2 DI
+        $this->assertEquals(2.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Flange SO RF', 'mat_a_size' => '2"',
+            'mat_b_item' => 'Reducer Concentric', 'mat_b_size' => '3"',
+        ]));
+
+        // Tee Reducer 6"x3" + Pipe 6" -> sambungan run 6" = 6 DI (bukan 2x6+3 = 15 DI)
         $this->assertEquals(6.0, $calc->calculateJointDiaInch([
-            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
-            'mat_b_item' => 'Reducer Eccentric', 'mat_b_size' => '3"',
+            'mat_a_item' => 'Pipe', 'mat_a_size' => '6"',
+            'mat_b_item' => 'Tee Reducer', 'mat_b_size' => '6" x 3"',
         ]));
 
-        // Tee Reducer 3" & 2" -> (2 x 3) + 2 = 8 DI
-        $this->assertEquals(8.0, $calc->calculateJointDiaInch([
-            'mat_a_item' => 'Pipe', 'mat_a_size' => '3"',
-            'mat_b_item' => 'Tee Reducer', 'mat_b_size' => '2"',
+        // Tee Reducer 6"x3" + Pipe 3" -> sambungan branch 3" = 3 DI
+        $this->assertEquals(3.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Tee Reducer', 'mat_a_size' => '6" x 3"',
+            'mat_b_item' => 'Pipe', 'mat_b_size' => '3"',
         ]));
 
         // Weldolet 6" header & 2" branch -> 1 x Branch = 2 DI

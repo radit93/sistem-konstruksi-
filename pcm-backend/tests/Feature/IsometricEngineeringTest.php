@@ -176,4 +176,45 @@ class IsometricEngineeringTest extends TestCase
             DB::rollBack();
         }
     }
+
+    public function test_tee_reducer_and_na_material_group_compute_per_joint_di_without_multiplying(): void
+    {
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create(['role' => 'superadmin']), 'sanctum');
+            SystemParameter::query()->firstOrCreate(
+                ['category' => 'flange_class', 'name' => 'Class 150'],
+                ['code' => 'CL150-TR', 'is_active' => true]
+            );
+            $project = Project::create(['name' => 'Tee Reducer Per Joint DI']);
+            $drawing = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'ISO-TR-05', 'sheet' => 'Sheet 5 of 9']);
+            $url = "/api/drawings/{$drawing->id}/joint-sheet";
+
+            $materials = [
+                ['key' => 'p6', 'component_type' => 'Pipe', 'material_spec' => 'ASTM A106 Gr. B', 'size' => '6"', 'schedule' => 'Sch 40', 'material_group' => 'Carbon Steel', 'qty' => 6, 'unit' => 'meter'],
+                ['key' => 'p3', 'component_type' => 'Pipe', 'material_spec' => 'ASTM A106 Gr. B', 'size' => '3"', 'schedule' => 'Sch 40', 'material_group' => 'Carbon Steel', 'qty' => 3, 'unit' => 'meter'],
+                ['key' => 'tr', 'component_type' => 'Tee Reducer', 'material_spec' => 'ASTM A234 WPB', 'size' => '6" x 3"', 'schedule' => 'Sch 40', 'material_group' => 'Carbon Steel', 'qty' => 1, 'unit' => 'pcs'],
+                ['key' => 'fl', 'component_type' => 'Flange SO RF', 'material_spec' => 'ASTM A105', 'size' => '6"', 'class' => 'Class 150', 'material_group' => 'N/A', 'qty' => 1, 'unit' => 'pcs'],
+            ];
+            $joints = [
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-02', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'tr'],
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-09', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'tr', 'mat_b_key' => 'p3'],
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-08', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'fl'],
+            ];
+
+            $saved = $this->putJson($url, ['materials' => $materials, 'joints' => $joints])
+                ->assertOk()
+                ->assertJsonCount(3)
+                ->json();
+
+            $byNo = collect($saved)->keyBy('joint_no');
+            $this->assertEquals(6.0, (float) $byNo['J-02']['dia_inch']);
+            $this->assertEquals(3.0, (float) $byNo['J-09']['dia_inch']);
+            $this->assertEquals(6.0, (float) $byNo['J-08']['dia_inch']);
+            $this->assertSame('Carbon Steel', $byNo['J-08']['mat_b_group']);
+            $this->assertEquals(15.0, (float) $drawing->fresh()->total_dia_inch);
+        } finally {
+            DB::rollBack();
+        }
+    }
 }

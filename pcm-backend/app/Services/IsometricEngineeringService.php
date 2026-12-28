@@ -18,7 +18,10 @@ class IsometricEngineeringService
         $groups = [];
         foreach ($maps as $map) {
             $location = $map['location'] ?? 'Shop';
-            $material = trim((string) ($map['mat_a_group'] ?? '')) ?: 'Belum ditentukan';
+            $cleanGroup = fn ($raw): string => in_array(strtoupper(trim((string) $raw)), ['', 'N/A', 'NA', '-'], true)
+                ? ''
+                : trim((string) $raw);
+            $material = $cleanGroup($map['mat_a_group'] ?? '') ?: $cleanGroup($map['mat_b_group'] ?? '') ?: 'Belum ditentukan';
             $code = 'ISO-'.substr(sha1($location.'|'.$material), 0, 12);
             $groups[$code] ??= ['item_code' => $code, 'work_scope' => $location.' ('.$material.')', 'material_group' => $material, 'dia_inch_total' => 0.0, 'joints_count' => 0, 'spools' => []];
             $groups[$code]['dia_inch_total'] += (float) ($map['dia_inch'] ?? 0);

@@ -62,9 +62,15 @@ const inferMaterialGroup = (rawSpec, materialStandards = []) => {
     return spec;
 };
 
+const cleanGroupName = (raw) => {
+    const val = String(raw || '').trim();
+    if (!val || /^(n\/a|na|-)$/i.test(val)) return '';
+    return val;
+};
+
 const resolveMaterialLabel = (row, drawing = null, materialStandards = []) => {
-    const a = String(row?.mat_a_group || '').trim() || inferMaterialGroup(row?.mat_a_spec, materialStandards);
-    const b = String(row?.mat_b_group || '').trim() || inferMaterialGroup(row?.mat_b_spec, materialStandards);
+    const a = cleanGroupName(row?.mat_a_group) || inferMaterialGroup(row?.mat_a_spec, materialStandards);
+    const b = cleanGroupName(row?.mat_b_group) || inferMaterialGroup(row?.mat_b_spec, materialStandards);
     if (a && b && a.toLowerCase() !== b.toLowerCase()) return `${a} / ${b}`;
     const resolved = a || b || inferMaterialGroup(drawing?.material_spec || row?.drawing?.material_spec, materialStandards);
     return resolved || 'Belum ditentukan';

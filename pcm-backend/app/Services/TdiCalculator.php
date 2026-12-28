@@ -271,11 +271,13 @@ class TdiCalculator
     /**
      * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mat_a vs mat_b).
      *
-     * - Reducer dengan 2 ukuran berbeda (mis. 3" & 2"): Large + Small = 5 DI (bukan max = 3").
-     * - Reducer dengan 1 ukuran (keduanya sama): 2 × NPS.
-     * - Tee Reducer dengan 2 ukuran berbeda: (2 × Run) + Branch.
-     * - Weldolet dengan 2 ukuran berbeda (header vs branch): 1 × Branch (ukuran terkecil).
-     * - Sambungan standar (Pipe, Elbow, Flange, dll.): ukuran NPS joint (1 × NPS agar tidak double-count).
+     * Setiap baris Welding Map adalah SATU titik sambungan las:
+     * - Weldolet / Branch-olet: 1 × ukuran branch (ukuran terkecil jika header × branch).
+     * - Sambungan fitting multi-port (Tee Reducer, Reducer, Tee, dll.) dengan komponen lain:
+     *   ambil ukuran port yang bersinggungan antara mat_a dan mat_b (mis. Pipe 6" + Tee Reducer 6"×3" = 6 DI;
+     *   Tee Reducer 6"×3" + Pipe 3" = 3 DI; Elbow 3" + Reducer 4"×3" = 3 DI), bukan menjumlah seluruh ujung fitting.
+     * - Jika salah satu sisi adalah Reducer/Tee dengan ukuran tunggal berbeda (mis. Flange 2" + Reducer 3"):
+     *   ambil ukuran komponen non-reducer/single-port (2 DI).
      *
      * @param  array<string, mixed>  $row
      */
@@ -295,23 +297,32 @@ class TdiCalculator
         $min = min($allSizes);
         $distinctDifferent = abs($max - $min) > 0.0001;
 
-        $combinedText = strtolower(trim(implode(' ', [
-            (string) ($row['mat_a_category'] ?? ''),
-            (string) ($row['mat_a_item'] ?? ''),
-            (string) ($row['mat_b_category'] ?? ''),
-            (string) ($row['mat_b_item'] ?? ''),
-        ])));
-
-        if (str_contains($combinedText, 'tee reducer') || str_contains($combinedText, 'reducing tee') || str_contains($combinedText, 'teered')) {
-            return round($distinctDifferent ? ((2 * $max) + $min) : $max, 2);
-        }
-
-        if (str_contains($combinedText, 'reducer')) {
-            return round($distinctDifferent ? ($max + $min) : (2 * $max), 2);
-        }
+        $textA = strtolower(trim((string) ($row['mat_a_category'] ?? '').' '.(string) ($row['mat_a_item'] ?? '')));
+        $textB = strtolower(trim((string) ($row['mat_b_category'] ?? '').' '.(string) ($row['mat_b_item'] ?? '')));
+        $combinedText = trim($textA.' '.$textB);
 
         if (preg_match('/\b(weldolet|sockolet|threadolet|elbolet|olet|branch\s*olet)\b/', $combinedText)) {
             return round($distinctDifferent ? $min : $max, 2);
+        }
+
+        if (count($sizesA) > 0 && count($sizesB) > 0) {
+            $common = [];
+            foreach ($sizesA as $sa) {
+                foreach ($sizesB as $sb) {
+                    if (abs($sa - $sb) <= 0.0001) {
+                        $common[] = $sa;
+                    }
+                }
+            }
+            if (count($common) > 0) {
+                return round(max($common), 2);
+            }
+
+            $isMultiA = (bool) preg_match('/\b(reducer|tee)\b/', $textA);
+            $isMultiB = (bool) preg_match('/\b(reducer|tee)\b/', $textB);
+            if ($isMultiA !== $isMultiB) {
+                return round(max($isMultiA ? $sizesB : $sizesA), 2);
+            }
         }
 
         return round($max, 2);

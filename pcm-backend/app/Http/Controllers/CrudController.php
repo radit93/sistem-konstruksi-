@@ -5685,11 +5685,15 @@ class CrudController extends Controller
             : collect();
 
         foreach ($materials as $index => $material) {
-            if (trim((string) ($material['material_group'] ?? '')) !== '') {
+            $currentGroup = trim((string) ($material['material_group'] ?? ''));
+            if ($currentGroup !== '' && ! in_array(strtoupper($currentGroup), ['N/A', 'NA', '-'], true)) {
                 continue;
             }
             $stdId = $material['material_standard_id'] ?? null;
             $group = $stdId ? trim((string) ($stdGroups->get($stdId) ?? '')) : '';
+            if (in_array(strtoupper($group), ['N/A', 'NA', '-'], true)) {
+                $group = '';
+            }
             if ($group === '') {
                 $spec = strtoupper((string) ($material['material_spec'] ?? ''));
                 $group = (str_contains($spec, '304') || str_contains($spec, '316') || str_contains($spec, 'A312') || str_contains($spec, 'A403') || str_contains($spec, 'A182 F3'))

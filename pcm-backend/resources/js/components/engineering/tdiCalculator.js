@@ -119,33 +119,35 @@ export const calculateMaterialTdi = (item) => {
  * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mirror TdiCalculator::calculateJointDiaInch).
  */
 export const calculateJointDiaInch = (row = {}) => {
-    const allSizes = [
-        ...parseSizes(row.mat_a_size),
-        ...parseSizes(row.mat_b_size),
-    ];
-    const pool = allSizes.length ? allSizes : parseSizes(row.size);
+    const sizesA = parseSizes(row.mat_a_size);
+    const sizesB = parseSizes(row.mat_b_size);
+    const pool = sizesA.length || sizesB.length ? [...sizesA, ...sizesB] : parseSizes(row.size);
     if (!pool.length) return 0;
 
     const max = Math.max(...pool);
     const min = Math.min(...pool);
     const distinctDifferent = Math.abs(max - min) > 0.0001;
 
-    const combinedText = [
-        row.mat_a_category || '',
-        row.mat_a_item || '',
-        row.mat_b_category || '',
-        row.mat_b_item || '',
-    ].join(' ').toLowerCase();
+    const textA = `${row.mat_a_category || ''} ${row.mat_a_item || ''}`.toLowerCase().trim();
+    const textB = `${row.mat_b_category || ''} ${row.mat_b_item || ''}`.toLowerCase().trim();
+    const combinedText = `${textA} ${textB}`.trim();
 
-    if (combinedText.includes('tee reducer') || combinedText.includes('reducing tee') || combinedText.includes('teered')) {
-        return Math.round((distinctDifferent ? ((2 * max) + min) : max) * 100) / 100;
-    }
-    if (combinedText.includes('reducer')) {
-        return Math.round((distinctDifferent ? (max + min) : (2 * max)) * 100) / 100;
-    }
     if (/\b(weldolet|sockolet|threadolet|elbolet|olet|branch\s*olet)\b/.test(combinedText)) {
         return Math.round((distinctDifferent ? min : max) * 100) / 100;
     }
+
+    if (sizesA.length && sizesB.length) {
+        const common = sizesA.filter((sa) => sizesB.some((sb) => Math.abs(sa - sb) <= 0.0001));
+        if (common.length) {
+            return Math.round(Math.max(...common) * 100) / 100;
+        }
+        const isMultiA = /\b(reducer|tee)\b/.test(textA);
+        const isMultiB = /\b(reducer|tee)\b/.test(textB);
+        if (isMultiA !== isMultiB) {
+            return Math.round(Math.max(...(isMultiA ? sizesB : sizesA)) * 100) / 100;
+        }
+    }
+
     return Math.round(max * 100) / 100;
 };
 

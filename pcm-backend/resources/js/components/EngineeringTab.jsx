@@ -1174,7 +1174,7 @@ export function EngineeringTab({
                             <span className="pcm-state__icon"><IconFile size="lg" /></span>
                             <h2 className="pcm-state__title">Belum ada project terdaftar</h2>
                             <p className="pcm-state__text">
-                                Projects are created and managed via Project Manager or Admin modules.
+                                Projects are created and managed via Admin or Progress Control modules.
                             </p>
                         </div>
                     )}

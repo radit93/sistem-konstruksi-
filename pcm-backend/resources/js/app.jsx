@@ -39,7 +39,7 @@ const TabLoadingFallback = () => (
 // Pemetaan role pengguna ke tab awal saat pertama login (Global Dashboard belum bisa dibuka)
 const ROLE_DEFAULT_TABS = {
     superadmin: 'overview',
-    project_manager: 'overview',
+    project_manager: 'pm_charts',
     engineer: 'engineering',
     material: 'material',
     fabrication: 'construction',
@@ -826,7 +826,7 @@ function App() {
                             onReload={(message) => reloadWithToast(typeof message === 'string' && message ? message : 'Data HSE diperbarui')}
                         />
                     )}
-                    {['pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report'].includes(activeTab) && (
+                    {['pm_charts', 'pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report'].includes(activeTab) && (
                         <ProjectManagerTab
                             currentSection={activeTab}
                             projects={projects}
@@ -837,10 +837,13 @@ function App() {
                             drawings={drawings}
                             scopes={scopes}
                             joints={joints}
+                            inspections={inspections}
+                            testPackages={testPackages}
+                            hseHazards={hseHazards}
                             stockMoves={stockMoves}
                             overview={overview}
                             user={user}
-                            onReload={() => reloadWithToast('Data Project Management diperbarui')}
+                            onReload={() => reloadWithToast('Data Progress Control diperbarui')}
                         />
                     )}
                     {['project', 'users', 'roles', 'access', 'departments', 'parameters'].includes(activeTab) && (

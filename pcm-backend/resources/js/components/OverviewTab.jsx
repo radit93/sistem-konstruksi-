@@ -371,7 +371,7 @@ export function OverviewTab({
         qaqc: 'inspection.view',
         testpackage: 'testpackage.view',
         hse_hazard: 'hse.hazard.report',
-        pm_scurve: 'scope.view'
+        pm_charts: 'scope.view'
     };
     const canOpen = (tab) =>
         Boolean(user?.is_superadmin) || (user?.permissions || []).includes(modulePerms[tab]);
@@ -385,7 +385,7 @@ export function OverviewTab({
         { tab: 'qaqc', icon: <IconSearch size="sm" />, title: 'QA-QC Inspection', count: `${inspectionTotal} laporan` },
         { tab: 'testpackage', icon: <IconFlask size="sm" />, title: 'Test Package', count: `${tpTotal} paket` },
         { tab: 'hse_hazard', icon: <IconSafety size="sm" />, title: 'HSE', count: `${hseHazards.open || 0} hazard terbuka` },
-        { tab: 'pm_scurve', icon: <IconChart size="sm" />, title: 'Project Manager', count: `${scopeList.length} scope` }
+        { tab: 'pm_charts', icon: <IconChart size="sm" />, title: 'Progress Control', count: `${scopeList.length} scope` }
     ];
 
     const seesAllDepartments = Boolean(user?.is_superadmin) || user?.role === 'project_manager';

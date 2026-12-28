@@ -22,7 +22,7 @@ class AccessCatalog
     public static function departments(): array
     {
         return [
-            ['code' => 'PMO',  'name' => 'Project Management', 'sort' => 10],
+            ['code' => 'PMO',  'name' => 'Progress Control',   'sort' => 10],
             ['code' => 'ENG',  'name' => 'Engineering',        'sort' => 20],
             ['code' => 'MAT',  'name' => 'Material Control',   'sort' => 30],
             ['code' => 'CONS', 'name' => 'Fabrication',        'sort' => 40],
@@ -35,7 +35,7 @@ class AccessCatalog
     {
         return [
             ['code' => 'superadmin',      'name' => 'Super Admin',      'level' => 100, 'description' => 'Mengatur seluruh sistem dan semua departemen'],
-            ['code' => 'project_manager', 'name' => 'Project Manager',  'level' => 80,  'description' => 'Admin proyek: mengawasi semua project dan mengelola BOQ, budget, progres, milestone, dan persetujuan HSE'],
+            ['code' => 'project_manager', 'name' => 'Progress Control',  'level' => 80,  'description' => 'Pemantau seluruh progres proyek dan pengendalian pekerjaan lintas departemen berbasis grafik (read-only)'],
             ['code' => 'engineer',        'name' => 'Engineer',         'level' => 60,  'description' => 'Register isometrik dan folder proyek'],
             ['code' => 'material',        'name' => 'Material Control', 'level' => 50,  'description' => 'Stok pipa, heat number, mutasi gudang'],
             ['code' => 'fabrication',     'name' => 'Fabrication',      'level' => 50,  'description' => 'Fit-up, pengelasan, dan erection'],
@@ -125,16 +125,22 @@ class AccessCatalog
         $readAdmin = ['project.view', 'user.view', 'role.view', 'access.view'];
 
         return [
-            // Pengawas: lihat semua project, semua departemen, dan semua role (hanya baca),
-            // plus menulis kontrak/BOQ, budget, milestone, S-Curve, dan progres harian di modul PMO.
-            'project_manager' => array_merge($readAdmin, [
+            // Pemantau lintas departemen (read-only): melihat seluruh proyek, grafik
+            // progres, Kurva S, budget, milestone, laporan, serta data semua departemen.
+            'project_manager' => [
                 'dashboard.view',
-                'scope.view', 'scope.write', 'progress.write', 'report.view',
-                'milestone.view', 'milestone.write',
-                'drawing.view', 'stock.view', 'material_inspection.view',
-                'joint.view', 'inspection.view', 'testpackage.view', 'hse.view',
-                'hse.approve', 'hse.hazard.report',
-            ]),
+                'project.view',
+                'scope.view',
+                'milestone.view',
+                'report.view',
+                'drawing.view',
+                'stock.view',
+                'material_inspection.view',
+                'joint.view',
+                'inspection.view',
+                'testpackage.view',
+                'hse.view',
+            ],
 
             // Engineer membuka folder proyek dan mengunggah drawing.
             'engineer' => [

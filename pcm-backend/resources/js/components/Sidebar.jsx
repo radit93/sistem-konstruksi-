@@ -16,6 +16,7 @@ export const OPERATIONAL_MENU_IDS = [
     'bom',
     'material_standard',
     'document_control',
+    'pm_charts',
     'pm_projects',
     'pm_scurve',
     'pm_budget',
@@ -54,6 +55,7 @@ export const OPERATIONAL_MENU_IDS = [
 // Modul yang dimiliki tiap departemen.
 export const DEPARTMENT_MENUS = {
     PMO: [
+        'pm_charts',
         'pm_projects',
         'pm_scurve',
         'pm_budget',
@@ -438,45 +440,52 @@ export const ROLE_SIDEBAR_MENUS = [
         ]
     },
     {
+        id: 'pm_charts',
+        label: 'Dashboard Grafik',
+        perm: 'scope.view',
+        group: 'Progress Control',
+        desc: 'Pemantauan Grafik Progres Semua Pekerjaan'
+    },
+    {
         id: 'pm_projects',
         label: 'Project List',
         perm: 'scope.view',
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Daftar Proyek Kontrak & Pemilihan Job Aktif'
     },
     {
         id: 'pm_scurve',
-        label: 'Grafik',
+        label: 'Kurva S & Milestone',
         perm: 'scope.view',
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Kurva S Mingguan & Deviasi Jadwal'
     },
     {
         id: 'pm_budget',
         label: 'Budget vs Actual',
         perm: 'scope.view',
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Direct & Indirect Cost Control'
     },
     {
         id: 'pm_daily',
         label: 'Daily Progress Log',
         perm: 'scope.view',
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Jurnal Harian & Akumulasi Kontrak'
     },
     {
         id: 'pm_milestone',
         label: 'Project Milestone',
         anyOf: ['milestone.view', 'scope.view'],
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Phase Gates & Hold Point Sign-off'
     },
     {
         id: 'report',
         label: 'Laporan',
         perm: 'report.view',
-        group: 'Project Management',
+        group: 'Progress Control',
         desc: 'Export CSV & Lembar Pengesahan'
     },
     {
@@ -629,19 +638,15 @@ export function Sidebar({
 
         displayedMenus = [...baseMenus, ...opMenus];
     } else if (user?.role === 'project_manager') {
-        // Prioritaskan menu inti Project Management tepat di bawah Global Dashboard,
-        // lalu Administrasi dan Pengawasan Departemen (Read-Only) di bawahnya.
+        // Progress Control berfokus pada pemantauan grafik, progres lintas pekerjaan,
+        // Kurva S, milestone, budget, dan laporan tanpa menumpuk menu input departemen lain.
         const pmOrder = [
             'overview',
-            'pm_projects', 'pm_scurve', 'pm_budget', 'pm_daily', 'pm_milestone', 'report',
-            'project', 'users', 'roles', 'access',
+            'pm_charts', 'pm_projects', 'pm_scurve', 'pm_milestone', 'pm_daily', 'pm_budget', 'report',
         ];
-        const pmMenus = pmOrder
+        displayedMenus = pmOrder
             .map((id) => displayedMenus.find((m) => m.id === id))
             .filter(Boolean);
-        const pmSet = new Set(pmOrder);
-        const oversightMenus = displayedMenus.filter((m) => !pmSet.has(m.id));
-        displayedMenus = [...pmMenus, ...oversightMenus];
     }
 
     // Scroll otomatis jika daftar menu melebihi tinggi layar.

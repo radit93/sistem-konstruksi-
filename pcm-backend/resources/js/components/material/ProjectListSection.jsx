@@ -179,7 +179,7 @@ export function ProjectListSection({
                     <span className="pcm-state__icon"><IconFolder /></span>
                     <h2 className="pcm-state__title">Belum ada project</h2>
                     <p className="pcm-state__text">
-                        Buat folder project baru di modul Project List (Engineering) atau Project Manager.
+                        Buat folder project baru di modul Project List (Engineering) atau Admin.
                     </p>
                 </div>
             )}

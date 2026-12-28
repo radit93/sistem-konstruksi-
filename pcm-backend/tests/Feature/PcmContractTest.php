@@ -206,21 +206,31 @@ class PcmContractTest extends TestCase
         MaterialStoring::where('item_code', 'MAT-TEST-01')->delete();
     }
 
-    public function test_project_manager_writes_milestone_and_budget(): void
+    public function test_progress_control_is_readonly_for_milestone_and_budget(): void
     {
         $pm = $this->token('project_manager');
 
-        // Test milestone write
+        // Progress Control (read-only) ditolak menulis milestone maupun budget item
+        $this->postJson('/api/project-milestones', [
+            'code' => 'M-TEST', 'name' => 'Test Milestone', 'phase' => 'Testing', 'weight_pct' => 5,
+        ], ['Authorization' => "Bearer $pm"])->assertForbidden();
+
+        $this->postJson('/api/budget-items', [
+            'item_code' => 'BUD-TEST', 'scope_description' => 'Test Scope', 'total_budget' => 1000,
+        ], ['Authorization' => "Bearer $pm"])->assertForbidden();
+
+        // Superadmin tetap dapat menulis milestone & budget
+        $this->app['auth']->forgetGuards();
+        $sa = $this->token('superadmin');
         $m = $this->postJson('/api/project-milestones', [
             'code' => 'M-TEST', 'name' => 'Test Milestone', 'phase' => 'Testing', 'weight_pct' => 5,
-        ], ['Authorization' => "Bearer $pm"])->assertCreated()->json();
+        ], ['Authorization' => "Bearer $sa"])->assertCreated()->json();
         $this->assertSame('M-TEST', $m['code']);
         ProjectMilestone::where('code', 'M-TEST')->delete();
 
-        // Test budget item write
         $b = $this->postJson('/api/budget-items', [
             'item_code' => 'BUD-TEST', 'scope_description' => 'Test Scope', 'total_budget' => 1000,
-        ], ['Authorization' => "Bearer $pm"])->assertCreated()->json();
+        ], ['Authorization' => "Bearer $sa"])->assertCreated()->json();
         $this->assertSame('BUD-TEST', $b['item_code']);
         $this->assertSame('IDR', $b['currency']);
         BudgetItem::where('item_code', 'BUD-TEST')->delete();
@@ -810,7 +820,7 @@ class PcmContractTest extends TestCase
         $scope->delete();
     }
 
-    public function test_project_manager_writes_progress(): void
+    public function test_progress_control_cannot_write_progress_while_superadmin_can(): void
     {
         $pmoDept = Department::where('code', 'PMO')->value('id');
         $scope = Scope::create([
@@ -825,9 +835,18 @@ class PcmContractTest extends TestCase
         $this->postJson('/api/daily-progress', [
             'prog_date' => '2026-10-12', 'scope' => 'Test Scope PM',
             'qty' => 7, 'team' => 'project_manager',
-        ], ['Authorization' => "Bearer $pm"])->assertCreated();
+        ], ['Authorization' => "Bearer $pm"])->assertForbidden();
         $this->putJson("/api/scopes/{$scope->id}", ['cumulative_qty' => 7],
-            ['Authorization' => "Bearer $pm"])->assertOk();
+            ['Authorization' => "Bearer $pm"])->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $sa = $this->token('superadmin');
+        $this->postJson('/api/daily-progress', [
+            'prog_date' => '2026-10-12', 'scope' => 'Test Scope PM',
+            'qty' => 7, 'team' => 'superadmin',
+        ], ['Authorization' => "Bearer $sa"])->assertCreated();
+        $this->putJson("/api/scopes/{$scope->id}", ['cumulative_qty' => 7],
+            ['Authorization' => "Bearer $sa"])->assertOk();
         $cum = $this->getJson("/api/scopes/{$scope->id}", ['Authorization' => "Bearer $pm"])->assertOk()->json('cumulative_qty');
         $this->assertEquals(7, $cum);
         DailyProgress::where('scope', 'Test Scope PM')->where('qty', 7)->delete();
@@ -2079,19 +2098,19 @@ class PcmContractTest extends TestCase
         BillOfMaterial::where('spool_no', 'SP-TEST-PRICING')->delete();
     }
 
-    public function test_project_manager_has_cross_department_readonly_and_pmo_write(): void
+    public function test_progress_control_has_cross_department_readonly(): void
     {
         $pm = $this->token('project_manager');
 
-        // PM dapat membaca data operasional lintas departemen (ENG/MAT/CONS/QAQC/HSE)
-        foreach (['drawings', 'engineering-boqs', 'bill-of-materials', 'joints', 'inspections', 'test-packages', 'hse'] as $res) {
+        // Progress Control dapat membaca data operasional lintas departemen (ENG/MAT/CONS/QAQC/HSE)
+        foreach (['drawings', 'engineering-boqs', 'bill-of-materials', 'joints', 'inspections', 'test-packages', 'hse', 'scopes', 'budget-items', 'project-milestones'] as $res) {
             $data = $this->getJson("/api/{$res}", ['Authorization' => "Bearer {$pm}"])
                 ->assertOk()
                 ->json();
             $this->assertIsArray($data);
         }
 
-        // PM tetap ditolak menulis ke modul departemen lain (read-only)
+        // Progress Control ditolak menulis ke modul departemen lain maupun modul PMO (read-only)
         $this->postJson('/api/joints', [
             'drawing_no' => 'DWG-PM-FORBID',
             'seq' => 999,
@@ -2105,24 +2124,15 @@ class PcmContractTest extends TestCase
             'dia_inch' => 4,
         ], ['Authorization' => "Bearer {$pm}"])->assertStatus(403);
 
-        // PM dapat menulis di modul PMO (budget-items & project-milestones)
-        $budget = $this->postJson('/api/budget-items', [
+        $this->postJson('/api/budget-items', [
             'item_code' => 'BUD-TEST-PM',
             'category' => 'Direct Cost',
             'scope_description' => 'Test Budget PM',
             'unit' => 'DI',
             'contract_qty' => 100,
             'unit_price' => 50000,
-            'labor_cost' => 2500000,
-            'equipment_cost' => 1500000,
-            'consumable_cost' => 1000000,
-            'total_budget' => 5000000,
-            'actual_cost' => 1000000,
             'currency' => 'IDR',
-        ], ['Authorization' => "Bearer {$pm}"])->assertCreated()->json();
-
-        $this->deleteJson("/api/budget-items/{$budget['id']}", [], ['Authorization' => "Bearer {$pm}"])
-            ->assertOk();
+        ], ['Authorization' => "Bearer {$pm}"])->assertStatus(403);
     }
 
     public function test_worker_account_submits_milestone_with_daily_hourly_schedule(): void
@@ -2184,12 +2194,9 @@ class PcmContractTest extends TestCase
             'is_done' => false,
         ], ['Authorization' => "Bearer {$eng}"])->assertForbidden();
 
-        // 4. PM dapat melihat daftar akun (/admin/users) dan milestone per akun + per project
+        // 4. Progress Control dapat membaca seluruh milestone per akun + per project, tanpa akses admin users
         $this->app['auth']->forgetGuards();
-        $pmUsers = $this->getJson('/api/admin/users', ['Authorization' => "Bearer {$pm}"])
-            ->assertOk()
-            ->json();
-        $this->assertTrue(collect($pmUsers)->contains('role', 'fabrication'));
+        $this->getJson('/api/admin/users', ['Authorization' => "Bearer {$pm}"])->assertForbidden();
 
         $pmList = $this->getJson('/api/project-milestones', ['Authorization' => "Bearer {$pm}"])
             ->assertOk()
@@ -2201,16 +2208,20 @@ class PcmContractTest extends TestCase
         $this->assertNotEmpty($found['user']['name']);
         $this->assertCount(2, $found['activities']);
 
-        // 5. PM dapat memberi note/teguran pada blok jam tertentu, sedangkan worker ditolak
+        // 5. Super Admin dapat memberi note/teguran pada blok jam tertentu, sedangkan Progress Control & worker ditolak
         $this->app['auth']->forgetGuards();
         $this->patchJson("/api/milestone-activities/{$actId}/note", [
             'notes' => 'Di sistem selesai, tapi di lapangan belum beres.',
         ], ['Authorization' => "Bearer {$eng}"])->assertForbidden();
+        $this->patchJson("/api/milestone-activities/{$actId}/note", [
+            'notes' => 'Di sistem selesai, tapi di lapangan belum beres.',
+        ], ['Authorization' => "Bearer {$pm}"])->assertForbidden();
 
         $this->app['auth']->forgetGuards();
+        $sa = $this->token('superadmin');
         $noted = $this->patchJson("/api/milestone-activities/{$actId}/note", [
             'notes' => 'Di sistem 2 jam pertama selesai, cek lapangan belum beres.',
-        ], ['Authorization' => "Bearer {$pm}"])->assertOk()->json();
+        ], ['Authorization' => "Bearer {$sa}"])->assertOk()->json();
         $this->assertSame('Di sistem 2 jam pertama selesai, cek lapangan belum beres.', $noted['activities'][0]['notes']);
 
         ProjectMilestone::where('id', $created['id'])->delete();
@@ -4198,7 +4209,7 @@ class PcmContractTest extends TestCase
     {
         $this->rolledBack(function () {
             [$project] = $this->auditProject();
-            $user = $this->actAs('project_manager');
+            $user = $this->actAs('superadmin');
 
             $this->postJson('/api/daily-progress', [
                 'project_id' => $project->id, 'prog_date' => '2026-12-02', 'scope' => 'Las', 'qty' => -1,
@@ -4391,7 +4402,7 @@ class PcmContractTest extends TestCase
     {
         $this->rolledBack(function () {
             [$project] = $this->auditProject();
-            $this->actAs('project_manager');
+            $this->actAs('superadmin');
 
             $created = $this->postJson('/api/budget-items', [
                 'project_id' => $project->id,
@@ -4420,7 +4431,7 @@ class PcmContractTest extends TestCase
     {
         $this->rolledBack(function () {
             [$project] = $this->auditProject();
-            $pm = $this->actAs('project_manager');
+            $pm = $this->actAs('superadmin');
 
             $created = $this->postJson('/api/project-milestones', [
                 'project_id' => $project->id,
@@ -4545,11 +4556,14 @@ class PcmContractTest extends TestCase
                 $this->assertTrue($u->hasPermission('report.view'), "{$code} harus punya report.view");
             }
 
-            // D-5: Daily Progress tetap PM, bukan fabrication.
+            // Progress Control bersifat read-only untuk pemantauan progres & grafik.
             $fab = User::query()->where('email', 'fabrication@pcm.local')->firstOrFail();
             $pm = User::query()->where('email', 'manager@pcm.local')->firstOrFail();
             $this->assertFalse($fab->hasPermission('progress.write'));
-            $this->assertTrue($pm->hasPermission('progress.write'));
+            $this->assertFalse($pm->hasPermission('progress.write'));
+            $this->assertTrue($pm->hasPermission('scope.view'));
+            $this->assertTrue($pm->hasPermission('milestone.view'));
+            $this->assertTrue($pm->hasPermission('report.view'));
         });
     }
 }

@@ -14,7 +14,7 @@ const ROLE_OPTIONS = [
     'QA/QC Inspector',
     'Test Package Lead',
     'HSE Officer',
-    'Project Manager',
+    'Progress Control',
 ];
 
 const ROLE_TEMPLATES = {
@@ -144,7 +144,7 @@ function defaultRoleForAccount(account) {
     if (r === 'qaqc') return 'QA/QC Inspector';
     if (r === 'testpackage') return 'Test Package Lead';
     if (r === 'hse') return 'HSE Officer';
-    return 'Project Manager';
+    return 'Progress Control';
 }
 
 function defaultPhaseForAccount(account) {

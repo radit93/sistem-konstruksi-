@@ -94,7 +94,7 @@
         @php
             $demoAccounts = [
                 ['email' => 'superadmin@pcm.local', 'label' => 'Super Admin'],
-                ['email' => 'manager@pcm.local', 'label' => 'Project Manager'],
+                ['email' => 'manager@pcm.local', 'label' => 'Progress Control'],
                 ['email' => 'engineer@pcm.local', 'label' => 'Engineer'],
                 ['email' => 'material@pcm.local', 'label' => 'Material Control'],
                 ['email' => 'fabrication@pcm.local', 'label' => 'Fabrication'],

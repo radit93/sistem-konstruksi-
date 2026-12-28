@@ -49,6 +49,7 @@ use App\Services\IsometricEngineeringService;
 use App\Services\MaterialFlowService;
 use App\Services\MaterialRequirementService;
 use App\Services\NdtSamplingService;
+use App\Services\ProgressControlService;
 use App\Services\ProjectIsoExcelExport;
 use App\Services\ProjectIsoReport;
 use App\Services\TdiCalculator;
@@ -1931,7 +1932,7 @@ class CrudController extends Controller
             $user = $request->user();
             $isManager = $user->isSuperAdmin() || $user->role === 'project_manager';
             if (! $isManager && (int) $obj->user_id !== (int) $user->id) {
-                abort(403, 'Akses ditolak: hanya pemilik milestone atau Project Manager yang dapat mengubah.');
+                abort(403, 'Akses ditolak: hanya pemilik milestone atau Super Admin yang dapat mengubah.');
             }
             if (! $isManager) {
                 unset($data['user_id']);
@@ -6696,8 +6697,8 @@ class CrudController extends Controller
             ->with('storing:id,item_name,heat_no,location_detail')
             ->when($canFilterDepartment && $department !== null, fn (Builder $query) => $query->where('department_id', $department));
 
-        if ($request->filled('project_id')) {
-            $projectId = (int) $request->input('project_id');
+        $projectId = $request->filled('project_id') ? (int) $request->input('project_id') : null;
+        if ($projectId !== null) {
             foreach ([$joints, $stock, $testPackages, $hse, $scopes, $daily, $drawings, $movements] as $query) {
                 $query->where($query->getModel()->getTable().'.project_id', $projectId);
             }
@@ -6755,6 +6756,7 @@ class CrudController extends Controller
             // KPI HSE lintas modul (permit, hazard, TBM, man-hours, LTI) untuk
             // semua role, dengan rumus yang sama seperti /hse-summary.
             'hse' => $this->overviewHse($request, $summaryQuery),
+            'charts' => app(ProgressControlService::class)->buildCharts($summaryQuery, $projectId),
         ]);
     }
 
@@ -7018,12 +7020,12 @@ class CrudController extends Controller
     public function noteMilestoneActivity(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $isManager = $user->isSuperAdmin() || $user->role === 'project_manager' || $user->hasPermission('scope.write');
+        $isManager = $user->isSuperAdmin() || $user->hasPermission('scope.write');
 
         abort_unless(
             $isManager,
             403,
-            'Akses ditolak: hanya Project Manager atau Super Admin yang dapat memberi catatan/teguran.'
+            'Akses ditolak: hanya Super Admin atau pemegang izin ubah scope yang dapat memberi catatan/teguran.'
         );
 
         $validated = $request->validate([

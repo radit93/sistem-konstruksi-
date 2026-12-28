@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
         // login keeps working after the role was renamed.
         $accounts = [
             ['superadmin@pcm.local',   'Super Admin',     'superadmin',      null],
-            ['manager@pcm.local',      'Project Manager', 'project_manager', 'PMO'],
+            ['manager@pcm.local',      'Progress Control', 'project_manager', 'PMO'],
             ['engineer@pcm.local',     'Engineer',        'engineer',        'ENG'],
             ['material@pcm.local',     'Material Control', 'material',       'MAT'],
             ['fabrication@pcm.local',  'Fabrication',     'fabrication',     'CONS'],

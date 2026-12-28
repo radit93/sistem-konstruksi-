@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { api } from '../api';
 import { can } from '../auth';
 import { SCurveSection } from './pm/SCurveSection';
+import { ProgressControlDashboard } from './pm/ProgressControlDashboard';
 import { BudgetCostSection } from './pm/BudgetCostSection';
 import { DailyLogSection } from './pm/DailyLogSection';
 import { MilestoneSection } from './pm/MilestoneSection';
@@ -85,8 +86,9 @@ function IconShield({ size }) {
 }
 
 const SECTION_LABELS = {
+    pm_charts: 'Dashboard Grafik',
     pm_projects: 'Project List',
-    pm_scurve: 'Grafik',
+    pm_scurve: 'Kurva S & Milestone',
     pm_budget: 'Budgeting',
     pm_daily: 'Daily Progress Log',
     pm_milestone: 'Project Milestone',
@@ -105,6 +107,9 @@ export function ProjectManagerTab({
     drawings = [],
     scopes = [],
     joints = [],
+    inspections = [],
+    testPackages = [],
+    hseHazards = [],
     stockMoves = [],
     overview = null,
     user,
@@ -200,7 +205,7 @@ export function ProjectManagerTab({
 
     // Proyek yang sedang aktif (auto-pilih proyek pertama saat membuka modul kerja jika belum ada pilihan)
     const activeProject = useMemo(() => {
-        if (currentSection === 'pm_projects') return null;
+        if (currentSection === 'pm_projects' || currentSection === 'pm_charts') return null;
         if (selectedProjectId) {
             const found = enrichedProjects.find(p => Number(p.id) === Number(selectedProjectId));
             if (found) return found;
@@ -212,7 +217,7 @@ export function ProjectManagerTab({
 
     // Muat data lintas departemen sesuai hak baca user (PMO penuh atau bagian masing-masing pada Laporan D-7)
     useEffect(() => {
-        const shouldLoad = effectiveProjectId && currentSection !== 'pm_projects' && (isPmOversight || (currentSection === 'report' && canViewReport));
+        const shouldLoad = effectiveProjectId && !['pm_projects', 'pm_charts'].includes(currentSection) && (isPmOversight || (currentSection === 'report' && canViewReport));
         if (!shouldLoad) {
             setCrossData({
                 engineeringBoqs: [],
@@ -370,7 +375,7 @@ export function ProjectManagerTab({
        project aktif; tombol Project List dan pilihan pindah project di kanan. */
     const renderProjectHead = (section) => (
         <ProjectPageHead
-            module="Project Management"
+            module="Progress Control"
             section={section}
             project={activeProject}
             note="Data terkunci ke project ini"
@@ -523,7 +528,7 @@ export function ProjectManagerTab({
                                                             style={{ borderRadius: 'var(--pcm-radius-chip)', backgroundColor: 'var(--pcm-primary)', borderColor: 'var(--pcm-primary)' }}
                                                             onClick={() => {
                                                                 handleSelectProject(p.id);
-                                                                if (onSelectTab) onSelectTab('pm_scurve');
+                                                                if (onSelectTab) onSelectTab('pm_charts');
                                                             }}
                                                         >
                                                             Buka Proyek
@@ -541,9 +546,29 @@ export function ProjectManagerTab({
             )}
 
             {/* ============================================================
+                VIEW 0: DASHBOARD GRAFIK PROGRESS CONTROL
+                ============================================================ */}
+            {currentSection === 'pm_charts' && (
+                <ProgressControlDashboard
+                    overview={overview}
+                    projects={projects}
+                    drawings={drawings}
+                    joints={joints}
+                    scopes={scopes}
+                    inspections={inspections.length > 0 ? inspections : crossData.inspections}
+                    testPackages={testPackages.length > 0 ? testPackages : crossData.testPackages}
+                    hseHazards={hseHazards}
+                    activeProjectId={activeProjectId}
+                    onSetActiveProject={onSetActiveProject}
+                    onSelectTab={onSelectTab}
+                    loading={loading}
+                />
+            )}
+
+            {/* ============================================================
                 LOADING / EMPTY STATE JIKA PROYEK BELUM SIAP
                 ============================================================ */}
-            {currentSection !== 'pm_projects' && currentSection !== 'pm_milestone' && currentSection !== 'pm_scurve' && !activeProject && loading && (
+            {!['pm_charts', 'pm_projects', 'pm_milestone', 'pm_scurve'].includes(currentSection) && !activeProject && loading && (
                 <div className="pcm-state" role="status" aria-live="polite">
                     <span className="spinner-border spinner-border-sm text-primary mb-2" aria-hidden="true" />
                     <p className="pcm-state__title">Memuat data proyek</p>
@@ -551,7 +576,7 @@ export function ProjectManagerTab({
                 </div>
             )}
 
-            {currentSection !== 'pm_projects' && currentSection !== 'pm_milestone' && currentSection !== 'pm_scurve' && !activeProject && !loading && (
+            {!['pm_charts', 'pm_projects', 'pm_milestone', 'pm_scurve'].includes(currentSection) && !activeProject && !loading && (
                 <div className="pcm-state">
                     <span className="pcm-state__icon"><IconFolder size="lg" /></span>
                     <h2 className="pcm-state__title">Belum ada proyek terdaftar</h2>
@@ -579,6 +604,8 @@ export function ProjectManagerTab({
                     onSelectProject={(projId) => handleSelectProject(projId)}
                     scopes={scopes}
                     joints={joints}
+                    inspections={inspections.length > 0 ? inspections : crossData.inspections}
+                    testPackages={testPackages.length > 0 ? testPackages : crossData.testPackages}
                     dailyLogs={crossData.dailyLogs}
                     user={user}
                 />
@@ -605,7 +632,7 @@ export function ProjectManagerTab({
             {/* ============================================================
                 VIEW B: KONTEN DI DALAM PROYEK AKTIF (S-CURVE, BUDGET, DLL)
                 ============================================================ */}
-            {currentSection !== 'pm_projects' && currentSection !== 'pm_milestone' && currentSection !== 'pm_scurve' && activeProject && (
+            {!['pm_charts', 'pm_projects', 'pm_milestone', 'pm_scurve'].includes(currentSection) && activeProject && (
                 <div>
                     {/* BREADCRUMB & PROJECT CONTEXT BAR */}
                     {renderProjectHead(SECTION_LABELS[currentSection] || 'Project')}

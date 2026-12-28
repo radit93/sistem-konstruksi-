@@ -529,7 +529,7 @@ function Signatures({ meta }) {
             {[
                 ['Disiapkan oleh', meta?.generated_by || 'Material Control', 'Material Control'],
                 ['Diperiksa oleh', 'QC Inspector', 'Quality Control'],
-                ['Disetujui oleh', 'Project Manager', 'Project Management'],
+                ['Disetujui oleh', 'Progress Control', 'Progress Control'],
             ].map(([label, name, role]) => (
                 <div key={label} className="col-4 text-center">
                     <div className="text-muted small">{label}</div>

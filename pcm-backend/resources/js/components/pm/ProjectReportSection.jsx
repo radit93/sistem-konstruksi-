@@ -11,7 +11,7 @@ const NDT_KINDS = ['RT', 'PT', 'UT', 'MT'];
 
 const MILESTONE_ROLE_OPTIONS = [
     { code: 'ALL', label: 'Semua Role' },
-    { code: 'project_manager', label: 'Project Manager' },
+    { code: 'project_manager', label: 'Progress Control' },
     { code: 'engineer', label: 'Engineer' },
     { code: 'material', label: 'Material Control' },
     { code: 'fabrication', label: 'Fabrication' },
@@ -100,8 +100,8 @@ export function ProjectReportSection({
     user,
 }) {
     const [signers, setSigners] = useState({
-        preparedName: user?.name || 'Project Manager',
-        preparedRole: 'Project Manager (PMO)',
+        preparedName: user?.name || 'Progress Control',
+        preparedRole: 'Progress Control',
         checkedName: 'Lead Piping Engineer',
         checkedRole: 'Engineering & QA/QC Lead',
         approvedName: project?.client ? `Representative - ${project.client}` : 'Owner / Client Representative',

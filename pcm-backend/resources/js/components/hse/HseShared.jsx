@@ -907,7 +907,7 @@ export function PrintSheet({ project, sections, user, period = null, summary = n
                     {[
                         ['Disusun Oleh', user?.name, 'HSE Officer'],
                         ['Diperiksa Oleh', '', 'HSE Supervisor'],
-                        ['Disetujui Oleh', '', 'Project Manager'],
+                        ['Disetujui Oleh', '', 'Progress Control'],
                     ].map(([label, name, role]) => (
                         <div key={label}>
                             <div className="pcm-doc-sign__role">{label}</div>

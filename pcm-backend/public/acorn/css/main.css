@@ -4313,7 +4313,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     line-height: 1 !important;
     white-space: nowrap;
     cursor: pointer;
-    transition: filter .15s ease;
+    transition: background-color .15s ease, color .15s ease, filter .15s ease;
 }
 
 .pcm-icon-action svg {
@@ -4321,7 +4321,8 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     flex: 0 0 auto;
 }
 
-/* Palet website: tombol penuh warna — ubah = biru sidebar (#1e3a8a), hapus = merah (#b91c1c). */
+/* Palet website: tombol penuh warna — ubah = biru sidebar (#1e3a8a), hapus = merah (#b91c1c).
+   Saat diklik (:active), latar menjadi putih dengan border & ikon tetap berwarna sama. */
 .pcm-icon-action--edit {
     border-color: var(--pcm-primary) !important;
     background: var(--pcm-primary) !important;
@@ -4334,20 +4335,32 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     color: #ffffff !important;
 }
 
-.pcm-icon-action--edit:hover:not(:disabled),
-.pcm-icon-action--edit:active:not(:disabled) {
+.pcm-icon-action--edit:hover:not(:disabled) {
     border-color: var(--pcm-primary) !important;
     background: var(--pcm-primary) !important;
     color: #ffffff !important;
     filter: brightness(0.88);
 }
 
-.pcm-icon-action--delete:hover:not(:disabled),
-.pcm-icon-action--delete:active:not(:disabled) {
+.pcm-icon-action--edit:active:not(:disabled) {
+    border-color: var(--pcm-primary) !important;
+    background: #ffffff !important;
+    color: var(--pcm-primary) !important;
+    filter: none;
+}
+
+.pcm-icon-action--delete:hover:not(:disabled) {
     border-color: var(--pcm-danger) !important;
     background: var(--pcm-danger) !important;
     color: #ffffff !important;
     filter: brightness(0.88);
+}
+
+.pcm-icon-action--delete:active:not(:disabled) {
+    border-color: var(--pcm-danger) !important;
+    background: #ffffff !important;
+    color: var(--pcm-danger) !important;
+    filter: none;
 }
 
 .pcm-icon-action--delete:focus-visible {

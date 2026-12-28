@@ -213,7 +213,7 @@ export function ReferenceDrawingSection({
                     <button
                         type="button"
                         className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
-                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
+                        style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                         onClick={openAdd}
                     >
                         <svg className="pcm-i pcm-i--sm" {...SVG_PROPS}>
@@ -452,7 +452,7 @@ export function ReferenceDrawingSection({
                                 <button type="button" className="btn btn-outline-secondary btn-sm fw-bold" onClick={() => setShowModal(false)} disabled={busy}>
                                     Batal
                                 </button>
-                                <button type="submit" className="btn btn-primary btn-sm fw-bold" style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }} disabled={busy}>
+                                <button type="submit" className="btn btn-primary btn-sm fw-bold" style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }} disabled={busy}>
                                     {busy ? 'Menyimpan...' : (editing ? 'Simpan Perubahan' : 'Simpan Drawing')}
                                 </button>
                             </div>

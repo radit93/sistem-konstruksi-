@@ -1285,8 +1285,8 @@ export function EngineeringTab({
                                                             type="button"
                                                             className="btn btn-sm fw-bold px-3 py-1 d-inline-flex align-items-center gap-1"
                                                             style={{
-                                                                backgroundColor: '#1e40af',
-                                                                borderColor: '#1d4ed8',
+                                                                backgroundColor: '#1e3a8a',
+                                                                borderColor: '#1e3a8a',
                                                                 color: '#ffffff',
                                                                 fontSize: '0.78rem'
                                                             }}
@@ -1453,7 +1453,7 @@ export function EngineeringTab({
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
+                                style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                                 onClick={() => handleOpenCreateDrawing(selectedProjectId)}
                             >
                                 <IconPlus size="sm" />
@@ -2015,7 +2015,7 @@ export function EngineeringTab({
                                     <button
                                         type="submit"
                                         className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                        style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                         disabled={drawingLoading || jointRowsLoading || !sheetReady}
                                     >
                                         {drawingLoading ? 'Menyimpan...' : (editingDrawing ? 'Simpan Perubahan Drawing' : 'Simpan Drawing')}
@@ -2197,7 +2197,7 @@ export function EngineeringTab({
                                                 <button
                                                     type="submit"
                                                     className="btn btn-primary btn-sm fw-bold w-100 text-nowrap"
-                                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                                    style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                                 >
                                                     + Tambah
                                                 </button>
@@ -2219,7 +2219,7 @@ export function EngineeringTab({
                                 <button
                                     type="button"
                                     className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                    style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                    style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                     onClick={handleSaveFitupModal}
                                     disabled={fitupSaving}
                                 >
@@ -2401,7 +2401,7 @@ export function EngineeringTab({
                                         <button
                                             type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                            style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                             onClick={() => openDrawingFile(selectedDrawing)}
                                         >
                                             Open CAD/PDF File
@@ -2424,7 +2424,7 @@ export function EngineeringTab({
                                         <button
                                             type="button"
                                             className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                            style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                            style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                             onClick={() => {
                                                 const dwg = selectedDrawing;
                                                 setSelectedDrawing(null);

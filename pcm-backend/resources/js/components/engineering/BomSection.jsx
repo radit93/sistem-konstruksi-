@@ -30,9 +30,9 @@ const defaultUnitForCategory = (category, unitOptions) => {
 };
 
 const tabButtonStyle = (active) => ({
-    background: active ? '#1e40af' : '#ffffff',
-    color: active ? '#ffffff' : '#1e40af',
-    border: '1px solid #1e40af',
+    background: active ? '#1e3a8a' : '#ffffff',
+    color: active ? '#ffffff' : '#1e3a8a',
+    border: '1px solid #1e3a8a',
     fontWeight: 600,
     borderRadius: 6,
     padding: '0.45rem 0.9rem',
@@ -163,7 +163,7 @@ const buildBomDesc = (componentType, materialSpec, size) => [componentType, mate
 export const getComponentBadgeStyle = (compType) => {
     const t = String(compType || '').toLowerCase();
     if (t.includes('pipe')) {
-        return { backgroundColor: '#1e40af', borderColor: '#1e3a8a', color: '#ffffff' }; // Deep Navy Blue
+        return { backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }; // Deep Navy Blue
     }
     if (t.includes('elbow') || t.includes('tee') || t.includes('reducer') || t.includes('fitting') || t.includes('olet') || t.includes('cap')) {
         return { backgroundColor: '#b45309', borderColor: '#92400e', color: '#ffffff' }; // Warm Amber Gold

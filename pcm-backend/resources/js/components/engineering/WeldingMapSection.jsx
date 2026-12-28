@@ -22,9 +22,9 @@ const fmtQty = (val) => Number(val || 0).toLocaleString('id-ID', {
 });
 
 const tabButtonStyle = (active) => ({
-    background: active ? '#1e40af' : '#ffffff',
-    color: active ? '#ffffff' : '#1e40af',
-    border: '1px solid #1e40af',
+    background: active ? '#1e3a8a' : '#ffffff',
+    color: active ? '#ffffff' : '#1e3a8a',
+    border: '1px solid #1e3a8a',
     fontWeight: 600,
     borderRadius: 6,
     padding: '0.45rem 0.9rem',
@@ -284,7 +284,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                             <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
                                 {projectJointSummary.total} Joint
                             </div>
-                            <div className="fw-semibold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                            <div className="fw-semibold" style={{ color: '#1e3a8a', fontVariantNumeric: 'tabular-nums' }}>
                                 {fmtDi(projectJointSummary.di)} DI
                             </div>
                         </div>
@@ -300,7 +300,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                             <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
                                 {selectedIsoObj ? `${sortedJoints.length} Joint` : `${isoSizeSummary.length} Isometric`}
                             </div>
-                            <div className="fw-semibold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums' }}>
+                            <div className="fw-semibold" style={{ color: '#1e3a8a', fontVariantNumeric: 'tabular-nums' }}>
                                 {fmtDi(activeJointDi)} DI
                             </div>
                         </div>
@@ -347,7 +347,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
                 <div className="d-flex align-items-center gap-3 pcm-cell-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
                     <span>Total DI Joint: <strong style={{ color: '#0f172a' }}>{fmtDi(activeJointDi)} DI</strong></span>
-                    <span>Total DI Specs: <strong style={{ color: '#1e40af' }}>{fmtDi(totalProjectSpecDi)} DI</strong></span>
+                    <span>Total DI Specs: <strong style={{ color: '#1e3a8a' }}>{fmtDi(totalProjectSpecDi)} DI</strong></span>
                 </div>
             </div>
 
@@ -427,7 +427,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 <button
                     type="button"
                     className="btn btn-primary btn-sm fw-bold px-3 flex-shrink-0"
-                    style={{ whiteSpace: 'nowrap', backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                    style={{ whiteSpace: 'nowrap', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                     disabled={busy || loading || !activeProjectId}
                     aria-busy={busy}
                     onClick={download}
@@ -469,7 +469,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             aria-label={`Urutkan Ukuran (${sortBy === 'size_asc' ? 'saat ini kecil ke besar' : sortBy === 'size_desc' ? 'saat ini besar ke kecil' : 'saat ini default'})`}
                                         >
                                             <span>Ukuran</span>
-                                            <span aria-hidden="true" style={{ color: sortBy === 'default' ? '#94a3b8' : '#1e40af' }}>{sortIndicator}</span>
+                                            <span aria-hidden="true" style={{ color: sortBy === 'default' ? '#94a3b8' : '#1e3a8a' }}>{sortIndicator}</span>
                                         </button>
                                     </th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
@@ -566,7 +566,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             </div>
                                         </td>
                                         <td className="fw-bold text-dark" style={{ fontVariantNumeric: 'tabular-nums', fontSize: '1rem' }}>{row.total_joints}</td>
-                                        <td className="fw-bold pcm-code" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e40af', whiteSpace: 'nowrap', fontSize: '1rem' }}>
+                                        <td className="fw-bold pcm-code" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e3a8a', whiteSpace: 'nowrap', fontSize: '1rem' }}>
                                             {fmtDi(row.total_di)} DI
                                         </td>
                                         <td>
@@ -598,7 +598,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         <span className="text-muted">
                             Gabungan seluruh Isometric pada project <strong className="text-dark">{project?.name || '-'}</strong>, dikumpulkan per specs material ({projectSpecsSummary.length} grup)
                         </span>
-                        <span className="fw-bold" style={{ color: '#1e40af', fontVariantNumeric: 'tabular-nums', fontSize: '0.95rem' }}>
+                        <span className="fw-bold" style={{ color: '#1e3a8a', fontVariantNumeric: 'tabular-nums', fontSize: '0.95rem' }}>
                             Total Project: {fmtDi(totalProjectSpecDi)} DI
                         </span>
                     </div>

@@ -244,7 +244,7 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                     <button
                         type="button"
                         className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-1.5"
-                        style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8', color: '#ffffff' }}
+                        style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                         onClick={() => handleOpenModal()}
                     >
                         <span>+ Tambah Line Service</span>

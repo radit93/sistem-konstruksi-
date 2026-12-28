@@ -115,7 +115,7 @@ function ConfirmDialog({ message, title = '', confirmLabel, cancelLabel, onClose
                             type="button"
                             ref={confirmRef}
                             className={`btn btn-${btnTone} btn-sm fw-bold`}
-                            style={btnTone === 'primary' ? { backgroundColor: '#1e40af', borderColor: '#1d4ed8' } : undefined}
+                            style={btnTone === 'primary' ? { backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' } : undefined}
                             onClick={() => onClose(true)}
                         >
                             {confirmLabel}

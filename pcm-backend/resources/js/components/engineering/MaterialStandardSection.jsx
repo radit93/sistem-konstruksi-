@@ -71,9 +71,9 @@ const getMaterialGroupBadgeStyle = (group) => {
         case 'Carbon Steel':
             return { backgroundColor: '#1e293b', borderColor: '#0f172a', color: '#ffffff' }; // Solid Dark Charcoal / Hitam Baja
         case 'Stainless Steel':
-            return { backgroundColor: '#1d4ed8', borderColor: '#1e40af', color: '#ffffff' }; // Solid Royal Blue / Biru Prima
+            return { backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }; // Solid Royal Blue / Biru Prima
         case 'Alloy Steel':
-            return { backgroundColor: '#b91c1c', borderColor: '#991b1b', color: '#ffffff' }; // Solid Crimson Red / Merah Prima
+            return { backgroundColor: '#b91c1c', borderColor: '#b91c1c', color: '#ffffff' }; // Solid Crimson Red / Merah Prima
         default:
             return { backgroundColor: '#334155', borderColor: '#1e293b', color: '#ffffff' }; // Solid Slate
     }
@@ -83,7 +83,7 @@ const getMaterialGroupBadgeStyle = (group) => {
 const getCategoryBadgeStyle = (cat) => {
     switch (cat) {
         case 'Pipe':
-            return { backgroundColor: '#1e40af', borderColor: '#1e3a8a', color: '#ffffff' }; // Solid Deep Navy Blue
+            return { backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }; // Solid Deep Navy Blue
         case 'Fitting':
             return { backgroundColor: '#b45309', borderColor: '#92400e', color: '#ffffff' }; // Solid Warm Amber Gold
         case 'Flange':
@@ -860,7 +860,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                 onClick={() => handleOpenModal()}
                             >
                                 + Tambah Material Standard
@@ -1216,7 +1216,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-2 text-nowrap"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                 onClick={() => handleOpenPipeModal()}
                             >
                                 + Tambah Ukuran Pipa

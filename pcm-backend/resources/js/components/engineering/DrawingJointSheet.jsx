@@ -284,8 +284,8 @@ function AddMasterButton({ label, open, onClick, disabled }) {
             style={{
                 width: 38, height: 38, padding: 0, fontSize: 22, fontWeight: 700, lineHeight: 1, cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled ? 0.5 : 1,
-                border: '1px solid #1e40af', borderRadius: 6,
-                background: open ? '#1e40af' : '#ffffff', color: open ? '#ffffff' : '#1e40af',
+                border: '1px solid #1e3a8a', borderRadius: 6,
+                background: open ? '#1e3a8a' : '#ffffff', color: open ? '#ffffff' : '#1e3a8a',
             }}
             onClick={onClick}
             disabled={disabled}
@@ -310,7 +310,7 @@ function FitupQcChip({ row }) {
         return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-success-soft, #dcfce7)', color: 'var(--pcm-success, #166534)' }}>Fit-up QC disetujui</span>;
     }
     if (row.fitup_qc_status === 'REJECTED') {
-        return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-danger-soft, #fee2e2)', color: 'var(--pcm-danger, #991b1b)' }} title={row.fitup_qc_note || ''}>Fit-up ditolak QC</span>;
+        return <span className="pcm-chip border fw-bold" style={{ background: 'var(--pcm-danger-soft, #fee2e2)', color: 'var(--pcm-danger, #b91c1c)' }} title={row.fitup_qc_note || ''}>Fit-up ditolak QC</span>;
     }
     return null;
 }
@@ -915,8 +915,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                     {onInsertAfter && (
                         <button
                             type="button"
-                            className="btn btn-link btn-sm p-0 fw-semibold text-decoration-none"
-                            style={{ color: '#1e3a8a', opacity: row.joint_no ? 1 : 0.45 }}
+                            className="pcm-btn-primary-inline"
                             onClick={() => onInsertAfter(row._key)}
                             disabled={!row.joint_no}
                             title={row.joint_no ? `Sisipkan joint baru setelah ${row.joint_no} (mis. ${formatJointNo(jointSeq(row.joint_no), nextLetterSuffix(jointSuffix(row.joint_no)))})` : 'Isi Spool terlebih dahulu untuk menyisipkan joint'}
@@ -927,7 +926,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                     )}
                     <button
                         type="button"
-                        className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none"
+                        className="pcm-btn-delete-inline"
                         onClick={remove}
                         disabled={row.joint_locked || row.joint_deletable === false}
                         title={row.joint_locked

@@ -433,7 +433,7 @@ export function IsometricMaterials({
                                             </span>
                                         )}
                                         {usedJointCount > 0 && (
-                                            <span className="pcm-chip fw-semibold border" style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontSize: '0.6875rem', padding: '0.1rem 0.45rem' }}>
+                                            <span className="pcm-chip fw-semibold border" style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe', color: '#1e3a8a', fontSize: '0.6875rem', padding: '0.1rem 0.45rem' }}>
                                                 Dipakai di {usedJointCount} Joint
                                             </span>
                                         )}
@@ -441,7 +441,7 @@ export function IsometricMaterials({
                                     <div className="d-flex align-items-center gap-3 flex-shrink-0">
                                         <button
                                             type="button"
-                                            className="btn btn-link text-danger btn-sm p-0 fw-bold text-decoration-none"
+                                            className="pcm-btn-delete-inline"
                                             title={!hasOtherSame && usedJointCount > 0 ? `Tidak bisa dihapus: masih dipakai di ${usedJointCount} joint` : 'Hapus item ini'}
                                             aria-label={`Hapus item ${index + 1}`}
                                             onClick={() => removeRow(item)}

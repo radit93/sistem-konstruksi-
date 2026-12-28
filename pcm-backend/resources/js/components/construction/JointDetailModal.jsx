@@ -207,7 +207,7 @@ export function JointDetailModal({ joint, isoText, sheetText, modeTitle, canWork
                             <button
                                 type="button"
                                 className="btn btn-primary btn-sm fw-bold px-3 py-1.5"
-                                style={{ backgroundColor: '#1e40af', borderColor: '#1d4ed8' }}
+                                style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
                                 onClick={onWork}
                             >
                                 {fabStageOf(joint) === 'repair' ? 'Isi Repair' : (bolted ? 'Isi Pemasangan' : 'Isi Pengelasan')}

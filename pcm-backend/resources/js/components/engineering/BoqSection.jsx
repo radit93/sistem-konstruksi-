@@ -7,9 +7,9 @@ import { JOINT_TYPES } from './DrawingJointSheet';
 import { naturalCompare } from './materialCascade';
 
 const tabButtonStyle = (active) => ({
-    background: active ? '#1e40af' : '#ffffff',
-    color: active ? '#ffffff' : '#1e40af',
-    border: '1px solid #1e40af',
+    background: active ? '#1e3a8a' : '#ffffff',
+    color: active ? '#ffffff' : '#1e3a8a',
+    border: '1px solid #1e3a8a',
     fontWeight: 600,
     borderRadius: 6,
     padding: '0.45rem 0.9rem',

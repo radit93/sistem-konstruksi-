@@ -5,7 +5,7 @@ import React from 'react';
  * Garis luar memakai warna `color`, rongga pipa memakai `hollow`
  * (samakan dengan warna latar supaya pipa terlihat berongga).
  */
-export function PipingMark({ size = 36, color = '#ffffff', hollow = '#1e40af', className = '' }) {
+export function PipingMark({ size = 36, color = '#ffffff', hollow = '#1e3a8a', className = '' }) {
     return (
         <svg
             width={size}
@@ -30,7 +30,7 @@ export function PipingMark({ size = 36, color = '#ffffff', hollow = '#1e40af', c
 }
 
 /** Logo lengkap untuk sidebar: tanda pipa dan tulisan "Piping". */
-export function PipingLogo({ color = '#ffffff', hollow = '#1e40af' }) {
+export function PipingLogo({ color = '#ffffff', hollow = '#1e3a8a' }) {
     return (
         <span className="pcm-brand" style={{ color }}>
             <PipingMark color={color} hollow={hollow} />

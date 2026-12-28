@@ -969,7 +969,7 @@ export function Sidebar({
                         style={{
                             borderRadius: 0,
                             backgroundColor: 'var(--pcm-surface)',
-                            color: '#dc2626',
+                            color: '#b91c1c',
                             border: '1px solid var(--pcm-surface)',
                             paddingTop: '0.6rem',
                             paddingBottom: '0.6rem',

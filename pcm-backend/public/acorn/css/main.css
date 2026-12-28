@@ -51,22 +51,22 @@ button.btn-sm,
    dipakai lagi. Placeholder input tetap abu supaya beda dengan nilai terisi. */
 html:root[data-color] {
     /* Brand: palet PCM (biru tua), bukan biru muda/cyan/teal Acorn. */
-    --primary: #1e40af;
-    --secondary: #1d4ed8;
+    --primary: #1e3a8a;
+    --secondary: #1e3a8a;
     --tertiary: #1e3a8a;
-    --quaternary: #1d4ed8;
+    --quaternary: #1e3a8a;
     --primary-rgb: 30, 64, 175;
     --secondary-rgb: 29, 78, 216;
     --tertiary-rgb: 30, 58, 138;
     --quaternary-rgb: 29, 78, 216;
     --primary-darker: #1e3a8a;
-    --secondary-darker: #1e40af;
+    --secondary-darker: #1e3a8a;
     --tertiary-darker: #172554;
-    --quaternary-darker: #1e40af;
-    --gradient-1: #1e40af;
-    --gradient-2: #1e40af;
-    --gradient-3: #1e40af;
-    --gradient-1-lighter: #1d4ed8;
+    --quaternary-darker: #1e3a8a;
+    --gradient-1: #1e3a8a;
+    --gradient-2: #1e3a8a;
+    --gradient-3: #1e3a8a;
+    --gradient-1-lighter: #1e3a8a;
     --gradient-1-darker: #1e3a8a;
 
     /* Teks: hitam slate. */
@@ -109,11 +109,11 @@ html:root[data-color] {
 
     /* Status: token PCM. */
     --danger: #b91c1c;
-    --info: #1d4ed8;
+    --info: #1e3a8a;
     --warning: #b45309;
     --success: #15803d;
-    --danger-darker: #991b1b;
-    --info-darker: #1e40af;
+    --danger-darker: #b91c1c;
+    --info-darker: #1e3a8a;
     --warning-darker: #92400e;
     --success-darker: #166534;
     --danger-rgb: 185, 28, 28;
@@ -160,7 +160,7 @@ label {
 .form-check-input:focus,
 .accordion-button:focus {
     border-color: var(--pcm-primary);
-    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .18);
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .18);
 }
 .form-check-input:checked,
 .form-check-input[type="checkbox"]:indeterminate {
@@ -170,7 +170,7 @@ label {
 .btn:focus,
 .btn-check:focus + .btn,
 .page-link:focus {
-    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .25);
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .25);
 }
 
 .form-control::placeholder,
@@ -207,7 +207,7 @@ textarea::placeholder {
 }
 
 #nav {
-    border-right: 1px solid #1e40af !important;
+    border-right: 1px solid #1e3a8a !important;
     box-shadow: 2px 0 6px rgba(0, 0, 0, 0.15) !important;
 }
 
@@ -620,9 +620,9 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     color: #ffffff !important;
 }
 
-/* Menu Aktif: Senada Biru Sidebar (#1e40af) dengan Teks Putih Bersih */
+/* Menu Aktif: Senada Biru Sidebar (#1e3a8a) dengan sorotan putih halus */
 html[data-placement=vertical] .nav-container .nav-content .menu-container .menu li a.active {
-    background: #1e40af !important;
+    background: rgba(255, 255, 255, 0.16) !important;
     color: #ffffff !important;
     font-weight: 700 !important;
     border-left-color: #ffffff !important;
@@ -638,7 +638,7 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
 .nav-logout-container {
     order: 10 !important;
     margin-top: auto !important;
-    background: #1e40af !important;
+    background: #1e3a8a !important;
     border-radius: 0 !important;
     padding: 0.75rem 1rem !important;
     border-top: 1px solid rgba(255, 255, 255, 0.2) !important;
@@ -653,13 +653,13 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     font-size: 0.875rem !important;
     background: #ffffff !important;
     border: 1px solid #ffffff !important;
-    color: #dc2626 !important;
+    color: #b91c1c !important;
 }
 
 .nav-logout-container .btn:hover {
-    background: #dc2626 !important;
+    background: #b91c1c !important;
     color: #ffffff !important;
-    border-color: #dc2626 !important;
+    border-color: #b91c1c !important;
 }
 
 /* ==========================================================================
@@ -670,15 +670,15 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
    enforced here so modules do not invent their own (R-01, R-11, R-12, R-29).
    ========================================================================== */
 :root {
-    /* Brand accent: strictly unified with the sidebar blue (#1e40af) */
-    --pcm-primary: #1e40af;
+    /* Brand accent: strictly unified with the sidebar blue (#1e3a8a) */
+    --pcm-primary: #1e3a8a;
     --pcm-primary-dark: #1e3a8a;
     --pcm-primary-soft: #f1f5f9;
     --pcm-primary-line: #94a3b8;
 
     /* Identity band: the established navy, shared with the Overview page */
-    --pcm-navy: #0d3b66;
-    --pcm-navy-deep: #001e3d;
+    --pcm-navy: #1e3a8a;
+    --pcm-navy-deep: #1e3a8a;
 
     /* Neutrals - High Contrast (WCAG AA/AAA compliant) */
     --pcm-ink: #0f172a;
@@ -1082,7 +1082,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 }
 
 .pcm-tile__value--primary {
-    color: #1e40af;
+    color: #1e3a8a;
 }
 
 .pcm-tile__value--warning {
@@ -1197,7 +1197,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 .pcm-select-theme:focus {
     background-color: #ffffff !important;
     border-color: var(--pcm-primary) !important;
-    box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.15) !important;
+    box-shadow: 0 0 0 2px rgba(30, 58, 138, 0.15) !important;
     outline: none !important;
 }
 
@@ -1250,7 +1250,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 .pcm-filter-bar .form-select:focus,
 .pcm-filter-input:focus {
     border-color: var(--pcm-primary);
-    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .16);
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .16);
     outline: none;
 }
 
@@ -1258,7 +1258,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 .pcm-search .form-control:focus,
 .pcm-select:focus {
     border-color: var(--pcm-primary);
-    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .16);
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .16);
     outline: none;
 }
 
@@ -1284,7 +1284,7 @@ html[data-placement=horizontal] .nav-container .logo .img {
 }
 
 .pcm-chip--primary {
-    background: #1e40af;
+    background: #1e3a8a;
     border-color: #1e3a8a;
     color: #ffffff;
 }
@@ -1326,12 +1326,12 @@ html[data-placement=horizontal] .nav-container .logo .img {
 /* Replace light blue / sky blue with solid dark blue across all content */
 .bg-info,
 .badge.bg-info {
-    background-color: #1e40af !important;
+    background-color: #1e3a8a !important;
     color: #ffffff !important;
 }
 
 .text-info {
-    color: #1e40af !important;
+    color: #1e3a8a !important;
 }
 
 .alert-info {
@@ -1340,10 +1340,10 @@ html[data-placement=horizontal] .nav-container .logo .img {
     color: #0f172a !important;
 }
 
-/* Lock all primary buttons, badges, and accents to the sidebar blue (#1e40af) */
+/* Lock all primary buttons, badges, and accents to the sidebar blue (#1e3a8a) */
 .btn-primary {
-    background-color: #1e40af !important;
-    border-color: #1e40af !important;
+    background-color: #1e3a8a !important;
+    border-color: #1e3a8a !important;
     color: #ffffff !important;
 }
 
@@ -1355,13 +1355,13 @@ html[data-placement=horizontal] .nav-container .logo .img {
 }
 
 .btn-outline-primary {
-    color: #1e40af !important;
-    border-color: #1e40af !important;
+    color: #1e3a8a !important;
+    border-color: #1e3a8a !important;
 }
 
 .btn-outline-primary:hover,
 .btn-outline-primary:focus {
-    background-color: #1e40af !important;
+    background-color: #1e3a8a !important;
     color: #ffffff !important;
 }
 
@@ -1389,6 +1389,152 @@ html[data-placement=horizontal] .nav-container .logo .img {
     background-color: #475569 !important;
     border-color: #334155 !important;
     color: #ffffff !important;
+}
+
+/* Tombol hapus / destruktif: selalu tetap merah (#b91c1c) pada semua state (normal, hover, focus, active). */
+.btn-danger,
+.btn-danger:hover,
+.btn-danger:focus,
+.btn-danger:focus-visible,
+.btn-danger:active,
+.btn-danger.active,
+.btn-danger:not(:disabled):not(.disabled):active,
+.btn-danger:not(:disabled):not(.disabled).active,
+.btn-danger:not(:disabled):not(.disabled):focus,
+.btn-danger:disabled,
+.btn-danger.disabled {
+    background-color: #b91c1c !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+}
+
+.btn-danger:hover:not(:disabled),
+.btn-danger:active:not(:disabled) {
+    filter: brightness(0.92);
+}
+
+.btn-danger:focus,
+.btn-danger:focus-visible,
+.btn-danger:active:focus {
+    box-shadow: 0 0 0 .2rem rgba(185, 28, 28, .30) !important;
+    outline: none !important;
+}
+
+.btn-outline-danger {
+    color: #b91c1c !important;
+    border-color: #b91c1c !important;
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+}
+
+.btn-outline-danger:hover:not(:disabled),
+.btn-outline-danger:focus:not(:disabled),
+.btn-outline-danger:active:not(:disabled),
+.btn-outline-danger.active:not(:disabled),
+.btn-outline-danger:not(:disabled):not(.disabled):active,
+.btn-outline-danger:not(:disabled):not(.disabled).active {
+    background-color: #b91c1c !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 .2rem rgba(185, 28, 28, .25) !important;
+}
+
+.btn-outline-danger:disabled,
+.btn-outline-danger.disabled {
+    color: #b91c1c !important;
+    border-color: #b91c1c !important;
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+    opacity: .45;
+}
+
+.text-danger,
+.btn-link.text-danger,
+.btn-link.text-danger:hover,
+.btn-link.text-danger:focus,
+.btn-link.text-danger:active,
+.btn-link.text-danger:not(:disabled):not(.disabled):active {
+    color: #b91c1c !important;
+}
+
+.btn-link.text-danger:focus,
+.btn-link.text-danger:focus-visible {
+    box-shadow: 0 0 0 .2rem rgba(185, 28, 28, .25) !important;
+    outline: none !important;
+}
+
+.pcm-btn-primary-inline {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 10px !important;
+    border: 1px solid #1e3a8a !important;
+    border-radius: 6px !important;
+    background: #ffffff !important;
+    color: #1e3a8a !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.pcm-btn-primary-inline:hover:not(:disabled),
+.pcm-btn-primary-inline:active:not(:disabled) {
+    background: #1e3a8a !important;
+    border-color: #1e3a8a !important;
+    color: #ffffff !important;
+}
+
+.pcm-btn-primary-inline:focus-visible {
+    outline: 2px solid #1e3a8a !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .25) !important;
+}
+
+.pcm-btn-primary-inline:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.pcm-btn-delete-inline {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 10px !important;
+    border: 1px solid #b91c1c !important;
+    border-radius: 6px !important;
+    background: #ffffff !important;
+    color: #b91c1c !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.pcm-btn-delete-inline:hover:not(:disabled),
+.pcm-btn-delete-inline:active:not(:disabled) {
+    background: #b91c1c !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+}
+
+.pcm-btn-delete-inline:focus-visible {
+    outline: 2px solid #b91c1c !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 .2rem rgba(185, 28, 28, .25) !important;
+}
+
+.pcm-btn-delete-inline:disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 
 /* Tema Acorn memberi teks --secondary warna cyan muda (#6cdbef) yang sulit
@@ -1469,18 +1615,18 @@ a:active,
 }
 
 .pcm-tabbar__item:focus-visible {
-    outline: 2px solid #1e40af;
+    outline: 2px solid #1e3a8a;
     outline-offset: 2px;
 }
 
 .pcm-tabbar__item.is-active,
 .pcm-tabbar__item.is-active:hover,
 .pcm-tabbar__item.is-active:focus {
-    background-color: #1e40af;
-    border-color: #1e40af;
+    background-color: #1e3a8a;
+    border-color: #1e3a8a;
     color: #ffffff;
     font-weight: 700;
-    box-shadow: 0 1px 2px rgba(30, 64, 175, 0.24);
+    box-shadow: 0 1px 2px rgba(30, 58, 138, 0.24);
 }
 
 .pcm-tabbar__item.is-active:focus-visible {
@@ -1620,11 +1766,11 @@ a:active,
 }
 
 .text-primary {
-    color: #1e40af !important;
+    color: #1e3a8a !important;
 }
 
 .bg-primary {
-    background-color: #1e40af !important;
+    background-color: #1e3a8a !important;
     color: #ffffff !important;
 }
 
@@ -1658,17 +1804,17 @@ a:active,
 
 .pcm-folder-square-card:hover {
     transform: translateY(-2px);
-    border-color: #1e40af;
+    border-color: #1e3a8a;
     box-shadow: 0 8px 20px -4px rgba(15, 23, 42, .08);
 }
 
 .pcm-folder-square-card:hover .pcm-folder-square-card__arrow {
-    color: #1e40af !important;
+    color: #1e3a8a !important;
     transform: translateX(3px);
 }
 
 .pcm-folder-square-card:hover .pcm-folder-square-card__name {
-    color: #1e40af;
+    color: #1e3a8a;
 }
 
 .pcm-folder-square-card__icon {
@@ -1679,7 +1825,7 @@ a:active,
     height: 2.25rem;
     border: 1px solid #1e3a8a;
     border-radius: var(--pcm-radius-control);
-    background: #1e40af;
+    background: #1e3a8a;
     color: #ffffff;
 }
 
@@ -1761,7 +1907,7 @@ a:active,
     flex: 0 0 auto;
     border: 1px solid #1e3a8a;
     border-radius: var(--pcm-radius-control);
-    background: #1e40af;
+    background: #1e3a8a;
     color: #ffffff;
 }
 
@@ -2506,12 +2652,12 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 }
 
 .pcm-confirm__panel--danger {
-    border-top-color: #dc2626 !important;
+    border-top-color: #b91c1c !important;
 }
 
 .pcm-confirm__panel--primary,
 .pcm-confirm__panel--success {
-    border-top-color: #1e40af !important;
+    border-top-color: #1e3a8a !important;
 }
 
 .pcm-confirm__body {
@@ -2547,7 +2693,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 .pcm-confirm__icon--primary,
 .pcm-confirm__icon--success {
     background: #eff6ff;
-    color: #1e40af;
+    color: #1e3a8a;
     border: 1px solid #bfdbfe;
 }
 
@@ -2812,7 +2958,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 }
 
 .wm-group__btn:hover {
-    background: rgba(30, 64, 175, .07);
+    background: rgba(30, 58, 138, .07);
 }
 
 .wm-group--spool .wm-group__btn {
@@ -3443,7 +3589,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 .pcm-modal .form-select:focus {
     border-color: var(--pcm-primary) !important;
     outline: none !important;
-    box-shadow: 0 0 0 .2rem rgba(30, 64, 175, .16) !important;
+    box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .16) !important;
 }
 
 .pcm-hint {
@@ -3987,7 +4133,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 }
 
 .pcm-menu-dept-select:hover {
-    background-color: #1d4ed8;
+    background-color: rgba(255, 255, 255, 0.15);
 }
 
 .pcm-menu-dept-select:focus-visible {
@@ -3996,7 +4142,7 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 }
 
 .pcm-menu-dept-select.active {
-    background-color: #1d4ed8;
+    background-color: rgba(255, 255, 255, 0.18);
     border-left-color: #ffffff;
     font-weight: 700;
 }
@@ -4084,8 +4230,8 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
 }
 
 .pcm-btn--danger:hover {
-    border-color: #991b1b;
-    background: #991b1b;
+    border-color: #b91c1c;
+    background: #b91c1c;
     color: #ffffff;
 }
 
@@ -4187,10 +4333,17 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     color: #ffffff;
 }
 
-.pcm-icon-action--delete:hover:not(:disabled) {
-    border-color: var(--pcm-danger);
-    background: var(--pcm-danger);
-    color: #ffffff;
+.pcm-icon-action--delete:hover:not(:disabled),
+.pcm-icon-action--delete:active:not(:disabled) {
+    border-color: var(--pcm-danger) !important;
+    background: var(--pcm-danger) !important;
+    color: #ffffff !important;
+}
+
+.pcm-icon-action--delete:focus-visible {
+    outline: 2px solid var(--pcm-danger) !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 .2rem rgba(185, 28, 28, .25) !important;
 }
 
 /* Baris tabel yang membuka detail saat diklik. */
@@ -4524,7 +4677,7 @@ main {
 
 /* Material Control unified finishing tokens */
 :root {
-    --pcm-blue: #1d4ed8;
+    --pcm-blue: #1e3a8a;
     --pcm-green: #15803d;
     --pcm-amber: #b45309;
     --pcm-red: #b91c1c;

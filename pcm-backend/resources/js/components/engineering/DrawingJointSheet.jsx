@@ -921,7 +921,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                             title={row.joint_no ? `Sisipkan joint baru setelah ${row.joint_no} (mis. ${formatJointNo(jointSeq(row.joint_no), nextLetterSuffix(jointSuffix(row.joint_no)))})` : 'Isi Spool terlebih dahulu untuk menyisipkan joint'}
                             aria-label={`Insert joint setelah ${row.joint_no || `baris ${index + 1}`}`}
                         >
-                            Insert Joint
+                            Insert
                         </button>
                     )}
                     <button

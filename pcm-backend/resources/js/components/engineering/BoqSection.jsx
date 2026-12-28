@@ -618,10 +618,10 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
                         <div className="text-muted">
                             Project:{' '}
-                            <span className="pcm-code fw-bold text-dark">{activeProjectLabel}</span>
+                            <span className="fw-bold text-dark">{activeProjectLabel}</span>
                             {' · Rekap BOQ per Isometric Drawing'}
                         </div>
-                        <span className="text-muted fw-semibold">
+                        <span className="text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {groupedIsoTableRows.length} isometric · <strong className="text-dark">{fmtDi(filteredIsoTotals.di)} DI</strong>
                         </span>
                     </div>
@@ -662,14 +662,14 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                     groupedIsoTableRows.map((row) => (
                                         <tr key={row.key}>
                                             <td className="ps-3 py-2 align-middle">
-                                                <div className="fw-semibold text-dark pcm-code" style={{ fontSize: '1rem' }}>
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.drawing_no}
                                                 </div>
                                                 {row.line_no && (
                                                     <div className="text-muted" style={{ fontSize: '0.85rem' }}>{row.line_no}</div>
                                                 )}
                                             </td>
-                                            <td className="text-center font-monospace text-dark text-nowrap align-middle" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center text-dark text-nowrap align-middle" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.sheet}
                                             </td>
                                             <td colSpan={4} className="p-0 align-middle" style={{ borderRight: 'none' }}>
@@ -698,7 +698,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                                         {entry.material}
                                                                     </td>
                                                                     <td
-                                                                        className="text-center font-monospace fw-semibold text-dark text-nowrap"
+                                                                        className="text-center fw-semibold text-dark text-nowrap"
                                                                         style={{
                                                                             padding: '0.625rem 0.75rem',
                                                                             borderRight: '1px solid #e2e8f0',
@@ -709,7 +709,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                                         {entry.location}
                                                                     </td>
                                                                     <td
-                                                                        className="text-center font-monospace fw-bold text-dark text-nowrap"
+                                                                        className="text-center fw-bold text-dark text-nowrap"
                                                                         style={{
                                                                             padding: '0.625rem 0.75rem',
                                                                             borderRight: '1px solid #e2e8f0',
@@ -720,12 +720,13 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                                         {entry.joint_type}
                                                                     </td>
                                                                     <td
-                                                                        className="text-end fw-bold text-dark pcm-code text-nowrap"
+                                                                        className="text-end fw-bold text-dark text-nowrap"
                                                                         style={{
                                                                             padding: '0.625rem 1rem 0.625rem 0.75rem',
                                                                             borderRight: 'none',
                                                                             borderBottom: bottomBorder,
-                                                                            fontSize: '1rem',
+                                                                            fontSize: '0.975rem',
+                                                                            fontVariantNumeric: 'tabular-nums',
                                                                         }}
                                                                     >
                                                                         {fmtDi(entry.total_di)} DI
@@ -747,7 +748,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                             <td className="pe-3 py-2 text-end text-muted fw-semibold" colSpan={5} style={{ fontSize: '0.975rem' }}>
                                                 TOTAL {w.joint_type === '-' ? 'LAINNYA' : w.joint_type} :
                                             </td>
-                                            <td className="py-2 pe-3 text-end pcm-code fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="py-2 pe-3 text-end fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {fmtDi(w.total_di)} DI
                                             </td>
                                         </tr>
@@ -756,7 +757,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                         <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '1.05rem' }}>
                                             TOTAL :
                                         </td>
-                                        <td className="py-3 pe-3 text-end pcm-code text-primary text-nowrap" style={{ fontSize: '1.05rem' }}>
+                                        <td className="py-3 pe-3 text-end text-primary text-nowrap" style={{ fontSize: '1.05rem', fontVariantNumeric: 'tabular-nums' }}>
                                             {fmtDi(filteredIsoTotals.di)} DI
                                         </td>
                                     </tr>
@@ -770,10 +771,10 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
                         <div className="text-muted">
                             Project:{' '}
-                            <span className="pcm-code fw-bold text-dark">{activeProjectLabel}</span>
+                            <span className="fw-bold text-dark">{activeProjectLabel}</span>
                             {' · Rekap total Dia-Inch per Jenis Weld'}
                         </div>
-                        <span className="text-muted fw-semibold">
+                        <span className="text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {filteredWeldRows.length} jenis weld · <strong className="text-dark">{fmtDi(filteredWeldTotals.totalDi)} DI</strong>
                         </span>
                     </div>
@@ -806,25 +807,25 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                     filteredWeldRows.map((row) => (
                                         <tr key={row.key}>
                                             <td className="ps-3 py-2">
-                                                <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.label}
                                                 </div>
                                             </td>
-                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '1rem' }}>
+                                            <td className="text-center fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.joints_count}
                                             </td>
-                                            <td className="text-end pe-3 pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-end pe-3 text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {fmtDi(row.shop_di)} DI
                                             </td>
-                                            <td className="text-end pe-3 pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-end pe-3 text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {fmtDi(row.field_di)} DI
                                             </td>
                                             <td className="text-end pe-3">
-                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
+                                                <div className="fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                     {fmtDi(row.total_di)} DI
                                                 </div>
                                             </td>
-                                            <td className="text-center pcm-code text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.share_pct.toFixed(1)}%
                                             </td>
                                         </tr>
@@ -833,13 +834,13 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                             </tbody>
                             {!loading && filteredWeldRows.length > 0 && (
                                 <tfoot>
-                                    <tr className="bg-light fw-bold" style={{ fontSize: '1.025rem' }}>
+                                    <tr className="bg-light fw-bold" style={{ fontSize: '1.025rem', fontVariantNumeric: 'tabular-nums' }}>
                                         <td className="pe-3 py-3 text-end text-dark">TOTAL :</td>
-                                        <td className="py-3 text-center font-monospace text-dark">{filteredWeldTotals.joints}</td>
-                                        <td className="py-3 pe-3 text-end pcm-code text-dark text-nowrap">{fmtDi(filteredWeldTotals.shopDi)} DI</td>
-                                        <td className="py-3 pe-3 text-end pcm-code text-dark text-nowrap">{fmtDi(filteredWeldTotals.fieldDi)} DI</td>
-                                        <td className="py-3 pe-3 text-end pcm-code text-primary text-nowrap">{fmtDi(filteredWeldTotals.totalDi)} DI</td>
-                                        <td className="py-3 text-center pcm-code text-dark">100.0%</td>
+                                        <td className="py-3 text-center text-dark">{filteredWeldTotals.joints}</td>
+                                        <td className="py-3 pe-3 text-end text-dark text-nowrap">{fmtDi(filteredWeldTotals.shopDi)} DI</td>
+                                        <td className="py-3 pe-3 text-end text-dark text-nowrap">{fmtDi(filteredWeldTotals.fieldDi)} DI</td>
+                                        <td className="py-3 pe-3 text-end text-primary text-nowrap">{fmtDi(filteredWeldTotals.totalDi)} DI</td>
+                                        <td className="py-3 text-center text-dark">100.0%</td>
                                     </tr>
                                 </tfoot>
                             )}

@@ -70,16 +70,6 @@ const resolveMaterialLabel = (row, drawing = null, materialStandards = []) => {
     return resolved || 'Belum ditentukan';
 };
 
-const jointIdentityKey = (drawingId, drawingNo, spoolNo, jointNo) => {
-    const ref = drawingId ? `id:${drawingId}` : `no:${String(drawingNo || '').trim().toUpperCase()}`;
-    const spool = String(spoolNo || '').trim().toUpperCase();
-    const match = String(jointNo || '').match(/(\d+)\s*([A-Za-z]{1,8})?/);
-    const ident = match
-        ? `${parseInt(match[1], 10)}:${String(match[2] || '').toUpperCase()}`
-        : String(jointNo || '').trim().toUpperCase();
-    return `${ref}|${spool}|${ident}`;
-};
-
 export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialStandards = []) {
     const groups = new Map();
     (maps || []).forEach((m, idx) => {
@@ -175,7 +165,6 @@ export function aggregateBoqByWeldType(maps = []) {
 
 export function BoqSection({ projects = [], drawings = [], activeProjectId = '' }) {
     const [maps, setMaps] = useState([]);
-    const [isoReportDrawings, setIsoReportDrawings] = useState([]);
     const [materialStandards, setMaterialStandards] = useState([]);
     const [loading, setLoading] = useState(false);
     const [view, setView] = useState('iso'); // 'iso' | 'weld'
@@ -198,16 +187,12 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                 params.append('project_id', effectiveProjectId);
             }
             const wmUrl = params.toString() ? `/welding-maps?${params.toString()}` : '/welding-maps';
-            const [wmRes, stdRes, isoRes] = await Promise.all([
+            const [wmRes, stdRes] = await Promise.all([
                 api.get(wmUrl),
                 api.get('/material-standards').catch(() => []),
-                effectiveProjectId
-                    ? api.get(`/projects/${effectiveProjectId}/iso-report`).catch(() => null)
-                    : Promise.resolve(null),
             ]);
             setMaps(Array.isArray(wmRes) ? wmRes : []);
             setMaterialStandards(Array.isArray(stdRes) ? stdRes : []);
-            setIsoReportDrawings(Array.isArray(isoRes?.drawings) ? isoRes.drawings : []);
         } catch (err) {
             notify(err.message || 'Gagal memuat data BOQ Engineering.');
         } finally {
@@ -234,67 +219,14 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
         return map;
     }, [drawings]);
 
-    const mergedJointRows = useMemo(() => {
-        const rows = [];
-        const seenKeys = new Set();
-
-        (maps || []).forEach((m) => {
-            rows.push(m);
-            const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
-            const drawingNo = drawing?.drawing_no || m.iso_drawing_no;
-            seenKeys.add(jointIdentityKey(m.drawing_id, drawingNo, m.spool_no, m.joint_no));
-            if (m.drawing_id && drawingNo) {
-                seenKeys.add(jointIdentityKey(null, drawingNo, m.spool_no, m.joint_no));
-            }
-        });
-
-        (isoReportDrawings || []).forEach((d) => {
-            const drawingObj = drawingById.get(String(d.id)) || {
-                id: d.id,
-                drawing_no: d.drawing_no,
-                sheet: d.sheet,
-                line_no: d.line_no,
-                drawing_type: 'ISOMETRIC',
-            };
-            (d.joints || []).forEach((j, idx) => {
-                const drawId = j.drawing_id || d.id;
-                const keyById = jointIdentityKey(drawId, d.drawing_no, j.spool_no, j.joint_no);
-                const keyByNo = jointIdentityKey(null, d.drawing_no, j.spool_no, j.joint_no);
-                if (seenKeys.has(keyById) || seenKeys.has(keyByNo)) return;
-                seenKeys.add(keyById);
-                rows.push({
-                    id: `iso-${d.id}-${j.joint_id || idx}`,
-                    project_id: effectiveProjectId || drawingObj.project_id,
-                    drawing_id: drawId,
-                    iso_drawing_no: d.drawing_no,
-                    sheet: d.sheet,
-                    line_no: d.line_no,
-                    spool_no: j.spool_no,
-                    joint_no: j.joint_no,
-                    location: j.location || 'Shop',
-                    joint_type: j.joint_type || '-',
-                    dia_inch: j.dia_inch,
-                    mat_a_spec: j.mat_a_spec || '',
-                    mat_b_spec: j.mat_b_spec || '',
-                    mat_a_item: j.mat_a_item || '',
-                    mat_b_item: j.mat_b_item || '',
-                    mat_a_group: '',
-                    mat_b_group: '',
-                    drawing: drawingObj,
-                });
-            });
-        });
-
-        return rows;
-    }, [maps, isoReportDrawings, drawingById, effectiveProjectId]);
-
+    // Sumber tunggal dari tabel welding_maps agar angka BOQ selalu 100% konsisten dengan Welding Map.
     const scopedMaps = useMemo(() => {
-        const byProj = scopeRows(mergedJointRows, activeProjectId, filterProject);
+        const byProj = scopeRows(maps, activeProjectId, filterProject);
         return byProj.filter((m) => {
             const drawing = m.drawing_id ? drawingById.get(String(m.drawing_id)) : m.drawing;
             return !drawing?.drawing_type || drawing.drawing_type === 'ISOMETRIC';
         });
-    }, [mergedJointRows, activeProjectId, filterProject, drawingById]);
+    }, [maps, activeProjectId, filterProject, drawingById]);
 
     const boqIsoRows = useMemo(
         () => aggregateBoqByIso(scopedMaps, drawingById, materialStandards),

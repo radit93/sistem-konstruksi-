@@ -1036,52 +1036,36 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                         </div>
                     </div>
 
-                    {/* Row 2B: Pilihan Ukuran Joint (NPS) dari NPS Material A & B untuk 1 joint = 1 ukuran DI */}
-                    <div className="p-2 px-3 mb-3 rounded border" style={{ background: manualSizeRequired && !row.joint_size ? '#fffbeb' : '#f8fafc', borderColor: manualSizeRequired && !row.joint_size ? '#f59e0b' : 'var(--pcm-line)' }}>
-                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                            <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1" style={{ minWidth: 240 }}>
-                                <label htmlFor={id('joint_size')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 130 }}>
-                                    Ukuran Joint (NPS)
-                                </label>
-                                <div style={{ minWidth: 190, flex: '1 1 190px', maxWidth: 280 }}>
-                                    <PcmSelect
-                                        id={id('joint_size')}
-                                        ariaLabel="Ukuran Joint (NPS)"
-                                        value={row.joint_size || ''}
-                                        disabled={row.joint_locked || jointSizeSelectOptions.length === 0}
-                                        onChange={(e) => update({ joint_size: e.target.value })}
-                                    >
-                                        <option value="">
-                                            {jointSizeSelectOptions.length ? 'Pilih Ukuran Joint (NPS)' : 'Pilih Material A/B dulu'}
-                                        </option>
-                                        {jointSizeSelectOptions.map((opt) => (
-                                            <option key={opt} value={opt}>{opt}</option>
-                                        ))}
-                                    </PcmSelect>
-                                </div>
-                            </div>
-                            <span
-                                className="pcm-chip fw-bold flex-shrink-0"
-                                style={{
-                                    background: computedDi > 0 ? '#eff6ff' : '#f1f5f9',
-                                    color: computedDi > 0 ? '#1e40af' : '#64748b',
-                                    border: `1px solid ${computedDi > 0 ? '#bfdbfe' : '#cbd5e1'}`,
-                                    fontSize: '0.78rem',
-                                }}
-                            >
-                                DI Joint: {computedDi > 0 ? `${computedDi.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DI` : 'Belum dipilih'}
-                            </span>
-                        </div>
-                        {manualSizeRequired && !row.joint_size && (
-                            <div className="small fw-semibold mt-1" style={{ color: '#b45309' }}>
-                                Item memiliki 2 ukuran atau lebih — wajib pilih NPS mana yang disambung pada joint ini.
-                            </div>
-                        )}
-                    </div>
-
                     {/* Row 3: Parameter Pengelasan (Kiri) & Status QA/QC / Fabrication (Kanan) */}
                     <div className="row g-3 pt-3 border-top">
                         <div className="col-12 col-lg-6 d-flex flex-column gap-2">
+                            <div>
+                                <div className="d-flex align-items-center gap-2">
+                                    <label htmlFor={id('joint_size')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Ukuran Joint</label>
+                                    <div className="flex-grow-1">
+                                        <PcmSelect
+                                            id={id('joint_size')}
+                                            ariaLabel="Ukuran Joint (NPS)"
+                                            placeholder={jointSizeSelectOptions.length ? 'Pilih Ukuran Joint (NPS)' : 'Pilih Material A/B dulu'}
+                                            value={row.joint_size || ''}
+                                            disabled={row.joint_locked || jointSizeSelectOptions.length === 0}
+                                            onChange={(e) => update({ joint_size: e.target.value })}
+                                        >
+                                            <option value="">
+                                                {jointSizeSelectOptions.length ? 'Pilih Ukuran Joint (NPS)' : 'Pilih Material A/B dulu'}
+                                            </option>
+                                            {jointSizeSelectOptions.map((opt) => (
+                                                <option key={opt} value={opt}>{opt}</option>
+                                            ))}
+                                        </PcmSelect>
+                                    </div>
+                                </div>
+                                {manualSizeRequired && !row.joint_size && (
+                                    <div className="pcm-cell-sub mt-1" style={{ marginLeft: 128 }}>
+                                        Item memiliki 2+ ukuran; pilih NPS yang disambung.
+                                    </div>
+                                )}
+                            </div>
                             <div className="d-flex align-items-center gap-2">
                                 <label htmlFor={id('location')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 120 }}>Welding Joint</label>
                                 <div className="flex-grow-1">
@@ -1113,6 +1097,7 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
 
                         <div className="col-12 col-lg-6 d-flex flex-column gap-2">
                             {[
+                                ['Dia-Inch (DI)', computedDi > 0 ? `${computedDi.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DI` : '-', 'Otomatis'],
                                 ['Fit Up Date', isoToDisplay(row.fit_date), 'QA/QC'],
                                 ['Method', row.welding_process, 'QA/QC'],
                                 ['Welder Stamp', row.welder, 'QA/QC'],

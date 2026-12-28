@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { api, notify } from '../../api';
 import { can } from '../../auth';
 import { localDate } from '../../dates';
@@ -290,24 +291,102 @@ const summarizeQtyTotals = (rows, isProjectView) => {
     return { unitTotals, totalWeight, totalPrice, pendingRows };
 };
 
-function SortableHeader({ label, sortKey, sortState, onToggle }) {
-    const active = sortState.key === sortKey;
-    const indicator = active ? (sortState.dir === 'asc' ? '▲' : '▼') : '↕';
+function ColumnFilterHeader({
+    label,
+    colKey,
+    sortKey,
+    sortState,
+    onSetSort,
+    filterValue,
+    onChangeFilter,
+    options = [],
+    ascLabel = 'Urutkan A → Z',
+    descLabel = 'Urutkan Z → A',
+    openMenuKey,
+    setOpenMenuKey,
+}) {
+    const btnRef = useRef(null);
+    const menuRef = useRef(null);
+    const [menuQuery, setMenuQuery] = useState('');
+    const [rect, setRect] = useState(null);
+
+    const isOpen = openMenuKey === colKey;
+    const isSorted = sortState.key === sortKey;
+    const isFiltered = options.length > 0 && filterValue !== 'ALL';
+    const isActive = isSorted || isFiltered;
+
+    const positionMenu = useCallback(() => {
+        const el = btnRef.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const width = 236;
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+        const spaceBelow = window.innerHeight - r.bottom;
+        const openUp = spaceBelow < 240 && r.top > 240;
+        setRect({
+            left,
+            width,
+            top: openUp ? undefined : r.bottom + 6,
+            bottom: openUp ? window.innerHeight - r.top + 6 : undefined,
+        });
+    }, []);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        positionMenu();
+        setMenuQuery('');
+        const onMove = () => positionMenu();
+        const onDocDown = (e) => {
+            if (btnRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+            setOpenMenuKey(null);
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setOpenMenuKey(null);
+        };
+        window.addEventListener('scroll', onMove, true);
+        window.addEventListener('resize', onMove);
+        document.addEventListener('mousedown', onDocDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('scroll', onMove, true);
+            window.removeEventListener('resize', onMove);
+            document.removeEventListener('mousedown', onDocDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [isOpen, positionMenu, setOpenMenuKey]);
+
+    const visibleOptions = useMemo(() => {
+        const q = menuQuery.trim().toLowerCase();
+        if (!q) return options;
+        return options.filter((o) => String(o).toLowerCase().includes(q));
+    }, [options, menuQuery]);
+
+    const indicator = isSorted ? (sortState.dir === 'asc' ? '▲' : '▼') : '▾';
+
     return (
         <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '0.95rem', fontWeight: 700 }}>
             <span>{label}</span>
             <button
+                ref={btnRef}
                 type="button"
-                onClick={() => onToggle(sortKey)}
-                aria-label={`Urutkan ${label}`}
-                title={`Urutkan berdasarkan ${label}`}
+                onClick={() => setOpenMenuKey(isOpen ? null : colKey)}
+                aria-label={`Filter & Sort ${label}`}
+                aria-expanded={isOpen}
+                aria-haspopup="menu"
+                title={isFiltered ? `${label}: ${filterValue}` : `Filter & urutkan ${label}`}
                 style={{
-                    padding: '0 2px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 20,
+                    height: 20,
+                    padding: 0,
                     margin: 0,
-                    background: 'transparent',
-                    border: 0,
-                    color: active ? '#1e3a8a' : '#94a3b8',
-                    fontSize: '0.8rem',
+                    borderRadius: 4,
+                    border: `1px solid ${isActive ? '#1e3a8a' : '#cbd5e1'}`,
+                    background: isActive ? '#1e3a8a' : '#ffffff',
+                    color: isActive ? '#ffffff' : '#475569',
+                    fontSize: '0.7rem',
                     fontWeight: 700,
                     lineHeight: 1,
                     cursor: 'pointer',
@@ -315,6 +394,158 @@ function SortableHeader({ label, sortKey, sortState, onToggle }) {
             >
                 {indicator}
             </button>
+            {isOpen && rect && createPortal(
+                <div
+                    ref={menuRef}
+                    role="menu"
+                    style={{
+                        position: 'fixed',
+                        top: rect.top,
+                        bottom: rect.bottom,
+                        left: rect.left,
+                        width: rect.width,
+                        zIndex: 2000,
+                        background: '#ffffff',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 8,
+                        boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                        padding: '6px',
+                        fontFamily: 'inherit',
+                        fontSize: '0.85rem',
+                        color: '#0f172a',
+                        textAlign: 'left',
+                    }}
+                >
+                    <div className="d-flex flex-column gap-1 pb-1">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onSetSort(isSorted && sortState.dir === 'asc' ? { key: 'default', dir: 'asc' } : { key: sortKey, dir: 'asc' });
+                                setOpenMenuKey(null);
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                width: '100%',
+                                padding: '6px 8px',
+                                border: 0,
+                                borderRadius: 5,
+                                background: isSorted && sortState.dir === 'asc' ? '#eff6ff' : 'transparent',
+                                color: isSorted && sortState.dir === 'asc' ? '#1e3a8a' : '#0f172a',
+                                fontWeight: isSorted && sortState.dir === 'asc' ? 700 : 500,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                            }}
+                        >
+                            <span>↑ {ascLabel}</span>
+                            {isSorted && sortState.dir === 'asc' && <span>✓</span>}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onSetSort(isSorted && sortState.dir === 'desc' ? { key: 'default', dir: 'asc' } : { key: sortKey, dir: 'desc' });
+                                setOpenMenuKey(null);
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                width: '100%',
+                                padding: '6px 8px',
+                                border: 0,
+                                borderRadius: 5,
+                                background: isSorted && sortState.dir === 'desc' ? '#eff6ff' : 'transparent',
+                                color: isSorted && sortState.dir === 'desc' ? '#1e3a8a' : '#0f172a',
+                                fontWeight: isSorted && sortState.dir === 'desc' ? 700 : 500,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                            }}
+                        >
+                            <span>↓ {descLabel}</span>
+                            {isSorted && sortState.dir === 'desc' && <span>✓</span>}
+                        </button>
+                    </div>
+                    {options.length > 0 && (
+                        <>
+                            <div style={{ borderTop: '1px solid #e2e8f0', margin: '4px 0 6px' }} />
+                            {options.length > 5 && (
+                                <div className="mb-1">
+                                    <input
+                                        type="text"
+                                        className="form-control form-control-sm"
+                                        placeholder={`Cari ${label}...`}
+                                        value={menuQuery}
+                                        onChange={(e) => setMenuQuery(e.target.value)}
+                                        autoFocus
+                                    />
+                                </div>
+                            )}
+                            <div style={{ maxHeight: 210, overflowY: 'auto' }} className="d-flex flex-column gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onChangeFilter('ALL');
+                                        setOpenMenuKey(null);
+                                    }}
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        width: '100%',
+                                        padding: '5px 8px',
+                                        border: 0,
+                                        borderRadius: 5,
+                                        background: filterValue === 'ALL' ? '#eff6ff' : 'transparent',
+                                        color: filterValue === 'ALL' ? '#1e3a8a' : '#0f172a',
+                                        fontWeight: filterValue === 'ALL' ? 700 : 500,
+                                        cursor: 'pointer',
+                                        textAlign: 'left',
+                                    }}
+                                >
+                                    <span>Semua {label}</span>
+                                    {filterValue === 'ALL' && <span>✓</span>}
+                                </button>
+                                {visibleOptions.length === 0 ? (
+                                    <div className="text-muted px-2 py-1" style={{ fontSize: '0.8rem' }}>
+                                        Tidak ada hasil
+                                    </div>
+                                ) : visibleOptions.map((opt) => {
+                                    const selected = filterValue === opt;
+                                    return (
+                                        <button
+                                            key={opt}
+                                            type="button"
+                                            onClick={() => {
+                                                onChangeFilter(opt);
+                                                setOpenMenuKey(null);
+                                            }}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                width: '100%',
+                                                padding: '5px 8px',
+                                                border: 0,
+                                                borderRadius: 5,
+                                                background: selected ? '#eff6ff' : 'transparent',
+                                                color: selected ? '#1e3a8a' : '#0f172a',
+                                                fontWeight: selected ? 700 : 500,
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                            }}
+                                        >
+                                            <span className="text-truncate">{opt}</span>
+                                            {selected && <span>✓</span>}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
+                </div>,
+                document.body
+            )}
         </span>
     );
 }
@@ -380,6 +611,7 @@ export function BomSection({
     const [filterClass, setFilterClass] = useState('ALL');
     const [filterSpecs, setFilterSpecs] = useState('ALL');
     const [sortState, setSortState] = useState({ key: 'default', dir: 'asc' });
+    const [openHeaderMenu, setOpenHeaderMenu] = useState(null);
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [generating, setGenerating] = useState(false);
@@ -699,14 +931,6 @@ export function BomSection({
         return Array.from(new Set(source.map((b) => String(b.material_spec || '').trim()).filter(Boolean)))
             .sort(naturalCompare);
     }, [view, projectBomRows, isoBom]);
-
-    const toggleSort = (key) => {
-        setSortState((prev) => {
-            if (prev.key !== key) return { key, dir: 'asc' };
-            if (prev.dir === 'asc') return { key, dir: 'desc' };
-            return { key: 'default', dir: 'asc' };
-        });
-    };
 
     const bomDrawingOptions = useMemo(() => {
         if (!form.project_id) return drawings;
@@ -1345,63 +1569,6 @@ export function BomSection({
                         </option>
                     ))}
                 </PcmSelect>
-                {/* Filter Item / Component Type */}
-                <PcmSelect
-                    value={filterType}
-                    onChange={(e) => setFilterType(e.target.value)}
-                    style={{ width: 'auto' }}
-                    ariaLabel="Filter Item"
-                    searchable={false}
-                >
-                    <option value="ALL">Semua Item</option>
-                    {typeOptions.map(t => <option key={t} value={t}>{t}</option>)}
-                </PcmSelect>
-                {/* Filter Size */}
-                <PcmSelect
-                    value={filterSize}
-                    onChange={(e) => setFilterSize(e.target.value)}
-                    style={{ width: 'auto' }}
-                    ariaLabel="Filter Size"
-                    searchable={false}
-                >
-                    <option value="ALL">Semua Size</option>
-                    {filterSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
-                </PcmSelect>
-                {/* Filter Sch */}
-                <PcmSelect
-                    value={filterSch}
-                    onChange={(e) => setFilterSch(e.target.value)}
-                    style={{ width: 'auto' }}
-                    ariaLabel="Filter Schedule"
-                    searchable={false}
-                >
-                    <option value="ALL">Semua Sch</option>
-                    {filterSchOptions.map(s => <option key={s} value={s}>{s}</option>)}
-                </PcmSelect>
-                {/* Filter Class */}
-                {filterClassOptions.length > 0 && (
-                    <PcmSelect
-                        value={filterClass}
-                        onChange={(e) => setFilterClass(e.target.value)}
-                        style={{ width: 'auto' }}
-                        ariaLabel="Filter Class"
-                        searchable={false}
-                    >
-                        <option value="ALL">Semua Class</option>
-                        {filterClassOptions.map(c => <option key={c} value={c}>{c}</option>)}
-                    </PcmSelect>
-                )}
-                {/* Filter Specs */}
-                <PcmSelect
-                    value={filterSpecs}
-                    onChange={(e) => setFilterSpecs(e.target.value)}
-                    style={{ width: 'auto' }}
-                    ariaLabel="Filter Specs"
-                    searchable={false}
-                >
-                    <option value="ALL">Semua Specs</option>
-                    {filterSpecsOptions.map(sp => <option key={sp} value={sp}>{sp}</option>)}
-                </PcmSelect>
                 {hasActiveFilterOrSort && (
                     <button
                         type="button"
@@ -1442,22 +1609,22 @@ export function BomSection({
                             <thead>
                                 <tr>
                                     <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>
-                                        <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Item" colKey="p-item" sortKey="item" sortState={sortState} onSetSort={setSortState} filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                        <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Size" colKey="p-size" sortKey="size" sortState={sortState} onSetSort={setSortState} filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} ascLabel="Kecil → Besar" descLabel="Besar → Kecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
-                                        <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Sch" colKey="p-sch" sortKey="sch" sortState={sortState} onSetSort={setSortState} filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>
-                                        <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Class" colKey="p-class" sortKey="class" sortState={sortState} onSetSort={setSortState} filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>
-                                        <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Specs" colKey="p-specs" sortKey="specs" sortState={sortState} onSetSort={setSortState} filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>
-                                        <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
+                                        <ColumnFilterHeader label="Qty" colKey="p-qty" sortKey="qty" sortState={sortState} onSetSort={setSortState} ascLabel="Terkecil → Terbesar" descLabel="Terbesar → Terkecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
@@ -1605,22 +1772,22 @@ export function BomSection({
                         <thead>
                             <tr>
                                 <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>
-                                    <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Item" colKey="i-item" sortKey="item" sortState={sortState} onSetSort={setSortState} filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
-                                    <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Size" colKey="i-size" sortKey="size" sortState={sortState} onSetSort={setSortState} filterValue={filterSize} onChangeFilter={setFilterSize} options={filterSizeOptions} ascLabel="Kecil → Besar" descLabel="Besar → Kecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                    <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Sch" colKey="i-sch" sortKey="sch" sortState={sortState} onSetSort={setSortState} filterValue={filterSch} onChangeFilter={setFilterSch} options={filterSchOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
-                                    <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Class" colKey="i-class" sortKey="class" sortState={sortState} onSetSort={setSortState} filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>
-                                    <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Specs" colKey="i-specs" sortKey="specs" sortState={sortState} onSetSort={setSortState} filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>
-                                    <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
+                                    <ColumnFilterHeader label="Qty" colKey="i-qty" sortKey="qty" sortState={sortState} onSetSort={setSortState} ascLabel="Terkecil → Terbesar" descLabel="Terbesar → Terkecil" openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}

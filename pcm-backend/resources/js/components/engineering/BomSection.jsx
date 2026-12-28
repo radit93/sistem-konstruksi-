@@ -290,27 +290,32 @@ const summarizeQtyTotals = (rows, isProjectView) => {
     return { unitTotals, totalWeight, totalPrice, pendingRows };
 };
 
-function SortableHeader({ label, sortKey, sortState, onToggle, align = 'left' }) {
+function SortableHeader({ label, sortKey, sortState, onToggle }) {
     const active = sortState.key === sortKey;
-    const icon = active ? (sortState.dir === 'asc' ? '↑' : '↓') : '↕';
-    const justify = align === 'center' ? 'justify-content-center' : (align === 'end' ? 'justify-content-end' : 'justify-content-start');
+    const indicator = active ? (sortState.dir === 'asc' ? '▲' : '▼') : '↕';
     return (
-        <button
-            type="button"
-            onClick={() => onToggle(sortKey)}
-            className={`btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 ${justify}`}
-            style={{
-                color: active ? '#1e3a8a' : 'inherit',
-                fontSize: '0.95rem',
-                fontWeight: 700,
-                lineHeight: 1.2,
-                width: align === 'left' ? 'auto' : '100%',
-            }}
-            title={`Urutkan berdasarkan ${label}`}
-        >
+        <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '0.95rem', fontWeight: 700 }}>
             <span>{label}</span>
-            <span aria-hidden="true" style={{ fontSize: '0.8rem', opacity: active ? 1 : 0.45 }}>{icon}</span>
-        </button>
+            <button
+                type="button"
+                onClick={() => onToggle(sortKey)}
+                aria-label={`Urutkan ${label}`}
+                title={`Urutkan berdasarkan ${label}`}
+                style={{
+                    padding: '0 2px',
+                    margin: 0,
+                    background: 'transparent',
+                    border: 0,
+                    color: active ? '#1e3a8a' : '#94a3b8',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    lineHeight: 1,
+                    cursor: 'pointer',
+                }}
+            >
+                {indicator}
+            </button>
+        </span>
     );
 }
 
@@ -1433,43 +1438,40 @@ export function BomSection({
                         </div>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '1060px' : '920px', fontSize: '0.975rem' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '18%' }}>
-                                        <SortableHeader label="Isometric" sortKey="isometric" sortState={sortState} onToggle={toggleSort} />
-                                    </th>
-                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '22%' }}>
+                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>
                                         <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
                                     </th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
-                                        <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} align="center" />
-                                    </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                        <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} align="center" />
+                                        <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
-                                        <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} align="center" />
+                                        <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} />
                                     </th>
-                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '17%' : '18%' }}>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>
+                                        <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} />
+                                    </th>
+                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>
                                         <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
                                     </th>
-                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '12%' }}>
+                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>
                                         <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
                                     </th>
-                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 8 : 7} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Memuat data Bill of Materials...
                                         </td>
                                     </tr>
                                 ) : filteredProjectBom.length === 0 ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 8 : 7} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Belum ada komponen BOM yang cocok dengan filter ini.
                                         </td>
                                     </tr>
@@ -1477,21 +1479,16 @@ export function BomSection({
                                     filteredProjectBom.map((row) => (
                                         <tr key={row.key}>
                                             <td className="ps-3 py-2">
-                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.925rem', fontVariantNumeric: 'tabular-nums' }}>
-                                                    {row.drawingCount === 1
-                                                        ? (row.isometricSortKey || '1 ISO')
-                                                        : `${row.drawingCount} Isometric`}
-                                                </div>
-                                                {row.drawingCount > 1 && row.isometricSummary && (
-                                                    <div className="text-muted text-truncate" style={{ fontSize: '0.8rem', maxWidth: 200 }} title={row.isometricSummary}>
-                                                        {row.isometricSummary}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="py-2">
                                                 <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.component_type || '-'}
                                                 </div>
+                                                {row.drawingCount > 0 && (
+                                                    <div className="text-muted text-truncate" style={{ fontSize: '0.8rem', maxWidth: 260 }} title={row.isometricSummary}>
+                                                        {row.drawingCount === 1
+                                                            ? (row.isometricSortKey || '1 ISO')
+                                                            : `${row.drawingCount} Isometric${row.isometricSummary ? ` · ${row.isometricSummary}` : ''}`}
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="text-center fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.size || '-'}
@@ -1540,7 +1537,7 @@ export function BomSection({
                             {!loading && filteredProjectBom.length > 0 && (
                                 <tfoot>
                                     <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
-                                        <td className="pe-3 py-3 text-end text-dark" colSpan={6} style={{ fontSize: '0.975rem' }}>
+                                        <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>
                                             TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
                                         </td>
                                         <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>
@@ -1604,44 +1601,41 @@ export function BomSection({
                     </div>
                 </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '1100px' : '960px', fontSize: '0.975rem' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '18%' }}>
-                                    <SortableHeader label="Isometric" sortKey="isometric" sortState={sortState} onToggle={toggleSort} />
-                                </th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '17%' : '19%' }}>
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>
                                     <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
-                                    <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} align="center" />
-                                </th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
-                                    <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} align="center" />
+                                    <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
-                                    <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} align="center" />
+                                    <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} />
                                 </th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '16%' }}>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
+                                    <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} />
+                                </th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>
                                     <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
                                 </th>
-                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
+                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>
                                     <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
                                 </th>
-                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
-                                {canEdit && <th className="py-3 text-center" style={{ width: '9%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
+                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 8 : 7) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Memuat data Bill of Materials...
                                     </td>
                                 </tr>
                             ) : filteredBom.length === 0 ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 8 : 7) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Belum ada item BOM yang cocok dengan filter ini.
                                     </td>
                                 </tr>
@@ -1651,19 +1645,14 @@ export function BomSection({
                                     return (
                                     <tr key={b.id}>
                                         <td className="ps-3 py-2">
-                                            <div className="fw-semibold text-dark" style={{ fontSize: '0.925rem', fontVariantNumeric: 'tabular-nums' }}>
-                                                {b._drawing?.drawing_no || b._isoLabel}
-                                            </div>
-                                            {(b._drawing?.sheet || b.spool_no) && (
-                                                <div className="text-muted" style={{ fontSize: '0.825rem' }}>
-                                                    {[b._drawing?.sheet, b.spool_no].filter(Boolean).join(' · ')}
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="py-2">
                                             <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                 {b.component_type || b.description || '-'}
                                             </div>
+                                            {!selectedDrawing && b._isoLabel && (
+                                                <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+                                                    {[b._isoLabel, b.spool_no].filter(Boolean).join(' · ')}
+                                                </div>
+                                            )}
                                             {b.needs_review && (
                                                 <div className="mt-0.5">
                                                     <span
@@ -1741,7 +1730,7 @@ export function BomSection({
                         {!loading && filteredBom.length > 0 && (
                             <tfoot>
                                 <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
-                                    <td className="pe-3 py-3 text-end text-dark" colSpan={6} style={{ fontSize: '0.975rem' }}>
+                                    <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>
                                         TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
                                     </td>
                                     <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>

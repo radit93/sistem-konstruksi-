@@ -83,12 +83,13 @@ export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialSt
         const drawingNo = String(drawing?.drawing_no || m.iso_drawing_no || '-').trim();
         const sheet = formatSheetRatio(drawing, m.sheet);
         const material = resolveMaterialLabel(m, drawing, materialStandards);
+        const location = String(m.location || '').trim() || '-';
         const jointType = String(m.joint_type || '').trim() || '-';
         const spoolNo = String(m.spool_no || '').trim();
         const jointNo = String(m.joint_no || '').trim() || '-';
         const di = parseFloat(m.dia_inch) || 0;
         const isoGroupKey = `${m.drawing_id ? `id:${m.drawing_id}` : `no:${drawingNo.toLowerCase()}`}|${sheet.toLowerCase()}`;
-        const key = [isoGroupKey, material.toLowerCase(), jointType.toLowerCase()].join('|');
+        const key = [isoGroupKey, material.toLowerCase(), location.toLowerCase(), jointType.toLowerCase()].join('|');
 
         if (!groups.has(key)) {
             groups.set(key, {
@@ -99,6 +100,7 @@ export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialSt
                 sheet,
                 line_no: String(drawing?.line_no || m.line_no || '').trim(),
                 material,
+                location,
                 joint_type: jointType,
                 joints: [],
                 total_di: 0,
@@ -113,7 +115,7 @@ export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialSt
             spool_no: spoolNo,
             joint_no: jointNo,
             dia_inch: Math.round(di * 100) / 100,
-            location: String(m.location || '').trim(),
+            location,
         });
     });
 
@@ -129,9 +131,10 @@ export function aggregateBoqByIso(maps = [], drawingById = new Map(), materialSt
         .sort((a, b) => (
             naturalCompare(a.drawing_no, b.drawing_no)
             || naturalCompare(a.sheet, b.sheet)
+            || naturalCompare(a.material, b.material)
+            || naturalCompare(a.location, b.location)
             || ((a.joint_type === '-' ? 1 : 0) - (b.joint_type === '-' ? 1 : 0))
             || naturalCompare(a.joint_type, b.joint_type)
-            || naturalCompare(a.material, b.material)
         ));
 }
 
@@ -285,16 +288,18 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
             const rowDrawKey = r.drawing_id ? String(r.drawing_id) : r.drawing_no;
             const matchDrawing = filterDrawing === 'ALL' || rowDrawKey === filterDrawing;
             const matchMaterial = filterMaterial === 'ALL' || r.material === filterMaterial;
+            const matchLocation = filterLocation === 'ALL' || r.location.toLowerCase() === filterLocation.toLowerCase();
             const matchType = filterJointType === 'ALL' || r.joint_type === filterJointType;
             const matchSearch = !q
                 || r.drawing_no.toLowerCase().includes(q)
                 || r.sheet.toLowerCase().includes(q)
                 || r.material.toLowerCase().includes(q)
+                || r.location.toLowerCase().includes(q)
                 || r.joint_type.toLowerCase().includes(q)
                 || r.line_no.toLowerCase().includes(q);
-            return matchDrawing && matchMaterial && matchType && matchSearch;
+            return matchDrawing && matchMaterial && matchLocation && matchType && matchSearch;
         });
-    }, [boqIsoRows, filterDrawing, filterMaterial, filterJointType, search]);
+    }, [boqIsoRows, filterDrawing, filterMaterial, filterLocation, filterJointType, search]);
 
     const groupedIsoTableRows = useMemo(() => {
         const byIso = new Map();
@@ -409,11 +414,12 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                 alert('Belum ada data BOQ Isometric untuk diekspor.');
                 return;
             }
-            headers = ['Isometric', 'Sheet', 'Material', 'Jenis Joint', 'Total DI'];
+            headers = ['Isometric', 'Sheet', 'Material', 'Location', 'Jenis Joint', 'Total DI'];
             rows = filteredIsoRows.map((r) => [
                 `"${r.drawing_no.replace(/"/g, '""')}"`,
                 `"${r.sheet}"`,
                 `"${r.material.replace(/"/g, '""')}"`,
+                `"${r.location.replace(/"/g, '""')}"`,
                 `"${r.joint_type}"`,
                 r.total_di.toFixed(2),
             ]);
@@ -530,7 +536,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                         type="text"
                         className="form-control form-control-sm"
                         placeholder={view === 'iso'
-                            ? 'Cari isometric, sheet, material, atau jenis joint...'
+                            ? 'Cari isometric, sheet, material, location, atau jenis joint...'
                             : 'Cari jenis weld (BW, SW, FW, THD)...'}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
@@ -579,7 +585,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                         <option key={mat} value={mat}>{mat}</option>
                     ))}
                 </PcmSelect>
-                {view === 'iso' ? (
+                {view === 'iso' && (
                     <PcmSelect
                         value={filterJointType}
                         onChange={(e) => setFilterJointType(e.target.value)}
@@ -592,19 +598,18 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                             <option key={jt} value={jt}>{jt}</option>
                         ))}
                     </PcmSelect>
-                ) : (
-                    <PcmSelect
-                        value={filterLocation}
-                        onChange={(e) => setFilterLocation(e.target.value)}
-                        style={{ width: 'auto' }}
-                        ariaLabel="Filter Lokasi"
-                        searchable={false}
-                    >
-                        <option value="ALL">Semua Lokasi</option>
-                        <option value="Shop">Shop</option>
-                        <option value="Field">Field</option>
-                    </PcmSelect>
                 )}
+                <PcmSelect
+                    value={filterLocation}
+                    onChange={(e) => setFilterLocation(e.target.value)}
+                    style={{ width: 'auto' }}
+                    ariaLabel="Filter Lokasi"
+                    searchable={false}
+                >
+                    <option value="ALL">Semua Lokasi</option>
+                    <option value="Shop">Shop</option>
+                    <option value="Field">Field</option>
+                </PcmSelect>
             </div>
 
             {/* Table */}
@@ -621,19 +626,21 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                         </span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '760px', fontSize: '0.975rem', tableLayout: 'fixed' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '840px', fontSize: '0.975rem', tableLayout: 'fixed' }}>
                             <colgroup>
-                                <col style={{ width: '27%' }} />
+                                <col style={{ width: '23%' }} />
+                                <col style={{ width: '11%' }} />
+                                <col style={{ width: '23%' }} />
                                 <col style={{ width: '13%' }} />
-                                <col style={{ width: '26%' }} />
-                                <col style={{ width: '16%' }} />
-                                <col style={{ width: '18%' }} />
+                                <col style={{ width: '13%' }} />
+                                <col style={{ width: '17%' }} />
                             </colgroup>
                             <thead>
                                 <tr>
                                     <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric</span></th>
                                     <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sheet</span></th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Location</span></th>
                                     <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Joint</span></th>
                                     <th className="py-3 pe-3 text-end"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
                                 </tr>
@@ -641,13 +648,13 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={5} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        <td colSpan={6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Memuat data BOQ Engineering...
                                         </td>
                                     </tr>
                                 ) : groupedIsoTableRows.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        <td colSpan={6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Belum ada data joint Isometric pada project ini.
                                         </td>
                                     </tr>
@@ -665,12 +672,13 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                             <td className="text-center font-monospace text-dark text-nowrap align-middle" style={{ fontSize: '0.975rem' }}>
                                                 {row.sheet}
                                             </td>
-                                            <td colSpan={3} className="p-0 align-middle" style={{ borderRight: 'none' }}>
+                                            <td colSpan={4} className="p-0 align-middle" style={{ borderRight: 'none' }}>
                                                 <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                                                     <colgroup>
-                                                        <col style={{ width: '43.3333%' }} />
-                                                        <col style={{ width: '26.6667%' }} />
-                                                        <col style={{ width: '30%' }} />
+                                                        <col style={{ width: '34.8485%' }} />
+                                                        <col style={{ width: '19.6970%' }} />
+                                                        <col style={{ width: '19.6970%' }} />
+                                                        <col style={{ width: '25.7576%' }} />
                                                     </colgroup>
                                                     <tbody>
                                                         {row.entries.map((entry, idx) => {
@@ -680,7 +688,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                                     <td
                                                                         style={{
                                                                             padding: '0.625rem 0.75rem',
-                                                                            borderRight: '1px solid #dbeafe',
+                                                                            borderRight: '1px solid #e2e8f0',
                                                                             borderBottom: bottomBorder,
                                                                             fontSize: '0.975rem',
                                                                             fontWeight: 600,
@@ -690,10 +698,21 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                                         {entry.material}
                                                                     </td>
                                                                     <td
+                                                                        className="text-center font-monospace fw-semibold text-dark text-nowrap"
+                                                                        style={{
+                                                                            padding: '0.625rem 0.75rem',
+                                                                            borderRight: '1px solid #e2e8f0',
+                                                                            borderBottom: bottomBorder,
+                                                                            fontSize: '0.975rem',
+                                                                        }}
+                                                                    >
+                                                                        {entry.location}
+                                                                    </td>
+                                                                    <td
                                                                         className="text-center font-monospace fw-bold text-dark text-nowrap"
                                                                         style={{
                                                                             padding: '0.625rem 0.75rem',
-                                                                            borderRight: '1px solid #dbeafe',
+                                                                            borderRight: '1px solid #e2e8f0',
                                                                             borderBottom: bottomBorder,
                                                                             fontSize: '0.975rem',
                                                                         }}
@@ -725,7 +744,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                 <tfoot>
                                     {filteredIsoWeldTotals.map((w) => (
                                         <tr key={w.key} className="bg-light">
-                                            <td className="pe-3 py-2 text-end text-muted fw-semibold" colSpan={4} style={{ fontSize: '0.975rem' }}>
+                                            <td className="pe-3 py-2 text-end text-muted fw-semibold" colSpan={5} style={{ fontSize: '0.975rem' }}>
                                                 TOTAL {w.joint_type === '-' ? 'LAINNYA' : w.joint_type} :
                                             </td>
                                             <td className="py-2 pe-3 text-end pcm-code fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
@@ -734,7 +753,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                         </tr>
                                     ))}
                                     <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1' }}>
-                                        <td className="pe-3 py-3 text-end text-dark" colSpan={4} style={{ fontSize: '1.05rem' }}>
+                                        <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '1.05rem' }}>
                                             TOTAL :
                                         </td>
                                         <td className="py-3 pe-3 text-end pcm-code text-primary text-nowrap" style={{ fontSize: '1.05rem' }}>

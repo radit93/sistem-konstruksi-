@@ -102,13 +102,13 @@ class IsometricEngineeringTest extends TestCase
             $this->assertEquals(0, (float) $bom->qty);
             $this->assertSame('', $bom->unit);
 
-            // Engineer fills Qty & Unit in BOM.
+            // Engineer fills Qty & Unit in BOM (alias 'Meter' dinormalisasi ke kode kanonik 'meter').
             $this->putJson("/api/bill-of-materials/{$bom->id}", [
                 'qty' => 12.5,
                 'unit' => 'Meter',
             ])->assertOk();
             $this->assertEquals(12.5, (float) $bom->fresh()->qty);
-            $this->assertSame('Meter', $bom->fresh()->unit);
+            $this->assertSame('meter', $bom->fresh()->unit);
 
             // Re-saving Isometric without qty/unit preserves BOM qty/unit.
             $pipe['schedule'] = 'Sch 80';
@@ -116,7 +116,7 @@ class IsometricEngineeringTest extends TestCase
             $fresh = $bom->fresh();
             $this->assertSame('Sch 80', $fresh->rating_sch);
             $this->assertEquals(12.5, (float) $fresh->qty);
-            $this->assertSame('Meter', $fresh->unit);
+            $this->assertSame('meter', $fresh->unit);
         } finally {
             DB::rollBack();
         }
@@ -228,6 +228,45 @@ class IsometricEngineeringTest extends TestCase
             $this->assertEquals(6.0, (float) $byNo['J-08']['dia_inch']);
             $this->assertSame('Carbon Steel', $byNo['J-08']['mat_b_group']);
             $this->assertEquals(15.0, (float) $drawing->fresh()->total_dia_inch);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    public function test_material_unit_is_canonicalized_and_master_prevents_alias_duplicates(): void
+    {
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create(['role' => 'superadmin']), 'sanctum');
+            $project = Project::create(['name' => 'Unit Canonical Test']);
+            $drawing = Drawing::create(['project_id' => $project->id, 'drawing_no' => 'ISO-UNIT-01', 'sheet' => '1 of 1']);
+
+            $res = $this->postJson('/api/bill-of-materials', [
+                'project_id' => $project->id,
+                'drawing_id' => $drawing->id,
+                'component_type' => 'Elbow 90 LR',
+                'size' => '4"',
+                'material_spec' => 'ASTM A234 WPB',
+                'qty' => 3,
+                'unit' => 'Pieces',
+            ])->assertCreated()->json();
+
+            $this->assertSame('pcs', $res['unit']);
+
+            $this->putJson("/api/bill-of-materials/{$res['id']}", ['qty' => 4, 'unit' => 'buah'])
+                ->assertOk()
+                ->assertJsonPath('unit', 'pcs');
+
+            $this->postJson('/api/system-parameters', [
+                'category' => 'material_unit',
+                'code' => 'pieces',
+                'name' => 'Pieces Duplikat',
+            ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+            $this->postJson('/api/system-parameters', [
+                'category' => 'material_unit',
+                'name' => 'Buah',
+            ])->assertUnprocessable()->assertJsonValidationErrors('code');
         } finally {
             DB::rollBack();
         }

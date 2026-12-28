@@ -926,7 +926,7 @@ class CrudController extends Controller
         $this->checkWrite($request, $res, 'create');
         [$model] = $this->resolve($res);
 
-        $data = $request->all();
+        $data = $this->normalizeResourcePayload($res, $request->all());
         unset($data['material_items'], $data['engineering_rates'], $data['iso_material_key'], $data['needs_review']);
         $this->validateResourceInput($request, $res, $data);
 
@@ -1533,7 +1533,7 @@ class CrudController extends Controller
 
         $obj = $this->scope($request, $model::query(), $res, true)->findOrFail($id);
 
-        $data = $request->all();
+        $data = $this->normalizeResourcePayload($res, $request->all(), $id);
         if ($res === 'bill-of-materials' && $obj->iso_material_key) {
             // Spesifikasi teknis tetap milik Isometric; Qty, Satuan, Tag, dan harga dikelola langsung di BOM.
             $allowed = ['qty' => true, 'unit' => true, 'tag_number' => true, 'unit_price' => true, 'total_price' => true];
@@ -1543,7 +1543,8 @@ class CrudController extends Controller
             }
             $validated = validator($data, [
                 'qty' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:99999999'],
-                'unit' => ['sometimes', 'required', 'string', 'max:32'],
+                'unit' => ['sometimes', 'required', 'string', 'max:32', Rule::exists('system_parameters', 'code')
+                    ->where('category', 'material_unit')->where('is_active', true)],
                 'tag_number' => ['sometimes', 'nullable', 'string', 'max:64'],
                 'unit_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
                 'total_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
@@ -1551,6 +1552,7 @@ class CrudController extends Controller
                 'qty.required' => 'Qty wajib diisi.',
                 'qty.gt' => 'Qty harus lebih dari 0.',
                 'unit.required' => 'Satuan wajib dipilih.',
+                'unit.exists' => 'Satuan tidak terdaftar di Master Parameter.',
             ])->validate();
             $data = $validated;
         }
@@ -2021,7 +2023,7 @@ class CrudController extends Controller
             'Akses ditolak: hanya PIC yang ditugaskan atau HSE yang dapat mengubah temuan ini.'
         );
 
-        $data = $request->all();
+        $data = $this->normalizeResourcePayload($res, $request->all());
         unset($data['material_items'], $data['engineering_rates'], $data['iso_material_key'], $data['needs_review']);
 
         unset(
@@ -5399,7 +5401,7 @@ class CrudController extends Controller
                 'material_storing_id' => ['nullable', 'integer', 'exists:material_storings,id'],
                 'bom_id' => ['nullable', 'integer', 'exists:bill_of_materials,id'],
             ]),
-            'bill-of-materials' => $request->validate([
+            'bill-of-materials' => Validator::make($this->normalizeResourcePayload('bill-of-materials', $request->all(), $id), [
                 'project_id' => ['nullable', 'integer', 'exists:projects,id'],
                 'drawing_id' => ['nullable', 'integer', 'exists:drawings,id'],
                 'item_no' => ['nullable', 'string', 'max:32'],
@@ -5407,8 +5409,20 @@ class CrudController extends Controller
                 'size' => [$required, 'string', 'max:32'],
                 'material_spec' => [$required, 'string', 'max:128'],
                 'qty' => [$required, 'numeric', 'min:0.01'],
+                'unit' => ['nullable', 'string', 'max:32', Rule::exists('system_parameters', 'code')
+                    ->where('category', 'material_unit')->where('is_active', true)],
                 'unit_price' => ['nullable', 'numeric', 'min:0'],
-            ]),
+            ], [
+                'unit.exists' => 'Satuan tidak terdaftar di Master Parameter.',
+            ])->validate(),
+            'piping-class-templates' => Validator::make($this->normalizeResourcePayload('piping-class-templates', $request->all(), $id), [
+                'piping_class' => [$required, 'string', 'max:64'],
+                'component_type' => [$required, 'string', 'max:64'],
+                'unit' => [$required, 'string', 'max:32', Rule::exists('system_parameters', 'code')
+                    ->where('category', 'material_unit')->where('is_active', true)],
+            ], [
+                'unit.exists' => 'Satuan tidak terdaftar di Master Parameter.',
+            ])->validate(),
             'material-inspections' => $request->validate([
                 'result' => [$required, 'in:ACCEPTED,HOLD,REJECTED'],
                 'accepted_qty' => ['nullable', 'numeric', 'min:0'],
@@ -6039,10 +6053,70 @@ class CrudController extends Controller
      * beda huruf besar/kecil), supaya riwayat tidak terpecah ke dua nama.
      * WPS juga divalidasi mengikuti form standar (details).
      */
+    /**
+     * Normalisasi satuan material (`unit`) dan kode parameter `material_unit` ke bentuk kanonik
+     * agar `pcs` / `Pieces` / `buah` tidak pernah menyimpan variasi ganda di database.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeResourcePayload(string $res, array $data, ?int $id = null): array
+    {
+        $unitResources = [
+            'bill-of-materials',
+            'piping-class-templates',
+            'material-receivings',
+            'material-storings',
+            'material-issuings',
+            'material-returns',
+        ];
+
+        if (in_array($res, $unitResources, true)
+            && array_key_exists('unit', $data)
+            && $data['unit'] !== null
+            && trim((string) $data['unit']) !== '') {
+            $data['unit'] = MaterialText::unit((string) $data['unit']);
+        }
+
+        if ($res === 'system-parameters') {
+            $category = $data['category']
+                ?? ($id ? SystemParameter::query()->whereKey($id)->value('category') : null);
+
+            if ($category === 'material_unit') {
+                $rawCode = $data['code'] ?? $data['name'] ?? null;
+                if (is_string($rawCode) && trim($rawCode) !== '') {
+                    $canonical = MaterialText::unit($rawCode);
+                    if ($canonical !== '') {
+                        $data['code'] = $canonical;
+                    }
+                }
+            }
+        }
+
+        return $data;
+    }
+
     private function validateQcMasterInput(Request $request, ?int $id): void
     {
         $category = $request->input('category')
             ?? ($id ? SystemParameter::query()->whereKey($id)->value('category') : null);
+
+        if ($category === 'material_unit') {
+            $normalized = $this->normalizeResourcePayload('system-parameters', $request->all(), $id);
+            Validator::make($normalized, [
+                'code' => [
+                    $id === null ? 'required' : 'sometimes',
+                    'string',
+                    'max:32',
+                    Rule::unique('system_parameters', 'code')->where('category', 'material_unit')->ignore($id),
+                ],
+                'name' => [$id === null ? 'required' : 'sometimes', 'string', 'max:128'],
+            ], [
+                'code.unique' => 'Satuan material tersebut sudah terdaftar di Master Parameter (termasuk alias seperti pcs / Pieces / buah).',
+            ])->validate();
+
+            return;
+        }
 
         if (! in_array($category, self::QC_ADDABLE_MASTER_CATEGORIES, true)) {
             return;

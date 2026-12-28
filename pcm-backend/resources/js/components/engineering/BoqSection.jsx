@@ -626,20 +626,20 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                         </span>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '840px', fontSize: '0.975rem', tableLayout: 'fixed' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: '880px', fontSize: '0.975rem', tableLayout: 'fixed' }}>
                             <colgroup>
-                                <col style={{ width: '23%' }} />
+                                <col style={{ width: '22%' }} />
+                                <col style={{ width: '9%' }} />
+                                <col style={{ width: '33%' }} />
                                 <col style={{ width: '11%' }} />
-                                <col style={{ width: '23%' }} />
-                                <col style={{ width: '13%' }} />
-                                <col style={{ width: '13%' }} />
-                                <col style={{ width: '17%' }} />
+                                <col style={{ width: '11%' }} />
+                                <col style={{ width: '14%' }} />
                             </colgroup>
                             <thead>
                                 <tr>
                                     <th className="ps-3 py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Isometric</span></th>
                                     <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sheet</span></th>
-                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Material</span></th>
                                     <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Location</span></th>
                                     <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Jenis Joint</span></th>
                                     <th className="py-3 pe-3 text-end"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total DI</span></th>
@@ -675,10 +675,10 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                             <td colSpan={4} className="p-0 align-middle" style={{ borderRight: 'none' }}>
                                                 <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                                                     <colgroup>
-                                                        <col style={{ width: '34.8485%' }} />
-                                                        <col style={{ width: '19.6970%' }} />
-                                                        <col style={{ width: '19.6970%' }} />
-                                                        <col style={{ width: '25.7576%' }} />
+                                                        <col style={{ width: '47.8261%' }} />
+                                                        <col style={{ width: '15.9420%' }} />
+                                                        <col style={{ width: '15.9420%' }} />
+                                                        <col style={{ width: '20.2899%' }} />
                                                     </colgroup>
                                                     <tbody>
                                                         {row.entries.map((entry, idx) => {
@@ -686,13 +686,15 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                                                             return (
                                                                 <tr key={entry.key} style={{ background: 'transparent' }}>
                                                                     <td
+                                                                        className="text-center"
                                                                         style={{
-                                                                            padding: '0.625rem 0.75rem',
+                                                                            padding: '0.625rem 0.875rem',
                                                                             borderRight: '1px solid #e2e8f0',
                                                                             borderBottom: bottomBorder,
                                                                             fontSize: '0.975rem',
                                                                             fontWeight: 600,
                                                                             color: '#0f172a',
+                                                                            wordBreak: 'break-word',
                                                                         }}
                                                                     >
                                                                         {entry.material}

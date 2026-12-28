@@ -7,6 +7,7 @@ use App\Models\BillOfMaterial;
 use App\Models\Drawing;
 use App\Models\EngineeringBoq;
 use App\Models\WeldingMap;
+use App\Support\MaterialText;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -113,7 +114,7 @@ class IsometricEngineeringService
                 $attributes['qty'] = $material['qty'];
             }
             if ($hasUnit) {
-                $attributes['unit'] = trim((string) $material['unit']);
+                $attributes['unit'] = MaterialText::unit((string) $material['unit']);
             }
             if ($row) {
                 $kept[] = $row->id;
@@ -127,7 +128,7 @@ class IsometricEngineeringService
             } else {
                 $defaults = [
                     'qty' => $hasQty ? $material['qty'] : 0,
-                    'unit' => $hasUnit ? trim((string) $material['unit']) : '',
+                    'unit' => $hasUnit ? MaterialText::unit((string) $material['unit']) : '',
                     'unit_price' => 0,
                     'needs_review' => false,
                 ];

@@ -105,14 +105,21 @@ export function MaterialIssuingSection({
         return [current, ...scopedStorings];
     }, [scopedStorings, storings, form.material_storing_id]);
 
+    const normUnit = (u) => {
+        const t = String(u || '').trim().toLowerCase();
+        if (['pcs', 'pc', 'buah', 'bh', 'ea', 'each', 'piece', 'pieces'].includes(t)) return 'pcs';
+        if (['m', 'mtr', 'meter', 'meters', 'metre'].includes(t)) return 'meter';
+        return t;
+    };
+
     const stats = useMemo(() => {
         const totalSlips = scopedIssuings.length;
         const totalSpoolsTargeted = new Set(scopedIssuings.map(i => i.target_spool_no).filter(Boolean)).size;
         const totalPipesIssued = scopedIssuings
-            .filter(i => i.unit === 'meter')
+            .filter(i => normUnit(i.unit) === 'meter')
             .reduce((acc, i) => acc + (parseFloat(i.qty) || 0), 0);
         const totalFittingsIssued = scopedIssuings
-            .filter(i => i.unit === 'pcs')
+            .filter(i => normUnit(i.unit) === 'pcs')
             .reduce((acc, i) => acc + (parseFloat(i.qty) || 0), 0);
         return { totalSlips, totalSpoolsTargeted, totalPipesIssued, totalFittingsIssued };
     }, [scopedIssuings]);
@@ -276,7 +283,7 @@ export function MaterialIssuingSection({
         if (found.material_standard_id) {
             matchedStock = availableStorings.find(s => (
                 String(s.material_standard_id) === String(found.material_standard_id)
-                && (!found.unit || String(s.unit).toLowerCase() === String(found.unit).toLowerCase())
+                && (!found.unit || normUnit(s.unit) === normUnit(found.unit))
             ));
         }
 
@@ -286,7 +293,7 @@ export function MaterialIssuingSection({
             matchedStock = availableStorings.find(s => (
                 (!found.material_spec || normalize(s.specification) === normalize(found.material_spec))
                 && (!found.size || normalize(s.size) === normalize(found.size))
-                && (!found.unit || normalize(s.unit) === normalize(found.unit))
+                && (!found.unit || normUnit(s.unit) === normUnit(found.unit))
             ));
         }
 

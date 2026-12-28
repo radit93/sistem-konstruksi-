@@ -17,6 +17,10 @@ class MaterialText
         return match ($value) {
             'pcs', 'pc', 'buah', 'bh', 'ea', 'each', 'piece', 'pieces' => 'pcs',
             'm', 'mtr', 'meter', 'meters', 'metre' => 'meter',
+            'kg', 'kgs', 'kilogram', 'kilograms', 'kilo' => 'kg',
+            'set', 'sets' => 'set',
+            'box', 'boxes' => 'box',
+            'drum', 'drums' => 'drum',
             default => $value,
         };
     }

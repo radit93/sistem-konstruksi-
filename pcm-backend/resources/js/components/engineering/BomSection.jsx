@@ -13,7 +13,54 @@ import { buildFlangeClassOptions, hasClassItem, withCurrent } from './DrawingJoi
 import { QuickMasterDialog } from './QuickMasterDialog';
 import { naturalCompare, parseInch } from './materialCascade';
 
-const FALLBACK_UNITS = ['Box', 'Drum', 'Kilogram', 'Meter', 'Pieces', 'Set'];
+const UNIT_ORDER = ['meter', 'pcs', 'set', 'kg', 'box', 'drum'];
+
+const FALLBACK_UNITS = [
+    { code: 'meter', name: 'Meter' },
+    { code: 'pcs', name: 'Pieces' },
+    { code: 'kg', name: 'Kilogram' },
+    { code: 'set', name: 'Set' },
+    { code: 'box', name: 'Box' },
+    { code: 'drum', name: 'Drum' },
+];
+
+const UNIT_ALIASES = {
+    pcs: 'pcs',
+    pc: 'pcs',
+    buah: 'pcs',
+    bh: 'pcs',
+    ea: 'pcs',
+    each: 'pcs',
+    piece: 'pcs',
+    pieces: 'pcs',
+    m: 'meter',
+    mtr: 'meter',
+    meter: 'meter',
+    meters: 'meter',
+    metre: 'meter',
+    kg: 'kg',
+    kgs: 'kg',
+    kilogram: 'kg',
+    kilograms: 'kg',
+    kilo: 'kg',
+    set: 'set',
+    sets: 'set',
+    box: 'box',
+    boxes: 'box',
+    drum: 'drum',
+    drums: 'drum',
+};
+
+const normalizeUnitCode = (raw) => {
+    const text = String(raw || '').trim().toLowerCase();
+    if (!text) return '';
+    return UNIT_ALIASES[text] || text;
+};
+
+const fmtBomNum = (val) => Number((Number(val) || 0).toFixed(2)).toLocaleString('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+});
 
 const matchOptionValue = (raw, options) => {
     const text = String(raw || '').trim().toLowerCase();
@@ -23,9 +70,9 @@ const matchOptionValue = (raw, options) => {
 
 const defaultUnitForCategory = (category, unitOptions) => {
     const c = String(category || '').toLowerCase();
-    let preferred = 'Pieces';
-    if (c.includes('pipe')) preferred = 'Meter';
-    else if (c.includes('gasket') || c.includes('fastener') || c.includes('bolt')) preferred = 'Set';
+    let preferred = 'pcs';
+    if (c.includes('pipe')) preferred = 'meter';
+    else if (c.includes('gasket') || c.includes('fastener') || c.includes('bolt')) preferred = 'set';
     return matchOptionValue(preferred, unitOptions) || unitOptions[0]?.value || preferred;
 };
 
@@ -56,7 +103,7 @@ const computeBomStats = (rows = []) => {
     return { totalItems, totalPipe, totalFittings, totalValves, totalAmount };
 };
 
-const aggregateProjectBom = (rows = []) => {
+const aggregateProjectBom = (rows = [], drawingById = new Map()) => {
     const groups = new Map();
     rows.forEach((b) => {
         const componentType = String(b.component_type || b.description || '').trim();
@@ -78,20 +125,25 @@ const aggregateProjectBom = (rows = []) => {
                 unitBuckets: new Map(),
                 pendingCount: 0,
                 drawingIds: new Set(),
+                drawingLabels: new Set(),
             });
         }
         const g = groups.get(specKey);
+        const drawing = b.drawing || (b.drawing_id ? drawingById.get(String(b.drawing_id)) : null);
         if (b.drawing_id) g.drawingIds.add(String(b.drawing_id));
+        if (drawing) {
+            const isoLbl = drawingLabel(drawing);
+            if (isoLbl) g.drawingLabels.add(isoLbl);
+        }
         const qtyNum = parseFloat(b.qty) || 0;
-        const unitRaw = String(b.unit || '').trim();
-        if (qtyNum <= 0 || !unitRaw) {
+        const unitKey = normalizeUnitCode(b.unit);
+        if (qtyNum <= 0 || !unitKey) {
             g.pendingCount += 1;
         }
-        if (!unitRaw) return;
-        const unitKey = unitRaw.toLowerCase();
+        if (!unitKey) return;
         if (!g.unitBuckets.has(unitKey)) {
             g.unitBuckets.set(unitKey, {
-                unit: unitRaw,
+                unit: unitKey,
                 totalQty: 0,
                 totalWeight: null,
                 totalPrice: 0,
@@ -107,6 +159,9 @@ const aggregateProjectBom = (rows = []) => {
 
     const result = [];
     groups.forEach((g) => {
+        const sortedLabels = Array.from(g.drawingLabels).sort(naturalCompare);
+        const isometricSortKey = sortedLabels[0] || '';
+        const isometricSummary = sortedLabels.join(', ');
         if (g.unitBuckets.size === 0) {
             result.push({
                 key: `${g.specKey}|`,
@@ -121,6 +176,9 @@ const aggregateProjectBom = (rows = []) => {
                 totalPrice: 0,
                 pendingCount: g.pendingCount,
                 drawingCount: g.drawingIds.size,
+                drawingLabels: sortedLabels,
+                isometricSortKey,
+                isometricSummary,
             });
             return;
         }
@@ -139,6 +197,9 @@ const aggregateProjectBom = (rows = []) => {
                 totalPrice: bucket.totalPrice,
                 pendingCount: attachedPending ? 0 : g.pendingCount,
                 drawingCount: g.drawingIds.size,
+                drawingLabels: sortedLabels,
+                isometricSortKey,
+                isometricSummary,
             });
             attachedPending = true;
         });
@@ -153,6 +214,105 @@ const aggregateProjectBom = (rows = []) => {
         || naturalCompare(a.material_spec, b.material_spec)
     ));
 };
+
+const compareSizeValues = (aSize, bSize) => (
+    ((parseInch(aSize) ?? Number.MAX_SAFE_INTEGER) - (parseInch(bSize) ?? Number.MAX_SAFE_INTEGER))
+    || naturalCompare(aSize, bSize)
+);
+
+const sortBomRows = (rows, sortState, getIsoText) => {
+    if (!sortState || sortState.key === 'default') return rows;
+    const factor = sortState.dir === 'desc' ? -1 : 1;
+    return [...rows].sort((a, b) => {
+        let cmp = 0;
+        if (sortState.key === 'isometric') {
+            cmp = naturalCompare(getIsoText(a), getIsoText(b));
+        } else if (sortState.key === 'item') {
+            cmp = naturalCompare(a.component_type || a.description, b.component_type || b.description);
+        } else if (sortState.key === 'size') {
+            cmp = compareSizeValues(a.size, b.size);
+        } else if (sortState.key === 'sch') {
+            cmp = naturalCompare(a.rating_sch, b.rating_sch);
+        } else if (sortState.key === 'class') {
+            cmp = naturalCompare(a.class, b.class);
+        } else if (sortState.key === 'specs') {
+            cmp = naturalCompare(a.material_spec, b.material_spec);
+        } else if (sortState.key === 'qty') {
+            const qa = parseFloat(a.totalQty ?? a.qty) || 0;
+            const qb = parseFloat(b.totalQty ?? b.qty) || 0;
+            cmp = (qa - qb) || naturalCompare(normalizeUnitCode(a.unit), normalizeUnitCode(b.unit));
+        }
+        if (cmp !== 0) return cmp * factor;
+        return (
+            naturalCompare(a.component_type || a.description, b.component_type || b.description)
+            || compareSizeValues(a.size, b.size)
+            || naturalCompare(a.rating_sch, b.rating_sch)
+        );
+    });
+};
+
+const summarizeQtyTotals = (rows, isProjectView) => {
+    const byUnit = new Map();
+    let totalWeight = null;
+    let totalPrice = 0;
+    let pendingRows = 0;
+
+    rows.forEach((row) => {
+        const qty = parseFloat(isProjectView ? row.totalQty : row.qty) || 0;
+        const unit = normalizeUnitCode(row.unit);
+        const w = isProjectView ? row.totalWeight : row.weight_kg;
+        if (w != null && w !== '') {
+            totalWeight = (totalWeight ?? 0) + (parseFloat(w) || 0);
+        }
+        const price = isProjectView
+            ? (parseFloat(row.totalPrice) || 0)
+            : (parseFloat(row.total_price) || (qty * (parseFloat(row.unit_price) || 0)));
+        totalPrice += price;
+
+        if (qty <= 0 || !unit) {
+            pendingRows += 1;
+            return;
+        }
+        byUnit.set(unit, (byUnit.get(unit) || 0) + qty);
+    });
+
+    const unitTotals = Array.from(byUnit.entries())
+        .map(([unit, qty]) => ({ unit, qty }))
+        .sort((a, b) => {
+            const ia = UNIT_ORDER.indexOf(a.unit);
+            const ib = UNIT_ORDER.indexOf(b.unit);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1;
+            if (ib !== -1) return 1;
+            return naturalCompare(a.unit, b.unit);
+        });
+
+    return { unitTotals, totalWeight, totalPrice, pendingRows };
+};
+
+function SortableHeader({ label, sortKey, sortState, onToggle, align = 'left' }) {
+    const active = sortState.key === sortKey;
+    const icon = active ? (sortState.dir === 'asc' ? '↑' : '↓') : '↕';
+    const justify = align === 'center' ? 'justify-content-center' : (align === 'end' ? 'justify-content-end' : 'justify-content-start');
+    return (
+        <button
+            type="button"
+            onClick={() => onToggle(sortKey)}
+            className={`btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 ${justify}`}
+            style={{
+                color: active ? '#1e3a8a' : 'inherit',
+                fontSize: '0.95rem',
+                fontWeight: 700,
+                lineHeight: 1.2,
+                width: align === 'left' ? 'auto' : '100%',
+            }}
+            title={`Urutkan berdasarkan ${label}`}
+        >
+            <span>{label}</span>
+            <span aria-hidden="true" style={{ fontSize: '0.8rem', opacity: active ? 1 : 0.45 }}>{icon}</span>
+        </button>
+    );
+}
 
 const buildBomDesc = (componentType, materialSpec, size) => [componentType, materialSpec, size]
     .map((v) => String(v || '').trim())
@@ -205,12 +365,16 @@ export function BomSection({
     const pipeStandards = pipeStandardsProp.length ? pipeStandardsProp : localPipeStandards;
     const systemParameters = systemParametersProp.length ? systemParametersProp : localSystemParams;
     const [loading, setLoading] = useState(false);
-    const [view, setView] = useState('iso'); // 'iso' | 'project'
+    const [view, setView] = useState('project'); // 'project' | 'iso'
     const [search, setSearch] = useState('');
     const [filterProject, setFilterProject] = useProjectFilter(activeProjectId);
-    const [filterDrawing, setFilterDrawing] = useState('');
+    const [filterDrawing, setFilterDrawing] = useState('ALL');
     const [filterType, setFilterType] = useState('ALL');
     const [filterSize, setFilterSize] = useState('ALL');
+    const [filterSch, setFilterSch] = useState('ALL');
+    const [filterClass, setFilterClass] = useState('ALL');
+    const [filterSpecs, setFilterSpecs] = useState('ALL');
+    const [sortState, setSortState] = useState({ key: 'default', dir: 'asc' });
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [generating, setGenerating] = useState(false);
@@ -227,7 +391,7 @@ export function BomSection({
         default_rating_sch: '',
         material_spec: '',
         material_standard_id: '',
-        unit: 'buah',
+        unit: 'pcs',
         ratio_formula: 1,
         basis: 'PER_JOINT',
     });
@@ -279,14 +443,21 @@ export function BomSection({
     }, [loadData]);
 
     useEffect(() => {
-        setFilterDrawing('');
+        setFilterDrawing('ALL');
         setFilterType('ALL');
         setFilterSize('ALL');
+        setFilterSch('ALL');
+        setFilterClass('ALL');
+        setFilterSpecs('ALL');
+        setSortState({ key: 'default', dir: 'asc' });
     }, [activeProjectId]);
 
     useEffect(() => {
         setFilterType('ALL');
         setFilterSize('ALL');
+        setFilterSch('ALL');
+        setFilterClass('ALL');
+        setFilterSpecs('ALL');
     }, [filterDrawing]);
 
     useEffect(() => {
@@ -355,11 +526,25 @@ export function BomSection({
     const flangeClasses = useMemo(() => buildFlangeClassOptions(systemParameters), [systemParameters]);
 
     const unitOptions = useMemo(() => {
-        const fromParam = (systemParameters || [])
+        const seen = new Map();
+        (systemParameters || [])
             .filter((p) => p.category === 'material_unit' && p.is_active !== false && p.is_active !== 0)
-            .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.name, b.name))
-            .map((p) => ({ value: p.name, label: p.name }));
-        return fromParam.length ? fromParam : FALLBACK_UNITS.map((u) => ({ value: u, label: u }));
+            .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || naturalCompare(a.code || a.name, b.code || b.name))
+            .forEach((p) => {
+                const code = normalizeUnitCode(p.code || p.name);
+                if (!code || seen.has(code)) return;
+                seen.set(code, {
+                    value: code,
+                    label: code,
+                    hint: p.name && p.name.toLowerCase() !== code ? p.name : undefined,
+                });
+            });
+        if (seen.size > 0) return Array.from(seen.values());
+        return FALLBACK_UNITS.map((u) => ({
+            value: u.code,
+            label: u.code,
+            hint: u.name.toLowerCase() !== u.code ? u.name : undefined,
+        }));
     }, [systemParameters]);
 
     useEffect(() => {
@@ -415,6 +600,14 @@ export function BomSection({
         [drawings, activeProjectId, filterProject]
     );
 
+    const drawingById = useMemo(() => {
+        const map = new Map();
+        (drawings || []).forEach((d) => {
+            if (d?.id) map.set(String(d.id), d);
+        });
+        return map;
+    }, [drawings]);
+
     const drawingOptions = useMemo(() => {
         const map = new Map();
         scopedBom.forEach((b) => {
@@ -433,43 +626,82 @@ export function BomSection({
     }, [scopedBom, scopedDrawings]);
 
     useEffect(() => {
-        if (!drawingOptions.length) {
-            if (filterDrawing !== '') setFilterDrawing('');
-            return;
-        }
+        if (filterDrawing === 'ALL') return;
         const stillValid = drawingOptions.some((d) => String(d.id) === String(filterDrawing));
-        if (!stillValid) setFilterDrawing(String(drawingOptions[0].id));
+        if (!stillValid) setFilterDrawing('ALL');
     }, [drawingOptions, filterDrawing]);
 
     const selectedDrawing = useMemo(
-        () => drawingOptions.find((d) => String(d.id) === String(filterDrawing)) || null,
+        () => (filterDrawing && filterDrawing !== 'ALL'
+            ? drawingOptions.find((d) => String(d.id) === String(filterDrawing)) || null
+            : null),
         [drawingOptions, filterDrawing]
     );
 
-    // BOM selalu terpisah per satu Isometric Drawing (tidak pernah dicampur) pada tab per drawing,
-    // dan dikumpulkan menjadi satu rekap komponen per project pada tab Rekap BOM Project.
+    // BOM selalu menampilkan seluruh Isometric pada project aktif secara default,
+    // dan dapat difilter atau diurutkan per Isometric maupun atribut item.
     const scopedIsoBom = useMemo(
         () => scopedBom.filter((b) => !b.drawing || !b.drawing.drawing_type || b.drawing.drawing_type === 'ISOMETRIC'),
         [scopedBom]
     );
 
-    const isoBom = useMemo(
-        () => (filterDrawing ? scopedIsoBom.filter((b) => String(b.drawing_id) === String(filterDrawing)) : []),
+    const drawingScopedIsoBom = useMemo(
+        () => (filterDrawing && filterDrawing !== 'ALL'
+            ? scopedIsoBom.filter((b) => String(b.drawing_id) === String(filterDrawing))
+            : scopedIsoBom),
         [scopedIsoBom, filterDrawing]
     );
 
-    const projectBomRows = useMemo(() => aggregateProjectBom(scopedIsoBom), [scopedIsoBom]);
+    const isoBom = useMemo(
+        () => drawingScopedIsoBom.map((b) => {
+            const drawing = b.drawing || (b.drawing_id ? drawingById.get(String(b.drawing_id)) : null);
+            const isoLabel = drawing ? drawingLabel(drawing) : (b.drawing_id ? `ISO #${b.drawing_id}` : '-');
+            return { ...b, _drawing: drawing, _isoLabel: isoLabel };
+        }),
+        [drawingScopedIsoBom, drawingById]
+    );
+
+    const projectBomRows = useMemo(
+        () => aggregateProjectBom(drawingScopedIsoBom, drawingById),
+        [drawingScopedIsoBom, drawingById]
+    );
 
     const typeOptions = useMemo(() => {
         const source = view === 'project' ? projectBomRows : isoBom;
-        return Array.from(new Set(source.map((b) => b.component_type).filter(Boolean))).sort();
+        return Array.from(new Set(source.map((b) => b.component_type).filter(Boolean))).sort(naturalCompare);
     }, [view, projectBomRows, isoBom]);
 
     const filterSizeOptions = useMemo(() => {
         const source = view === 'project' ? projectBomRows : isoBom;
         return Array.from(new Set(source.map((b) => String(b.size || '').trim()).filter(Boolean)))
-            .sort((a, b) => ((parseInch(a) ?? Number.MAX_SAFE_INTEGER) - (parseInch(b) ?? Number.MAX_SAFE_INTEGER)) || naturalCompare(a, b));
+            .sort(compareSizeValues);
     }, [view, projectBomRows, isoBom]);
+
+    const filterSchOptions = useMemo(() => {
+        const source = view === 'project' ? projectBomRows : isoBom;
+        return Array.from(new Set(source.map((b) => String(b.rating_sch || '').trim()).filter(Boolean)))
+            .sort(naturalCompare);
+    }, [view, projectBomRows, isoBom]);
+
+    const filterClassOptions = useMemo(() => {
+        const source = view === 'project' ? projectBomRows : isoBom;
+        return Array.from(new Set(source.map((b) => String(b.class || '').trim()).filter(Boolean)))
+            .sort(naturalCompare);
+    }, [view, projectBomRows, isoBom]);
+
+    const filterSpecsOptions = useMemo(() => {
+        const source = view === 'project' ? projectBomRows : isoBom;
+        return Array.from(new Set(source.map((b) => String(b.material_spec || '').trim()).filter(Boolean)))
+            .sort(naturalCompare);
+    }, [view, projectBomRows, isoBom]);
+
+    const toggleSort = (key) => {
+        setSortState((prev) => {
+            if (prev.key !== key) return { key, dir: 'asc' };
+            if (prev.dir === 'asc') return { key, dir: 'desc' };
+            return { key: 'default', dir: 'asc' };
+        });
+    };
 
     const bomDrawingOptions = useMemo(() => {
         if (!form.project_id) return drawings;
@@ -479,26 +711,109 @@ export function BomSection({
 
     const stats = useMemo(() => {
         if (view === 'project') {
-            const base = computeBomStats(scopedIsoBom);
+            const base = computeBomStats(drawingScopedIsoBom);
             return { ...base, totalItems: projectBomRows.length };
         }
         return computeBomStats(isoBom);
-    }, [view, scopedIsoBom, projectBomRows.length, isoBom]);
+    }, [view, drawingScopedIsoBom, projectBomRows.length, isoBom]);
 
     const filteredProjectBom = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return projectBomRows.filter((b) => {
+        const filtered = projectBomRows.filter((b) => {
             const matchType = filterType === 'ALL' || b.component_type === filterType;
             const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
+            const matchSch = filterSch === 'ALL' || String(b.rating_sch || '').trim() === filterSch;
+            const matchClass = filterClass === 'ALL' || String(b.class || '').trim() === filterClass;
+            const matchSpecs = filterSpecs === 'ALL' || String(b.material_spec || '').trim() === filterSpecs;
             const matchSearch = !q
                 || (b.component_type || '').toLowerCase().includes(q)
                 || (b.material_spec || '').toLowerCase().includes(q)
                 || (b.size || '').toLowerCase().includes(q)
                 || (b.rating_sch || '').toLowerCase().includes(q)
-                || (b.class || '').toLowerCase().includes(q);
-            return matchType && matchSize && matchSearch;
+                || (b.class || '').toLowerCase().includes(q)
+                || (b.isometricSummary || '').toLowerCase().includes(q);
+            return matchType && matchSize && matchSch && matchClass && matchSpecs && matchSearch;
         });
-    }, [projectBomRows, search, filterType, filterSize]);
+        return sortBomRows(filtered, sortState, (row) => row.isometricSortKey || row.isometricSummary || '');
+    }, [projectBomRows, search, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
+
+    const filteredBom = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        const filtered = isoBom.filter((b) => {
+            const matchType = filterType === 'ALL' || b.component_type === filterType;
+            const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
+            const matchSch = filterSch === 'ALL' || String(b.rating_sch || '').trim() === filterSch;
+            const matchClass = filterClass === 'ALL' || String(b.class || '').trim() === filterClass;
+            const matchSpecs = filterSpecs === 'ALL' || String(b.material_spec || '').trim() === filterSpecs;
+            const matchSearch = !q
+                || (b.description || '').toLowerCase().includes(q)
+                || (b.component_type || '').toLowerCase().includes(q)
+                || (b.material_spec || '').toLowerCase().includes(q)
+                || (b.size || '').toLowerCase().includes(q)
+                || (b.rating_sch || '').toLowerCase().includes(q)
+                || (b.class || '').toLowerCase().includes(q)
+                || (b._isoLabel || '').toLowerCase().includes(q)
+                || (b.material_standard?.code || '').toLowerCase().includes(q)
+                || (b.tag_number || '').toLowerCase().includes(q);
+            return matchType && matchSize && matchSch && matchClass && matchSpecs && matchSearch;
+        });
+        return sortBomRows(filtered, sortState, (row) => row._isoLabel || '');
+    }, [isoBom, search, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
+
+    const projectQtyTotals = useMemo(
+        () => summarizeQtyTotals(filteredProjectBom, true),
+        [filteredProjectBom]
+    );
+
+    const isoQtyTotals = useMemo(
+        () => summarizeQtyTotals(filteredBom, false),
+        [filteredBom]
+    );
+
+    const hasActiveFilterOrSort = (
+        Boolean(search.trim())
+        || filterDrawing !== 'ALL'
+        || filterType !== 'ALL'
+        || filterSize !== 'ALL'
+        || filterSch !== 'ALL'
+        || filterClass !== 'ALL'
+        || filterSpecs !== 'ALL'
+        || sortState.key !== 'default'
+    );
+
+    const resetAllFilters = () => {
+        setSearch('');
+        setFilterDrawing('ALL');
+        setFilterType('ALL');
+        setFilterSize('ALL');
+        setFilterSch('ALL');
+        setFilterClass('ALL');
+        setFilterSpecs('ALL');
+        setSortState({ key: 'default', dir: 'asc' });
+    };
+
+    const activeFilterLabel = useMemo(() => {
+        const parts = [];
+        if (selectedDrawing) parts.push(drawingLabel(selectedDrawing));
+        if (filterType !== 'ALL') parts.push(filterType);
+        if (filterSize !== 'ALL') parts.push(filterSize);
+        if (filterSch !== 'ALL') parts.push(filterSch);
+        if (filterClass !== 'ALL') parts.push(filterClass);
+        if (filterSpecs !== 'ALL') parts.push(filterSpecs);
+        if (sortState.key !== 'default') {
+            const labels = {
+                isometric: 'Isometric',
+                item: 'Item',
+                size: 'Size',
+                sch: 'Sch',
+                class: 'Class',
+                specs: 'Specs',
+                qty: 'Qty',
+            };
+            parts.push(`Sort ${labels[sortState.key] || sortState.key} ${sortState.dir === 'asc' ? '↑' : '↓'}`);
+        }
+        return parts.join(' · ');
+    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs, sortState]);
 
     const activeProjectObj = useMemo(() => {
         const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
@@ -513,10 +828,11 @@ export function BomSection({
                 return;
             }
             const headers = [
-                'Item', 'Size', 'Sch', 'Class', 'Specs', 'Total Qty', 'Unit', 'Jumlah Drawing', 'Weight (kg)',
+                'Isometric', 'Item', 'Size', 'Sch', 'Class', 'Specs', 'Total Qty', 'Unit', 'Jumlah Drawing', 'Weight (kg)',
                 ...(SHOW_ENGINEERING_COST ? ['Total Amount (IDR)'] : []),
             ];
             const rows = filteredProjectBom.map((b) => [
+                `"${(b.isometricSummary || '').replace(/"/g, '""')}"`,
                 `"${(b.component_type || '').replace(/"/g, '""')}"`,
                 `"${b.size || ''}"`,
                 b.rating_sch || '',
@@ -541,21 +857,18 @@ export function BomSection({
             return;
         }
 
-        if (!selectedDrawing) {
-            alert('Pilih Isometric Drawing terlebih dahulu.');
-            return;
-        }
-        if (isoBom.length === 0) {
-            alert('Belum ada data BOM untuk Isometric ini.');
+        if (filteredBom.length === 0) {
+            alert('Belum ada data BOM untuk diekspor.');
             return;
         }
 
         const headers = [
-            'Desc Item', 'Type', 'Size', 'Sch', 'Class', 'Specs', 'Std Code', 'Qty', 'Unit', 'Weight (kg)',
+            'Isometric', 'Desc Item', 'Type', 'Size', 'Sch', 'Class', 'Specs', 'Std Code', 'Qty', 'Unit', 'Weight (kg)',
             ...(SHOW_ENGINEERING_COST ? ['Unit Price (IDR)', 'Total Amount (IDR)'] : []),
             'Tag No',
         ];
-        const rows = isoBom.map((b) => [
+        const rows = filteredBom.map((b) => [
+            `"${(b._isoLabel || '').replace(/"/g, '""')}"`,
             `"${(b.description || '').replace(/"/g, '""')}"`,
             b.component_type || '',
             `"${b.size || ''}"`,
@@ -564,13 +877,13 @@ export function BomSection({
             `"${b.material_spec || ''}"`,
             b.material_standard?.code || '',
             b.qty || 0,
-            b.unit || '',
+            normalizeUnitCode(b.unit || ''),
             b.weight_kg != null ? b.weight_kg : '',
             ...(SHOW_ENGINEERING_COST ? [b.unit_price || 0, b.total_price || 0] : []),
             b.tag_number || ''
         ]);
 
-        const safeName = String(selectedDrawing.drawing_no || 'ISO').replace(/[^A-Za-z0-9_-]+/g, '_');
+        const safeName = String(selectedDrawing?.drawing_no || activeProjectObj?.job_no || 'ALL_ISO').replace(/[^A-Za-z0-9_-]+/g, '_');
         const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -581,21 +894,6 @@ export function BomSection({
         link.click();
         document.body.removeChild(link);
     };
-
-    const filteredBom = useMemo(() => {
-        const q = search.toLowerCase();
-        return isoBom.filter(b => {
-            const matchType = filterType === 'ALL' || b.component_type === filterType;
-            const matchSize = filterSize === 'ALL' || String(b.size || '').trim() === filterSize;
-            const matchSearch = !q ||
-                (b.description || '').toLowerCase().includes(q) ||
-                (b.component_type || '').toLowerCase().includes(q) ||
-                (b.material_spec || '').toLowerCase().includes(q) ||
-                (b.material_standard?.code || '').toLowerCase().includes(q) ||
-                (b.tag_number || '').toLowerCase().includes(q);
-            return matchType && matchSize && matchSearch;
-        });
-    }, [isoBom, search, filterType, filterSize]);
 
     const handleOpenModal = (item = null) => {
         setFormError('');
@@ -612,7 +910,7 @@ export function BomSection({
                 material_spec: item.material_spec || 'ASTM A106 Gr. B',
                 material_standard_id: item.material_standard_id || '',
                 qty: item.qty !== null && item.qty !== undefined && Number(item.qty) > 0 ? String(Number(item.qty)) : '',
-                unit: item.unit || '',
+                unit: normalizeUnitCode(item.unit || ''),
                 unit_price: item.unit_price || 0,
                 total_price: item.total_price || 0,
                 tag_number: item.tag_number || '',
@@ -719,7 +1017,7 @@ export function BomSection({
         const payload = editingItem?.iso_material_key
             ? {
                 qty: parsedQty,
-                unit: String(form.unit).trim(),
+                unit: normalizeUnitCode(form.unit),
                 tag_number: form.tag_number || null,
                 ...(SHOW_ENGINEERING_COST ? {
                     unit_price: form.unit_price || 0,
@@ -729,7 +1027,7 @@ export function BomSection({
             : {
                 ...form,
                 qty: parsedQty,
-                unit: String(form.unit).trim(),
+                unit: normalizeUnitCode(form.unit),
                 description: computedDesc,
                 class: hasClassItem(form.component_type) ? (form.class || null) : null,
                 total_price: form.total_price || Math.round(parsedQty * (form.unit_price || 0)),
@@ -888,39 +1186,56 @@ export function BomSection({
                             onClick={() => {
                                 if (view === 'project') {
                                     setView('iso');
+                                    setSortState({ key: 'default', dir: 'asc' });
                                     return;
                                 }
-                                const drawing = scopedDrawings.find((d) => String(d.id) === String(filterDrawing));
+                                const drawing = selectedDrawing || (drawingOptions.length === 1 ? drawingOptions[0] : null);
                                 if (drawing) onOpenDrawing?.(drawing);
                                 else notify('Pilih satu Isometric pada filter terlebih dahulu.');
                             }}
                         >
-                            {view === 'project' ? 'Lihat BOM per Drawing' : 'Kelola material di Isometric'}
+                            {view === 'project' ? 'Lihat BOM per Isometric' : 'Kelola material di Isometric'}
                         </button>
                     </div>
                 )}
             </div>
 
-            {/* Navigasi 2 Tab: BOM per Drawing | Rekap BOM Project */}
+            {/* Navigasi 2 Tab: Rekap BOM Project (Semua Isometric) | BOM per Isometric */}
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <div className="d-flex flex-wrap align-items-center gap-2" role="tablist" aria-label="Tampilan Bill of Materials">
                     <button
                         type="button"
                         role="tab"
-                        aria-selected={view === 'iso'}
-                        style={tabButtonStyle(view === 'iso')}
-                        onClick={() => { setView('iso'); setFilterType('ALL'); setFilterSize('ALL'); }}
+                        aria-selected={view === 'project'}
+                        style={tabButtonStyle(view === 'project')}
+                        onClick={() => {
+                            setView('project');
+                            setFilterType('ALL');
+                            setFilterSize('ALL');
+                            setFilterSch('ALL');
+                            setFilterClass('ALL');
+                            setFilterSpecs('ALL');
+                            setSortState({ key: 'default', dir: 'asc' });
+                        }}
                     >
-                        BOM per Drawing ({isoBom.length})
+                        Rekap BOM Project ({projectBomRows.length})
                     </button>
                     <button
                         type="button"
                         role="tab"
-                        aria-selected={view === 'project'}
-                        style={tabButtonStyle(view === 'project')}
-                        onClick={() => { setView('project'); setFilterType('ALL'); setFilterSize('ALL'); }}
+                        aria-selected={view === 'iso'}
+                        style={tabButtonStyle(view === 'iso')}
+                        onClick={() => {
+                            setView('iso');
+                            setFilterType('ALL');
+                            setFilterSize('ALL');
+                            setFilterSch('ALL');
+                            setFilterClass('ALL');
+                            setFilterSpecs('ALL');
+                            setSortState({ key: 'default', dir: 'asc' });
+                        }}
                     >
-                        Rekap BOM Project ({projectBomRows.length})
+                        BOM per Isometric ({isoBom.length})
                     </button>
                 </div>
             </div>
@@ -1008,43 +1323,32 @@ export function BomSection({
                         ))}
                     </PcmSelect>
                 )}
-                {/* Filter Isometric Drawing & Sheet (khusus tab BOM per Drawing) */}
-                {view === 'iso' && (
-                    <PcmSelect
-                        value={filterDrawing}
-                        onChange={(e) => setFilterDrawing(e.target.value)}
-                        style={{ width: 'auto', minWidth: 220 }}
-                        aria-label="Filter Isometric Drawing & Sheet"
-                        searchable
-                        menuAlign="right"
-                        menuWidth={340}
-                        disabled={drawingOptions.length === 0}
-                    >
-                        {drawingOptions.length === 0 ? (
-                            <option value="">Belum ada Isometric Drawing</option>
-                        ) : (
-                            drawingOptions.map((d) => {
-                                const total = d.sheet_total || (d.sheet ? (d.sheet.match(/of\s+(\d+)/i) ? d.sheet.match(/of\s+(\d+)/i)[1] : '') : '') || '1';
-                                const current = d.sheet_num || (d.sheet ? (d.sheet.match(/(?:sheet\s*)?(\d+)/i) ? d.sheet.match(/(?:sheet\s*)?(\d+)/i)[1] : '1') : '1');
-                                const sheetLabel = `(${current} of ${total})`;
-                                return (
-                                    <option key={d.id} value={d.id}>
-                                        {d.drawing_no} {sheetLabel}
-                                    </option>
-                                );
-                            })
-                        )}
-                    </PcmSelect>
-                )}
-                {/* Filter Component Type */}
+                {/* Filter Isometric Drawing (aktif di Rekap BOM Project maupun BOM per Isometric) */}
+                <PcmSelect
+                    value={filterDrawing}
+                    onChange={(e) => setFilterDrawing(e.target.value)}
+                    style={{ width: 'auto', minWidth: 200 }}
+                    ariaLabel="Filter Isometric Drawing"
+                    searchable
+                    menuAlign="right"
+                    menuWidth={340}
+                >
+                    <option value="ALL">Semua Isometric</option>
+                    {drawingOptions.map((d) => (
+                        <option key={d.id} value={d.id}>
+                            {drawingLabel(d)}
+                        </option>
+                    ))}
+                </PcmSelect>
+                {/* Filter Item / Component Type */}
                 <PcmSelect
                     value={filterType}
                     onChange={(e) => setFilterType(e.target.value)}
                     style={{ width: 'auto' }}
-                    aria-label="Filter Component Type"
+                    ariaLabel="Filter Item"
                     searchable={false}
                 >
-                    <option value="ALL">Component Type</option>
+                    <option value="ALL">Semua Item</option>
                     {typeOptions.map(t => <option key={t} value={t}>{t}</option>)}
                 </PcmSelect>
                 {/* Filter Size */}
@@ -1055,9 +1359,54 @@ export function BomSection({
                     ariaLabel="Filter Size"
                     searchable={false}
                 >
-                    <option value="ALL">Size</option>
+                    <option value="ALL">Semua Size</option>
                     {filterSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
                 </PcmSelect>
+                {/* Filter Sch */}
+                <PcmSelect
+                    value={filterSch}
+                    onChange={(e) => setFilterSch(e.target.value)}
+                    style={{ width: 'auto' }}
+                    ariaLabel="Filter Schedule"
+                    searchable={false}
+                >
+                    <option value="ALL">Semua Sch</option>
+                    {filterSchOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                </PcmSelect>
+                {/* Filter Class */}
+                {filterClassOptions.length > 0 && (
+                    <PcmSelect
+                        value={filterClass}
+                        onChange={(e) => setFilterClass(e.target.value)}
+                        style={{ width: 'auto' }}
+                        ariaLabel="Filter Class"
+                        searchable={false}
+                    >
+                        <option value="ALL">Semua Class</option>
+                        {filterClassOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                    </PcmSelect>
+                )}
+                {/* Filter Specs */}
+                <PcmSelect
+                    value={filterSpecs}
+                    onChange={(e) => setFilterSpecs(e.target.value)}
+                    style={{ width: 'auto' }}
+                    ariaLabel="Filter Specs"
+                    searchable={false}
+                >
+                    <option value="ALL">Semua Specs</option>
+                    {filterSpecsOptions.map(sp => <option key={sp} value={sp}>{sp}</option>)}
+                </PcmSelect>
+                {hasActiveFilterOrSort && (
+                    <button
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm fw-semibold"
+                        onClick={resetAllFilters}
+                        title="Reset semua filter dan urutan"
+                    >
+                        Reset
+                    </button>
+                )}
             </div>
 
             {/* Table */}
@@ -1066,54 +1415,91 @@ export function BomSection({
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
                         <div className="text-muted">
                             Project:{' '}
-                            <span className="pcm-code fw-bold text-dark">
+                            <span className="fw-bold text-dark">
                                 {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
                             </span>
-                            {' · Rekap total komponen seluruh Isometric Drawing'}
+                            {selectedDrawing ? ` · Isometric ${drawingLabel(selectedDrawing)}` : ' · Rekap total komponen seluruh Isometric Drawing'}
                         </div>
-                        <span className="text-muted fw-semibold">{filteredProjectBom.length} komponen</span>
+                        <div className="d-flex flex-wrap align-items-center gap-2 text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            <span>{filteredProjectBom.length} komponen</span>
+                            {projectQtyTotals.unitTotals.length > 0 && (
+                                <span>
+                                    · Total QTY:{' '}
+                                    <strong className="text-dark">
+                                        {projectQtyTotals.unitTotals.map((t) => `${fmtBomNum(t.qty)} ${t.unit}`).join(' · ')}
+                                    </strong>
+                                </span>
+                            )}
+                        </div>
                     </div>
                     <div className="table-responsive">
-                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
+                        <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '1060px' : '920px', fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Item</span></th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Size</span></th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sch</span></th>
-                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Class</span></th>
-                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Specs</span></th>
-                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span></th>
-                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '18%' }}>
+                                        <SortableHeader label="Isometric" sortKey="isometric" sortState={sortState} onToggle={toggleSort} />
+                                    </th>
+                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '22%' }}>
+                                        <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
+                                    </th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
+                                        <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} align="center" />
+                                    </th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
+                                        <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} align="center" />
+                                    </th>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
+                                        <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} align="center" />
+                                    </th>
+                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '17%' : '18%' }}>
+                                        <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
+                                    </th>
+                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '12%' }}>
+                                        <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
+                                    </th>
+                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 8 : 7} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                             Memuat data Bill of Materials...
                                         </td>
                                     </tr>
                                 ) : filteredProjectBom.length === 0 ? (
                                     <tr>
-                                        <td colSpan={SHOW_ENGINEERING_COST ? 7 : 6} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
-                                            Belum ada komponen BOM pada project ini.
+                                        <td colSpan={SHOW_ENGINEERING_COST ? 8 : 7} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                            Belum ada komponen BOM yang cocok dengan filter ini.
                                         </td>
                                     </tr>
                                 ) : (
                                     filteredProjectBom.map((row) => (
                                         <tr key={row.key}>
                                             <td className="ps-3 py-2">
-                                                <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.925rem', fontVariantNumeric: 'tabular-nums' }}>
+                                                    {row.drawingCount === 1
+                                                        ? (row.isometricSortKey || '1 ISO')
+                                                        : `${row.drawingCount} Isometric`}
+                                                </div>
+                                                {row.drawingCount > 1 && row.isometricSummary && (
+                                                    <div className="text-muted text-truncate" style={{ fontSize: '0.8rem', maxWidth: 200 }} title={row.isometricSummary}>
+                                                        {row.isometricSummary}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="py-2">
+                                                <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.component_type || '-'}
                                                 </div>
                                             </td>
-                                            <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.size || '-'}
                                             </td>
-                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.rating_sch || <span className="text-muted">-</span>}
                                             </td>
-                                            <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-center text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.class || <span className="text-muted">-</span>}
                                             </td>
                                             <td>
@@ -1121,28 +1507,28 @@ export function BomSection({
                                                     {row.material_spec || '-'}
                                                 </div>
                                             </td>
-                                            <td className="text-start">
+                                            <td className="text-start" style={{ fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.totalQty > 0 && row.unit ? (
-                                                    <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
-                                                        {Number(row.totalQty.toFixed(2))} {row.unit}
+                                                    <div className="fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                        {fmtBomNum(row.totalQty)} {row.unit}
                                                     </div>
                                                 ) : (
-                                                    <span className="text-muted pcm-code" style={{ fontSize: '0.95rem' }}>Belum diisi</span>
+                                                    <span className="text-muted" style={{ fontSize: '0.925rem' }}>Belum diisi</span>
                                                 )}
                                                 {row.pendingCount > 0 && (
-                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
+                                                    <div className="text-muted" style={{ fontSize: '0.825rem' }}>
                                                         {row.pendingCount} drawing belum isi qty
                                                     </div>
                                                 )}
                                                 {row.totalWeight != null && (
-                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
+                                                    <div className="text-muted" style={{ fontSize: '0.825rem' }}>
                                                         {row.totalWeight.toFixed(1)} kg
                                                     </div>
                                                 )}
                                             </td>
                                             {SHOW_ENGINEERING_COST && (
-                                                <td className="text-end">
-                                                    <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
+                                                <td className="text-end" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                    <div className="fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
                                                         {row.totalPrice ? formatRupiah(row.totalPrice) : '-'}
                                                     </div>
                                                 </td>
@@ -1151,60 +1537,131 @@ export function BomSection({
                                     ))
                                 )}
                             </tbody>
+                            {!loading && filteredProjectBom.length > 0 && (
+                                <tfoot>
+                                    <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
+                                        <td className="pe-3 py-3 text-end text-dark" colSpan={6} style={{ fontSize: '0.975rem' }}>
+                                            TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
+                                        </td>
+                                        <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>
+                                            {projectQtyTotals.unitTotals.length > 0 ? (
+                                                projectQtyTotals.unitTotals.map((t) => (
+                                                    <div key={t.unit} className="text-nowrap">
+                                                        {fmtBomNum(t.qty)} {t.unit}
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <span className="text-muted fw-normal">Belum ada qty terisi</span>
+                                            )}
+                                            {projectQtyTotals.totalWeight != null && (
+                                                <div className="text-muted fw-semibold" style={{ fontSize: '0.825rem' }}>
+                                                    {projectQtyTotals.totalWeight.toFixed(1)} kg
+                                                </div>
+                                            )}
+                                        </td>
+                                        {SHOW_ENGINEERING_COST && (
+                                            <td className="py-3 text-end text-primary text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                {projectQtyTotals.totalPrice ? formatRupiah(projectQtyTotals.totalPrice) : '-'}
+                                            </td>
+                                        )}
+                                    </tr>
+                                </tfoot>
+                            )}
                         </table>
                     </div>
                 </div>
             ) : (
                 <div className="pcm-card">
-                {selectedDrawing && (
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
-                        <div className="text-muted">
-                            Isometric:{' '}
-                            <span className="pcm-code fw-bold text-dark">{drawingLabel(selectedDrawing)}</span>
-                            {selectedDrawing.line_no ? ` · ${selectedDrawing.line_no}` : ''}
-                            {selectedDrawing.title ? ` — ${selectedDrawing.title}` : ''}
-                        </div>
-                        <span className="text-muted fw-semibold">{filteredBom.length} item</span>
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom bg-light" style={{ fontSize: '0.9375rem' }}>
+                    <div className="text-muted">
+                        {selectedDrawing ? (
+                            <>
+                                Isometric:{' '}
+                                <span className="fw-bold text-dark">{drawingLabel(selectedDrawing)}</span>
+                                {selectedDrawing.line_no ? ` · ${selectedDrawing.line_no}` : ''}
+                                {selectedDrawing.title ? ` — ${selectedDrawing.title}` : ''}
+                            </>
+                        ) : (
+                            <>
+                                Project:{' '}
+                                <span className="fw-bold text-dark">
+                                    {activeProjectObj ? `${activeProjectObj.job_no ? `${activeProjectObj.job_no} · ` : ''}${activeProjectObj.name}` : 'Semua Project'}
+                                </span>
+                                {' · Detail BOM seluruh Isometric Drawing'}
+                            </>
+                        )}
                     </div>
-                )}
+                    <div className="d-flex flex-wrap align-items-center gap-2 text-muted fw-semibold" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        <span>{filteredBom.length} item</span>
+                        {isoQtyTotals.unitTotals.length > 0 && (
+                            <span>
+                                · Total QTY:{' '}
+                                <strong className="text-dark">
+                                    {isoQtyTotals.unitTotals.map((t) => `${fmtBomNum(t.qty)} ${t.unit}`).join(' · ')}
+                                </strong>
+                            </span>
+                        )}
+                    </div>
+                </div>
                 <div className="table-responsive">
-                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
+                    <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '1100px' : '960px', fontSize: '0.975rem' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Item</span></th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Size</span></th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sch</span></th>
-                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Class</span></th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Specs</span></th>
-                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span></th>
-                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
-                                {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
+                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '16%' : '18%' }}>
+                                    <SortableHeader label="Isometric" sortKey="isometric" sortState={sortState} onToggle={toggleSort} />
+                                </th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '17%' : '19%' }}>
+                                    <SortableHeader label="Item" sortKey="item" sortState={sortState} onToggle={toggleSort} />
+                                </th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
+                                    <SortableHeader label="Size" sortKey="size" sortState={sortState} onToggle={toggleSort} align="center" />
+                                </th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
+                                    <SortableHeader label="Sch" sortKey="sch" sortState={sortState} onToggle={toggleSort} align="center" />
+                                </th>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
+                                    <SortableHeader label="Class" sortKey="class" sortState={sortState} onToggle={toggleSort} align="center" />
+                                </th>
+                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '15%' : '16%' }}>
+                                    <SortableHeader label="Specs" sortKey="specs" sortState={sortState} onToggle={toggleSort} />
+                                </th>
+                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
+                                    <SortableHeader label="Qty" sortKey="qty" sortState={sortState} onToggle={toggleSort} />
+                                </th>
+                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                {canEdit && <th className="py-3 text-center" style={{ width: '9%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 8 : 7) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
                                         Memuat data Bill of Materials...
-                                    </td>
-                                </tr>
-                            ) : !selectedDrawing ? (
-                                <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
-                                        Belum ada Isometric Drawing pada project ini.
                                     </td>
                                 </tr>
                             ) : filteredBom.length === 0 ? (
                                 <tr>
-                                    <td colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
-                                        Belum ada item BOM untuk Isometric {drawingLabel(selectedDrawing)}.
+                                    <td colSpan={(SHOW_ENGINEERING_COST ? 8 : 7) + (canEdit ? 1 : 0)} className="text-center py-4 text-muted" style={{ fontSize: '0.975rem' }}>
+                                        Belum ada item BOM yang cocok dengan filter ini.
                                     </td>
                                 </tr>
                             ) : (
-                                filteredBom.map((b) => (
+                                filteredBom.map((b) => {
+                                    const canonicalUnit = normalizeUnitCode(b.unit);
+                                    return (
                                     <tr key={b.id}>
                                         <td className="ps-3 py-2">
-                                            <div className="fw-semibold text-dark" style={{ fontSize: '1rem' }}>
+                                            <div className="fw-semibold text-dark" style={{ fontSize: '0.925rem', fontVariantNumeric: 'tabular-nums' }}>
+                                                {b._drawing?.drawing_no || b._isoLabel}
+                                            </div>
+                                            {(b._drawing?.sheet || b.spool_no) && (
+                                                <div className="text-muted" style={{ fontSize: '0.825rem' }}>
+                                                    {[b._drawing?.sheet, b.spool_no].filter(Boolean).join(' · ')}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td className="py-2">
+                                            <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                 {b.component_type || b.description || '-'}
                                             </div>
                                             {b.needs_review && (
@@ -1219,13 +1676,13 @@ export function BomSection({
                                                 </div>
                                             )}
                                         </td>
-                                        <td className="text-center font-monospace fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                        <td className="text-center fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                             {b.size || '-'}
                                         </td>
-                                        <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                        <td className="text-center text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                             {b.rating_sch || <span className="text-muted">-</span>}
                                         </td>
-                                        <td className="text-center font-monospace text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                        <td className="text-center text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                             {b.class || <span className="text-muted">-</span>}
                                         </td>
                                         <td>
@@ -1233,8 +1690,8 @@ export function BomSection({
                                                 {b.material_spec || '-'}
                                             </div>
                                         </td>
-                                        <td className="text-start">
-                                            {(Number(b.qty || 0) <= 0 || !String(b.unit || '').trim()) ? (
+                                        <td className="text-start" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                            {(Number(b.qty || 0) <= 0 || !canonicalUnit) ? (
                                                 <button
                                                     type="button"
                                                     className="btn btn-primary btn-sm fw-semibold py-1 px-2"
@@ -1245,25 +1702,25 @@ export function BomSection({
                                                     Isi Qty
                                                 </button>
                                             ) : (
-                                                <div className="fw-bold text-dark pcm-code text-nowrap" style={{ fontSize: '1rem' }}>
-                                                    {Number(parseFloat(b.qty || 0).toFixed(2))} {b.unit}
+                                                <div className="fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                                    {fmtBomNum(b.qty)} {canonicalUnit}
                                                 </div>
                                             )}
                                             {b.weight_kg != null && (
-                                                <div className="text-muted" style={{ fontSize: '0.85rem' }}>
+                                                <div className="text-muted" style={{ fontSize: '0.825rem' }}>
                                                     {parseFloat(b.weight_kg).toFixed(1)} kg
                                                     {b.od_mm != null && b.wall_mm != null && ` (Ø${b.od_mm})`}
                                                 </div>
                                             )}
                                         </td>
                                         {SHOW_ENGINEERING_COST && (
-                                            <td className="text-end">
-                                                <div className="pcm-code fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
+                                            <td className="text-end" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                <div className="fw-bold text-primary" style={{ fontSize: '0.975rem' }}>
                                                     {b.total_price ? formatRupiah(b.total_price) : (b.unit_price ? formatRupiah(parseFloat(b.qty || 1) * parseFloat(b.unit_price)) : '-')}
                                                 </div>
                                                 {b.unit_price > 0 && (
-                                                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>
-                                                        @{formatRupiah(b.unit_price)}/{b.unit}
+                                                    <div className="text-muted" style={{ fontSize: '0.825rem' }}>
+                                                        @{formatRupiah(b.unit_price)}/{canonicalUnit}
                                                     </div>
                                                 )}
                                             </td>
@@ -1277,9 +1734,41 @@ export function BomSection({
                                             </td>
                                         )}
                                     </tr>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
+                        {!loading && filteredBom.length > 0 && (
+                            <tfoot>
+                                <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
+                                    <td className="pe-3 py-3 text-end text-dark" colSpan={6} style={{ fontSize: '0.975rem' }}>
+                                        TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
+                                    </td>
+                                    <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>
+                                        {isoQtyTotals.unitTotals.length > 0 ? (
+                                            isoQtyTotals.unitTotals.map((t) => (
+                                                <div key={t.unit} className="text-nowrap">
+                                                    {fmtBomNum(t.qty)} {t.unit}
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <span className="text-muted fw-normal">Belum ada qty terisi</span>
+                                        )}
+                                        {isoQtyTotals.totalWeight != null && (
+                                            <div className="text-muted fw-semibold" style={{ fontSize: '0.825rem' }}>
+                                                {isoQtyTotals.totalWeight.toFixed(1)} kg
+                                            </div>
+                                        )}
+                                    </td>
+                                    {SHOW_ENGINEERING_COST && (
+                                        <td className="py-3 text-end text-primary text-nowrap" style={{ fontSize: '0.975rem' }}>
+                                            {isoQtyTotals.totalPrice ? formatRupiah(isoQtyTotals.totalPrice) : '-'}
+                                        </td>
+                                    )}
+                                    {canEdit && <td />}
+                                </tr>
+                            </tfoot>
+                        )}
                     </table>
                 </div>
             </div>
@@ -1378,10 +1867,9 @@ export function BomSection({
                                             value={templateForm.unit}
                                             onChange={(e) => setTemplateForm({ ...templateForm, unit: e.target.value })}
                                         >
-                                            <option value="meter">meter</option>
-                                            <option value="pcs">pcs</option>
-                                            <option value="set">set</option>
-                                            <option value="kg">kg</option>
+                                            {unitOptions.map((u) => (
+                                                <option key={u.value} value={u.value}>{u.label}</option>
+                                            ))}
                                         </PcmSelect>
                                     </div>
                                     <div className="col-6 col-md-2">
@@ -1769,7 +2257,7 @@ export function BomSection({
                                                         <span className="font-monospace text-muted">Ø{fittingPreview.od_mm} × {fittingPreview.wall_mm} mm</span>
                                                     </div>
                                                     <div>
-                                                        <span className="fw-bold">{fittingPreview.unit_weight_kg} kg/{form.unit || 'buah'}</span>
+                                                        <span className="fw-bold">{fittingPreview.unit_weight_kg} kg/{form.unit || 'pcs'}</span>
                                                         {form.qty > 0 && (
                                                             <span className="text-muted ms-1 font-monospace">
                                                                 (Est. {(fittingPreview.unit_weight_kg * form.qty).toFixed(2)} kg)

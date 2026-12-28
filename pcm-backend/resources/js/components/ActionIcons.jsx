@@ -1,18 +1,17 @@
 import React from 'react';
 
 /* -------------------------------------------------------------------------
- * Tombol aksi baris tabel (ikon saja)
+ * Tombol aksi baris tabel
  *
- * Satu gaya untuk kolom Aksi di semua modul: pensil = ubah, tong sampah =
- * hapus. Teks aksi tetap ada di title (tooltip) dan aria-label, jadi tetap
- * jelas saat disorot dan terbaca pembaca layar. Tidak memakai kelas .btn
- * karena tema Acorn memaksa warna teksnya.
+ * Satu gaya seragam untuk kolom Aksi di seluruh modul: tombol formal berlabel
+ * "Edit" (#1e3a8a) dan "Hapus" (#b91c1c) agar jelas terbaca dan serasi
+ * dengan tombol aksi tabel lainnya (Lihat File, Detail, Dokumen).
  * ---------------------------------------------------------------------- */
 
 const SVG_PROPS = {
     viewBox: '0 0 24 24',
-    width: 16,
-    height: 16,
+    width: 14,
+    height: 14,
     fill: 'none',
     stroke: 'currentColor',
     strokeWidth: 2,
@@ -42,7 +41,8 @@ function TrashIcon() {
     );
 }
 
-function ActionIcon({ kind, title, onClick, disabled = false, className = '' }) {
+function ActionIcon({ kind, title, label, onClick, disabled = false, className = '' }) {
+    const text = label || (kind === 'delete' ? 'Hapus' : 'Edit');
     return (
         <button
             type="button"
@@ -53,16 +53,17 @@ function ActionIcon({ kind, title, onClick, disabled = false, className = '' }) 
             disabled={disabled}
         >
             {kind === 'delete' ? <TrashIcon /> : <PencilIcon />}
+            <span>{text}</span>
         </button>
     );
 }
 
-export function EditAction({ title = 'Ubah', ...props }) {
-    return <ActionIcon kind="edit" title={title} {...props} />;
+export function EditAction({ title = 'Ubah', label = 'Edit', ...props }) {
+    return <ActionIcon kind="edit" title={title} label={label} {...props} />;
 }
 
-export function DeleteAction({ title = 'Hapus', ...props }) {
-    return <ActionIcon kind="delete" title={title} {...props} />;
+export function DeleteAction({ title = 'Hapus', label = 'Hapus', ...props }) {
+    return <ActionIcon kind="delete" title={title} label={label} {...props} />;
 }
 
 /* Pembungkus isi sel Aksi: jarak antar tombol sama di semua tabel. */

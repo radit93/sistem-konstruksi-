@@ -871,7 +871,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                     {/* Table Material Standards */}
                     <div className="pcm-card" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column' }}>
                         <div className="table-responsive flex-grow-1" style={{ minHeight: '440px' }}>
-                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1285px', width: '100%' }}>
+                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1320px', width: '100%' }}>
                                 <colgroup>
                                     <col style={{ width: '205px' }} />
                                     <col style={{ width: '155px' }} />
@@ -880,7 +880,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                     <col style={{ width: '140px' }} />
                                     <col style={{ width: '145px' }} />
                                     <col style={{ width: '140px' }} />
-                                    {canEdit && <col style={{ width: '140px' }} />}
+                                    {canEdit && <col style={{ width: '175px' }} />}
                                 </colgroup>
                                 <thead>
                                     <tr>
@@ -1062,7 +1062,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                 </span>
                             </div>
                             <div className="table-responsive flex-grow-1" style={{ minHeight: '440px' }}>
-                                <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1080px', width: '100%' }}>
+                                <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1115px', width: '100%' }}>
                                     <colgroup>
                                         <col style={{ width: '130px' }} />
                                         <col style={{ width: '125px' }} />
@@ -1072,7 +1072,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                         <col style={{ width: '115px' }} />
                                         <col style={{ width: '130px' }} />
                                         <col style={{ width: '95px' }} />
-                                        {canEdit && <col style={{ width: '140px' }} />}
+                                        {canEdit && <col style={{ width: '175px' }} />}
                                     </colgroup>
                                     <thead>
                                         <tr>
@@ -1226,7 +1226,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
 
                     <div className="pcm-card" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column' }}>
                         <div className="table-responsive flex-grow-1" style={{ minHeight: '440px' }}>
-                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1220px', width: '100%' }}>
+                            <table className="table table-hover align-middle pcm-table mb-0" style={{ tableLayout: 'fixed', minWidth: '1255px', width: '100%' }}>
                                 <colgroup>
                                     <col style={{ width: '105px' }} />
                                     <col style={{ width: '85px' }} />
@@ -1237,7 +1237,7 @@ export function MaterialStandardSection({ user, onToast, initialView = 'material
                                     <col style={{ width: '100px' }} />
                                     <col style={{ width: '135px' }} />
                                     <col style={{ width: '145px' }} />
-                                    {canEdit && <col style={{ width: '140px' }} />}
+                                    {canEdit && <col style={{ width: '175px' }} />}
                                 </colgroup>
                                 <thead>
                                      <tr>

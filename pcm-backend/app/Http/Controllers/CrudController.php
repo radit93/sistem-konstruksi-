@@ -2520,7 +2520,7 @@ class CrudController extends Controller
      * Kolom welding map yang diisi dari form isometrik (bagian Joint & Welding).
      */
     private const JOINT_SHEET_MAP_FIELDS = [
-        'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'dia_inch', 'length_mm', 'thickness', 'mat_a_key', 'mat_b_key',
+        'spool_no', 'joint_no', 'location', 'joint_type', 'size', 'joint_size', 'dia_inch', 'length_mm', 'thickness', 'mat_a_key', 'mat_b_key',
         'mat_a_item', 'mat_a_group', 'mat_a_category', 'mat_a_spec', 'mat_a_size', 'mat_a_sch', 'mat_a_class',
         'mat_b_item', 'mat_b_group', 'mat_b_category', 'mat_b_spec', 'mat_b_size', 'mat_b_sch', 'mat_b_class',
     ];
@@ -2698,6 +2698,7 @@ class CrudController extends Controller
             'joints.*.location' => ['required', 'in:Shop,Field'],
             'joints.*.joint_type' => ['required', 'string', 'max:32'],
             'joints.*.size' => ['nullable', 'string', 'max:64'],
+            'joints.*.joint_size' => ['nullable', 'string', 'max:32'],
             'joints.*.dia_inch' => ['nullable', 'numeric', 'min:0'],
             'joints.*.length_mm' => ['nullable', 'numeric', 'min:0'],
             'joints.*.thickness' => ['nullable', 'string', 'max:32'],
@@ -2740,18 +2741,46 @@ class CrudController extends Controller
             $rows = app(IsometricEngineeringService::class)->resolveMaterials($rows, $payload['materials']);
             $tdiCalculator = app(TdiCalculator::class);
             $existingMaps = WeldingMap::query()->where('drawing_id', $drawing->id)->get()->keyBy('id');
-            foreach ($rows as &$row) {
+            foreach ($rows as $index => &$row) {
                 $sizes = array_values(array_unique(array_filter([$row['mat_a_size'] ?? null, $row['mat_b_size'] ?? null])));
-                $row['size'] = implode(' x ', $sizes);
                 $existingMap = isset($row['id']) ? $existingMaps->get((int) $row['id']) : null;
                 $existingJoint = $existingMap ? $this->jointOfWeldingMap($existingMap) : null;
                 $isLocked = $existingJoint && ($existingJoint->inspections()->exists() || $this->isJointIdentityLocked($existingJoint));
                 // Jangan memicu error perubahan size pada joint terkunci jika material/tipe tidak diubah user.
                 if ($isLocked && $this->weldingMapMaterialUnchanged($existingMap, $row)) {
+                    $row['joint_size'] = $existingMap->joint_size;
+                    $row['size'] = $existingMap->size ?: implode(' x ', $sizes);
                     $row['dia_inch'] = $existingMap->dia_inch;
-                } else {
-                    $row['dia_inch'] = $tdiCalculator->calculateJointDiaInch($row);
+
+                    continue;
                 }
+
+                $npsOptions = $tdiCalculator->extractJointNpsOptions($row);
+                $requiresManual = $tdiCalculator->needsManualJointSize($row);
+                $chosenSize = trim((string) ($row['joint_size'] ?? ''));
+                $chosenInch = $chosenSize !== '' ? $tdiCalculator->parseInch($chosenSize) : null;
+                $chosenInOptions = $chosenInch !== null && collect($npsOptions)->contains(
+                    fn (string $opt) => ($optInch = $tdiCalculator->parseInch($opt)) !== null && abs($optInch - $chosenInch) <= 0.0001
+                );
+
+                if ($requiresManual) {
+                    if ($chosenSize === '') {
+                        throw ValidationException::withMessages([
+                            "joints.{$index}.joint_size" => 'Item memiliki 2 ukuran atau lebih; wajib pilih Ukuran Joint (NPS) yang disambung.',
+                        ]);
+                    }
+                    if (! $chosenInOptions) {
+                        throw ValidationException::withMessages([
+                            "joints.{$index}.joint_size" => 'Ukuran Joint (NPS) harus dipilih dari ukuran Material A atau Material B.',
+                        ]);
+                    }
+                } elseif ((! $chosenInOptions || $chosenSize === '') && count($npsOptions) === 1) {
+                    $chosenSize = $npsOptions[0];
+                }
+
+                $row['joint_size'] = $chosenSize !== '' ? $chosenSize : null;
+                $row['size'] = $chosenSize !== '' ? $chosenSize : implode(' x ', $sizes);
+                $row['dia_inch'] = $tdiCalculator->calculateJointDiaInch($row);
             }
             unset($row);
         }
@@ -5714,6 +5743,9 @@ class CrudController extends Controller
     private function weldingMapMaterialUnchanged(WeldingMap $map, array $row): bool
     {
         $fields = ['joint_type', 'mat_a_item', 'mat_a_spec', 'mat_a_size', 'mat_b_item', 'mat_b_spec', 'mat_b_size'];
+        if ($map->joint_size !== null && trim((string) ($row['joint_size'] ?? '')) !== '') {
+            $fields[] = 'joint_size';
+        }
         foreach ($fields as $field) {
             if (trim((string) ($map->{$field} ?? '')) !== trim((string) ($row[$field] ?? ''))) {
                 return false;

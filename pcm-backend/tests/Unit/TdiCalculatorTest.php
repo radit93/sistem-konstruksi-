@@ -106,5 +106,19 @@ class TdiCalculatorTest extends TestCase
             'mat_a_item' => 'Pipe', 'mat_a_size' => '4"',
             'mat_b_item' => 'Elbow 90 LR', 'mat_b_size' => '4"',
         ]));
+
+        // Pilihan joint_size eksplisit selalu dipakai 1x NPS tanpa penjumlahan
+        $this->assertEquals(3.0, $calc->calculateJointDiaInch([
+            'mat_a_item' => 'Tee Reducer', 'mat_a_size' => '6" x 3"',
+            'mat_b_item' => 'Pipe', 'mat_b_size' => '6"',
+            'joint_size' => '3"',
+        ]));
+        $this->assertSame(['6"', '3"'], $calc->extractJointNpsOptions([
+            'mat_a_size' => '6" x 3"',
+            'mat_b_size' => '6"',
+        ]));
+        $this->assertTrue($calc->needsManualJointSize(['mat_a_size' => '6" x 3"', 'mat_b_size' => '6"']));
+        $this->assertTrue($calc->needsManualJointSize(['mat_a_size' => '2"', 'mat_b_size' => '3"']));
+        $this->assertFalse($calc->needsManualJointSize(['mat_a_size' => '4"', 'mat_b_size' => '4"']));
     }
 }

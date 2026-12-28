@@ -196,9 +196,20 @@ class IsometricEngineeringTest extends TestCase
                 ['key' => 'tr', 'component_type' => 'Tee Reducer', 'material_spec' => 'ASTM A234 WPB', 'size' => '6" x 3"', 'schedule' => 'Sch 40', 'material_group' => 'Carbon Steel', 'qty' => 1, 'unit' => 'pcs'],
                 ['key' => 'fl', 'component_type' => 'Flange SO RF', 'material_spec' => 'ASTM A105', 'size' => '6"', 'class' => 'Class 150', 'material_group' => 'N/A', 'qty' => 1, 'unit' => 'pcs'],
             ];
-            $joints = [
+
+            // Item 2+ ukuran wajib memilih joint_size secara eksplisit; jika kosong ditolak 422.
+            $this->putJson($url, ['materials' => $materials, 'joints' => [
                 ['spool_no' => 'SP-01', 'joint_no' => 'J-02', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'tr'],
-                ['spool_no' => 'SP-01', 'joint_no' => 'J-09', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'tr', 'mat_b_key' => 'p3'],
+            ]])->assertUnprocessable()->assertJsonValidationErrors('joints.0.joint_size');
+
+            // Ukuran di luar NPS Material A/B juga ditolak 422.
+            $this->putJson($url, ['materials' => $materials, 'joints' => [
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-02', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'tr', 'joint_size' => '10"'],
+            ]])->assertUnprocessable()->assertJsonValidationErrors('joints.0.joint_size');
+
+            $joints = [
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-02', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'tr', 'joint_size' => '6"'],
+                ['spool_no' => 'SP-01', 'joint_no' => 'J-09', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'tr', 'mat_b_key' => 'p3', 'joint_size' => '3"'],
                 ['spool_no' => 'SP-01', 'joint_no' => 'J-08', 'joint_type' => 'BW', 'location' => 'Shop', 'mat_a_key' => 'p6', 'mat_b_key' => 'fl'],
             ];
 
@@ -208,8 +219,12 @@ class IsometricEngineeringTest extends TestCase
                 ->json();
 
             $byNo = collect($saved)->keyBy('joint_no');
+            $this->assertSame('6"', $byNo['J-02']['joint_size']);
+            $this->assertSame('6"', $byNo['J-02']['size']);
             $this->assertEquals(6.0, (float) $byNo['J-02']['dia_inch']);
+            $this->assertSame('3"', $byNo['J-09']['joint_size']);
             $this->assertEquals(3.0, (float) $byNo['J-09']['dia_inch']);
+            $this->assertSame('6"', $byNo['J-08']['joint_size']);
             $this->assertEquals(6.0, (float) $byNo['J-08']['dia_inch']);
             $this->assertSame('Carbon Steel', $byNo['J-08']['mat_b_group']);
             $this->assertEquals(15.0, (float) $drawing->fresh()->total_dia_inch);

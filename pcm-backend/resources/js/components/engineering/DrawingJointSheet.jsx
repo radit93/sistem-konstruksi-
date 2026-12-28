@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SearchSelect, PcmSelect } from '../SearchSelect';
 import { parseInch, naturalCompare } from './materialCascade';
-import { calculateJointDiaInch } from './tdiCalculator';
+import { calculateJointDiaInch, extractJointNpsOptions, needsManualJointSize } from './tdiCalculator';
 import { JointStatusChip } from '../construction/jointUi';
 import { QuickMasterDialog } from './QuickMasterDialog';
 import { AddLink, EditLink, FieldLabel } from './IsometricMaterials';
@@ -93,6 +93,7 @@ export const emptyJointRow = () => ({
     joint_no: '',
     location: '',
     joint_type: '',
+    joint_size: '',
     mat_a_item: '', mat_a_group: '', mat_a_category: '', mat_a_spec: '', mat_a_size: '', mat_a_sch: '', mat_a_class: '',
     mat_b_item: '', mat_b_group: '', mat_b_category: '', mat_b_spec: '', mat_b_size: '', mat_b_sch: '', mat_b_class: '',
     fit_date: '',
@@ -151,7 +152,8 @@ export const jointSheetPayload = (rows) => rows.map((row) => {
         joint_no: row.joint_no,
         location: row.location || null,
         joint_type: row.joint_type || null,
-        size: a && b && a !== b ? `${a} x ${b}` : (a || b || ''),
+        joint_size: row.joint_size || null,
+        size: row.joint_size || (a && b && a !== b ? `${a} x ${b}` : (a || b || '')),
         mat_a_key: row.mat_a_key || null, mat_b_key: row.mat_b_key || null,
         length_mm: row.length_mm || null, thickness: row.thickness || null,
         dia_inch: calculateJointDiaInch(row),
@@ -185,6 +187,9 @@ export const validateJointRows = (rows) => {
         }
         if (row.mat_b_item && !String(row.mat_b_size || '').trim()) {
             errors[`joints.${index}.mat_b_size`] = ['Pilih Size (NPS) untuk Material B.'];
+        }
+        if ((needsManualJointSize(row) || extractJointNpsOptions(row).length > 0) && !String(row.joint_size || '').trim()) {
+            errors[`joints.${index}.joint_size`] = ['Pilih Ukuran Joint (NPS) yang disambung.'];
         }
     });
     return errors;
@@ -832,9 +837,32 @@ function JointIsoMaterialSelector({
 
 function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, onInsertAfter, onRemoveUnmapped, spoolOptions, masterOptions, materialIndex, materialStandards, pipeStandards, systemParameters, onMasterAdded, canAddMaster, errors, setErrors }) {
     const update = (patch) => {
-        setRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, ...patch } : r)));
+        const touchesMaterialSize = Object.keys(patch).some((k) => (
+            k === 'mat_a_size' || k === 'mat_b_size'
+            || k === 'mat_a_key' || k === 'mat_b_key'
+            || k === 'mat_a_item' || k === 'mat_b_item'
+        ));
+        setRows((prev) => prev.map((r) => {
+            if (r._key !== row._key) return r;
+            const nextRow = { ...r, ...patch };
+            if (touchesMaterialSize && !Object.prototype.hasOwnProperty.call(patch, 'joint_size')) {
+                const npsOpts = extractJointNpsOptions(nextRow);
+                if (needsManualJointSize(nextRow)) {
+                    // Item punya 2+ ukuran atau ukuran berbeda: kosongkan dulu agar wajib dipilih manual.
+                    nextRow.joint_size = '';
+                } else if (npsOpts.length === 1) {
+                    nextRow.joint_size = npsOpts[0];
+                } else {
+                    nextRow.joint_size = '';
+                }
+            }
+            return nextRow;
+        }));
         // Pesan wajib untuk field yang baru diisi tidak perlu tampil lagi.
         const fields = Object.keys(patch).map((field) => (field.startsWith('mat_') ? null : `joints.${index}.${field}`)).filter(Boolean);
+        if (touchesMaterialSize && errors?.[`joints.${index}.joint_size`]) {
+            fields.push(`joints.${index}.joint_size`);
+        }
         if (setErrors && fields.some((key) => errors?.[key])) {
             setErrors((prev) => Object.fromEntries(Object.entries(prev || {}).filter(([key]) => !fields.includes(key))));
         }
@@ -845,12 +873,23 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
     };
     const messages = rowErrors(errors, index);
     const id = (field) => `js-${index}-${field}`;
+    const jointNpsOptions = useMemo(() => extractJointNpsOptions(row), [row.mat_a_size, row.mat_b_size, row.size]);
+    const manualSizeRequired = useMemo(() => needsManualJointSize(row), [row.mat_a_size, row.mat_b_size]);
+    const computedDi = useMemo(() => calculateJointDiaInch(row), [row.joint_size, row.mat_a_size, row.mat_b_size, row.mat_a_item, row.mat_b_item, row.mat_a_category, row.mat_b_category, row.size]);
+    const jointSizeSelectOptions = useMemo(() => {
+        const list = [...jointNpsOptions];
+        const cur = String(row.joint_size || '').trim();
+        if (cur && !list.some((opt) => opt.toLowerCase() === cur.toLowerCase())) {
+            list.unshift(cur);
+        }
+        return list;
+    }, [jointNpsOptions, row.joint_size]);
     const summary = [
         [
             row.mat_a_item ? `${row.mat_a_item}${hasClassItem(row.mat_a_item) && row.mat_a_class ? ` (${row.mat_a_class})` : ''}` : '',
             row.mat_b_item ? `${row.mat_b_item}${hasClassItem(row.mat_b_item) && row.mat_b_class ? ` (${row.mat_b_class})` : ''}` : '',
         ].filter(Boolean).join(' – '),
-        row.mat_a_size || row.mat_b_size,
+        row.joint_size || row.mat_a_size || row.mat_b_size,
         row.joint_type,
         row.welder,
     ].filter(Boolean).join(' · ');
@@ -995,6 +1034,49 @@ function JointCard({ isoMaterials, setIsoMaterials, row, index, rows, setRows, o
                                 <MaterialSide side="b" title="Material Item B" row={row} rowIndex={index} update={update} masterOptions={masterOptions} materialIndex={materialIndex} materialStandards={materialStandards} pipeStandards={pipeStandards} onMasterAdded={onMasterAdded} canAddMaster={canAddMaster} disabled={row.joint_locked} />
                             )}
                         </div>
+                    </div>
+
+                    {/* Row 2B: Pilihan Ukuran Joint (NPS) dari NPS Material A & B untuk 1 joint = 1 ukuran DI */}
+                    <div className="p-2 px-3 mb-3 rounded border" style={{ background: manualSizeRequired && !row.joint_size ? '#fffbeb' : '#f8fafc', borderColor: manualSizeRequired && !row.joint_size ? '#f59e0b' : 'var(--pcm-line)' }}>
+                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1" style={{ minWidth: 240 }}>
+                                <label htmlFor={id('joint_size')} className="pcm-form-label mb-0 flex-shrink-0" style={{ width: 130 }}>
+                                    Ukuran Joint (NPS)
+                                </label>
+                                <div style={{ minWidth: 190, flex: '1 1 190px', maxWidth: 280 }}>
+                                    <PcmSelect
+                                        id={id('joint_size')}
+                                        ariaLabel="Ukuran Joint (NPS)"
+                                        value={row.joint_size || ''}
+                                        disabled={row.joint_locked || jointSizeSelectOptions.length === 0}
+                                        onChange={(e) => update({ joint_size: e.target.value })}
+                                    >
+                                        <option value="">
+                                            {jointSizeSelectOptions.length ? 'Pilih Ukuran Joint (NPS)' : 'Pilih Material A/B dulu'}
+                                        </option>
+                                        {jointSizeSelectOptions.map((opt) => (
+                                            <option key={opt} value={opt}>{opt}</option>
+                                        ))}
+                                    </PcmSelect>
+                                </div>
+                            </div>
+                            <span
+                                className="pcm-chip fw-bold flex-shrink-0"
+                                style={{
+                                    background: computedDi > 0 ? '#eff6ff' : '#f1f5f9',
+                                    color: computedDi > 0 ? '#1e40af' : '#64748b',
+                                    border: `1px solid ${computedDi > 0 ? '#bfdbfe' : '#cbd5e1'}`,
+                                    fontSize: '0.78rem',
+                                }}
+                            >
+                                DI Joint: {computedDi > 0 ? `${computedDi.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DI` : 'Belum dipilih'}
+                            </span>
+                        </div>
+                        {manualSizeRequired && !row.joint_size && (
+                            <div className="small fw-semibold mt-1" style={{ color: '#b45309' }}>
+                                Item memiliki 2 ukuran atau lebih — wajib pilih NPS mana yang disambung pada joint ini.
+                            </div>
+                        )}
                     </div>
 
                     {/* Row 3: Parameter Pengelasan (Kiri) & Status QA/QC / Fabrication (Kanan) */}

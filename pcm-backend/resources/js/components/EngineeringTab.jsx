@@ -39,6 +39,7 @@ const EngSubFallback = () => (
     </div>
 );
 import { DrawingJointSheet, jointSheetPayload, newSheetKey, syncJointMaterialsToPoint4, validateJointRows } from './engineering/DrawingJointSheet';
+import { extractJointNpsOptions, needsManualJointSize } from './engineering/tdiCalculator';
 import {
     buildAttributeLabels,
     buildMaterialIndex,
@@ -487,6 +488,12 @@ export function EngineeringTab({
                         clean[`mat_${side}_key`] = (exact || same[0])?.key || '';
                     }
                 });
+                if (!clean.joint_size) {
+                    const opts = extractJointNpsOptions(clean);
+                    if (!needsManualJointSize(clean) && opts.length === 1) {
+                        clean.joint_size = opts[0];
+                    }
+                }
                 return { ...clean, _key: newSheetKey(), id: row.id, joint_locked: Boolean(row.joint_locked), collapsed: true };
             }));
         } catch (err) {

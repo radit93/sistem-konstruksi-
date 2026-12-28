@@ -4,6 +4,7 @@ import { SearchSelect } from '../SearchSelect';
 import { buildFlangeClassOptions, hasClassItem, newSheetKey, withCurrent } from './DrawingJointSheet';
 import { QuickMasterDialog } from './QuickMasterDialog';
 import { naturalCompare, parseInch } from './materialCascade';
+import { extractJointNpsOptions, needsManualJointSize } from './tdiCalculator';
 
 const matchOption = (raw, options) => {
     const text = String(raw || '').trim().toLowerCase();
@@ -138,6 +139,23 @@ export function IsometricMaterials({
             }
             return nextRows;
         });
+        if ('size' in patch && typeof setJointRows === 'function') {
+            setJointRows((jRows) => jRows.map((j) => {
+                if (j.mat_a_key !== key && j.mat_b_key !== key) return j;
+                const nextJ = { ...j };
+                if (j.mat_a_key === key) nextJ.mat_a_size = patch.size || '';
+                if (j.mat_b_key === key) nextJ.mat_b_size = patch.size || '';
+                const opts = extractJointNpsOptions(nextJ);
+                if (needsManualJointSize(nextJ)) {
+                    nextJ.joint_size = '';
+                } else if (opts.length === 1) {
+                    nextJ.joint_size = opts[0];
+                } else {
+                    nextJ.joint_size = '';
+                }
+                return nextJ;
+            }));
+        }
     };
 
     const materialItemOptions = useMemo(() => (

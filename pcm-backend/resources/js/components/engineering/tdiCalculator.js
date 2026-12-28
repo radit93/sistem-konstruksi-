@@ -116,9 +116,57 @@ export const calculateMaterialTdi = (item) => {
 };
 
 /**
+ * Ekstrak daftar ukuran NPS unik dari mat_a_size dan mat_b_size untuk dropdown Ukuran Joint (NPS).
+ */
+export const extractJointNpsOptions = (row = {}) => {
+    const rawA = String(row.mat_a_size || '').trim();
+    const rawB = String(row.mat_b_size || '').trim();
+    const sources = (rawA || rawB) ? [rawA, rawB] : [String(row.size || '').trim()];
+
+    const seen = new Set();
+    const options = [];
+    sources.forEach((src) => {
+        if (!src) return;
+        src.split(/\s*[x×]\s*/i).forEach((part) => {
+            const token = part.trim();
+            const inch = parseInch(token);
+            if (!Number.isFinite(inch) || inch <= 0) return;
+            const key = inch.toFixed(4);
+            if (seen.has(key)) return;
+            seen.add(key);
+            const normalized = token.replace(/[”″]/g, '"').trim();
+            options.push(normalized.endsWith('"') ? normalized : `${normalized}"`);
+        });
+    });
+
+    return options;
+};
+
+/**
+ * True jika salah satu material memiliki 2+ ukuran (mis. Tee Reducer 6"x3", Reducer, Weldolet)
+ * atau ukuran Material A dan Material B berbeda, sehingga Engineer wajib memilih Ukuran Joint secara manual.
+ */
+export const needsManualJointSize = (row = {}) => {
+    const sizesA = parseSizes(row.mat_a_size);
+    const sizesB = parseSizes(row.mat_b_size);
+    if (sizesA.length >= 2 || sizesB.length >= 2) return true;
+    if (sizesA.length === 1 && sizesB.length === 1 && Math.abs(sizesA[0] - sizesB[0]) > 0.0001) return true;
+    return false;
+};
+
+/**
  * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mirror TdiCalculator::calculateJointDiaInch).
+ * Jika row.joint_size dipilih, gunakan 1 × NPS tersebut. Saat item punya 2+ ukuran dan belum dipilih, return 0.
  */
 export const calculateJointDiaInch = (row = {}) => {
+    const explicit = parseInch(row.joint_size);
+    if (Number.isFinite(explicit) && explicit > 0) {
+        return Math.round(explicit * 100) / 100;
+    }
+    if (needsManualJointSize(row)) {
+        return 0;
+    }
+
     const sizesA = parseSizes(row.mat_a_size);
     const sizesB = parseSizes(row.mat_b_size);
     const pool = sizesA.length || sizesB.length ? [...sizesA, ...sizesB] : parseSizes(row.size);

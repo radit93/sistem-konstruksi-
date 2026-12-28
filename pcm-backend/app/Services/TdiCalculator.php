@@ -269,20 +269,85 @@ class TdiCalculator
     }
 
     /**
+     * Ekstrak daftar ukuran NPS unik dari mat_a_size dan mat_b_size untuk pilihan Ukuran Joint.
+     *
+     * @param  array<string, mixed>  $row
+     * @return list<string>
+     */
+    public function extractJointNpsOptions(array $row): array
+    {
+        $rawSources = [
+            (string) ($row['mat_a_size'] ?? ''),
+            (string) ($row['mat_b_size'] ?? ''),
+        ];
+        if (trim(implode('', $rawSources)) === '') {
+            $rawSources[] = (string) ($row['size'] ?? '');
+        }
+
+        $seen = [];
+        $options = [];
+        foreach ($rawSources as $source) {
+            $text = trim($source);
+            if ($text === '') {
+                continue;
+            }
+            $parts = preg_split('/\s*[x×]\s*/iu', $text) ?: [$text];
+            foreach ($parts as $part) {
+                $token = trim($part);
+                $inch = $this->parseInch($token);
+                if ($inch === null || $inch <= 0) {
+                    continue;
+                }
+                $key = sprintf('%.4f', $inch);
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $cleanToken = rtrim(str_replace(['”', '″'], '"', $token));
+                $options[] = str_ends_with($cleanToken, '"') ? $cleanToken : $cleanToken.'"';
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Bernilai true bila salah satu material memiliki 2+ ukuran (mis. Tee Reducer 6"x3", Reducer, Weldolet)
+     * atau ukuran Material A dan Material B berbeda, sehingga Engineer wajib memilih Ukuran Joint secara manual.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function needsManualJointSize(array $row): bool
+    {
+        $sizesA = $this->parseSizes((string) ($row['mat_a_size'] ?? ''));
+        $sizesB = $this->parseSizes((string) ($row['mat_b_size'] ?? ''));
+        if (count($sizesA) >= 2 || count($sizesB) >= 2) {
+            return true;
+        }
+        if (count($sizesA) === 1 && count($sizesB) === 1 && abs($sizesA[0] - $sizesB[0]) > 0.0001) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Hitung Dia-Inch untuk satu baris joint pada Welding Map (mat_a vs mat_b).
      *
-     * Setiap baris Welding Map adalah SATU titik sambungan las:
+     * Prioritas 1: jika joint_size eksplisit diisi, gunakan 1 × NPS joint_size tersebut.
+     * Fallback (data lama tanpa joint_size):
      * - Weldolet / Branch-olet: 1 × ukuran branch (ukuran terkecil jika header × branch).
-     * - Sambungan fitting multi-port (Tee Reducer, Reducer, Tee, dll.) dengan komponen lain:
-     *   ambil ukuran port yang bersinggungan antara mat_a dan mat_b (mis. Pipe 6" + Tee Reducer 6"×3" = 6 DI;
-     *   Tee Reducer 6"×3" + Pipe 3" = 3 DI; Elbow 3" + Reducer 4"×3" = 3 DI), bukan menjumlah seluruh ujung fitting.
-     * - Jika salah satu sisi adalah Reducer/Tee dengan ukuran tunggal berbeda (mis. Flange 2" + Reducer 3"):
-     *   ambil ukuran komponen non-reducer/single-port (2 DI).
+     * - Sambungan fitting multi-port (Tee Reducer, Reducer, Tee, dll.): port bersinggungan atau sisi non-fitting.
      *
      * @param  array<string, mixed>  $row
      */
     public function calculateJointDiaInch(array $row): float
     {
+        $explicitInch = $this->parseInch(isset($row['joint_size']) ? (string) $row['joint_size'] : null);
+        if ($explicitInch !== null && $explicitInch > 0) {
+            return round($explicitInch, 2);
+        }
+
         $sizesA = $this->parseSizes((string) ($row['mat_a_size'] ?? ''));
         $sizesB = $this->parseSizes((string) ($row['mat_b_size'] ?? ''));
         $allSizes = array_values(array_filter(array_merge($sizesA, $sizesB), fn ($v) => $v > 0));

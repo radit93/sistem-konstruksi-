@@ -16,6 +16,7 @@ class WeldingMap extends Model
         'joint_no',
         'joint_type',
         'size',
+        'joint_size',
         'dia_inch',
         'thickness',
         'length_mm',

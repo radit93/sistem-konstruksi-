@@ -4303,19 +4303,17 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    gap: .35rem !important;
-    width: auto !important;
-    height: 2rem !important;
-    min-height: 2rem !important;
-    padding: 0 .625rem !important;
+    gap: 0 !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 !important;
     border: 1px solid;
     border-radius: var(--pcm-radius-control);
-    font-size: .78125rem !important;
-    font-weight: 600 !important;
     line-height: 1 !important;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    transition: filter .15s ease;
 }
 
 .pcm-icon-action svg {

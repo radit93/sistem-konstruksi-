@@ -1226,8 +1226,8 @@ export function DrawingJointSheet({ isoMaterials, setIsoMaterials, rows, setRows
                     ))}
                     <button
                         type="button"
-                        className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-bold py-2"
-                        style={{ borderStyle: 'dashed' }}
+                        className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-bold py-2"
+                        style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                         onClick={addJoint}
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">

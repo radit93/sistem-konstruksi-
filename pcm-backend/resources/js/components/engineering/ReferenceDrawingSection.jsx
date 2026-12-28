@@ -284,8 +284,8 @@ export function ReferenceDrawingSection({
                                             {d.scan_path ? (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-outline-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
-                                                    style={{ height: '2rem' }}
+                                                    className="btn btn-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
+                                                    style={{ height: '2rem', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                                                     onClick={() => setPreviewDrawing(d)}
                                                     title="Lihat berkas drawing"
                                                 >

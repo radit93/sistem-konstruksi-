@@ -1440,7 +1440,7 @@ export function EngineeringTab({
                         {selectedProjectId && selectedProjectId !== 'unassigned' && (
                             <button
                                 type="button"
-                                className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap"
+                                className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 text-nowrap"
                                 onClick={downloadIsoReport}
                                 disabled={isoReportBusy}
                                 title="Unduh laporan ISO project ke Excel"
@@ -1529,8 +1529,8 @@ export function EngineeringTab({
                                                     {d.scan_path ? (
                                                         <button
                                                             type="button"
-                                                            className="btn btn-outline-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
-                                                            style={{ height: '2rem' }}
+                                                            className="btn btn-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
+                                                            style={{ height: '2rem', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                                                             onClick={() => openDrawingFile(d)}
                                                             title="Lihat berkas drawing"
                                                         >

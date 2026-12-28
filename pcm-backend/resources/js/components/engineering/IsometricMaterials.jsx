@@ -618,8 +618,8 @@ export function IsometricMaterials({
 
                     <button
                         type="button"
-                        className="btn btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-bold py-2"
-                        style={{ borderStyle: 'dashed' }}
+                        className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 fw-bold py-2"
+                        style={{ backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
                         onClick={addRow}
                     >
                         + Tambah Material

@@ -233,7 +233,7 @@ function App() {
     }, []);
 
     // Load data dari API (per project aktif jika dipilih, lewati polling saat in-flight atau tab tersembunyi)
-    const loadData = useCallback(async ({ background = false } = {}) => {
+    const loadData = useCallback(async ({ background = false, silent = background, withMasters = !silent } = {}) => {
         const sessionToken = api.getToken();
         if (!sessionToken) return false;
         if (background && (inFlightRef.current || (typeof document !== 'undefined' && document.hidden))) {
@@ -243,7 +243,7 @@ function App() {
         const seq = ++loadSeqRef.current;
         const pq = activeProjectId ? `?project_id=${encodeURIComponent(activeProjectId)}` : '';
         inFlightRef.current = true;
-        if (!background) setDataLoading(true);
+        if (!silent) setDataLoading(true);
 
         const applyBootstrap = (bundle) => {
             if (bundle.me) {
@@ -282,7 +282,7 @@ function App() {
         // terjadi waterfall 13-21 request saat login, refresh, atau ganti proyek.
         const bootstrapQuery = new URLSearchParams();
         if (activeProjectId) bootstrapQuery.set('project_id', activeProjectId);
-        if (!background) bootstrapQuery.set('with_masters', '1');
+        if (withMasters) bootstrapQuery.set('with_masters', '1');
         const bootstrapUrl = `/bootstrap${bootstrapQuery.toString() ? `?${bootstrapQuery.toString()}` : ''}`;
 
         try {
@@ -301,7 +301,7 @@ function App() {
                     setDataError(err.message || 'Tidak dapat menghubungi server.');
                 }
                 inFlightRef.current = false;
-                if (!background || loadSeqRef.current === seq) {
+                if (!silent || loadSeqRef.current === seq) {
                     setDataLoading(false);
                 }
                 return false;
@@ -405,16 +405,17 @@ function App() {
             return false;
         } finally {
             inFlightRef.current = false;
-            if (!background || loadSeqRef.current === seq) {
+            if (!silent || loadSeqRef.current === seq) {
                 setDataLoading(false);
             }
         }
     }, [activeProjectId]);
 
-    // Toast sukses hanya muncul bila datanya memang berhasil dimuat ulang.
-    const reloadWithToast = async (message) => {
-        const ok = await loadData();
-        if (api.getToken()) showToast(ok ? message : 'Sebagian data gagal dimuat ulang. Coba segarkan lagi.');
+    // Tampilkan toast langsung agar feedback simpan terasa instan sambil menyegarkan data di latar belakang.
+    const reloadWithToast = async (message, { withMasters = false } = {}) => {
+        if (api.getToken() && message) showToast(message);
+        const ok = await loadData({ silent: true, withMasters });
+        if (api.getToken() && !ok) showToast('Sebagian data gagal dimuat ulang. Coba segarkan lagi.');
     };
 
     // Listen auth change
@@ -692,7 +693,7 @@ function App() {
                             error={dataError}
                             user={user}
                             initialMasters={engMasters}
-                            onReload={() => reloadWithToast('Data Engineering berhasil diperbarui')}
+                            onReload={(msg, opts) => reloadWithToast(typeof msg === 'string' && msg ? msg : 'Data Engineering berhasil diperbarui', opts)}
                         />
                     )}
                     {['material', 'mat_project_list', 'mat_requirement', 'mat_receiving', 'mat_inspection', 'mat_storing', 'mat_warehouse', 'mat_openyard', 'mat_issuing', 'mat_inventory'].includes(activeTab) && (

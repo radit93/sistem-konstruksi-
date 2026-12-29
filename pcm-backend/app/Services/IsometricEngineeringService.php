@@ -69,16 +69,11 @@ class IsometricEngineeringService
     public function sync(Drawing $drawing): void
     {
         DB::transaction(function () use ($drawing) {
-            $drawing = Drawing::query()->lockForUpdate()->findOrFail($drawing->id);
+            $drawing = Drawing::query()->with('project')->lockForUpdate()->findOrFail($drawing->id);
             if ($drawing->material_items !== null) {
                 $this->syncBom($drawing);
             }
-            Drawing::query()
-                ->where('project_id', $drawing->project_id)
-                ->where('drawing_type', 'ISOMETRIC')
-                ->orderBy('id')
-                ->get()
-                ->each(fn (Drawing $iso) => $this->syncBoq($iso));
+            $this->syncBoq($drawing);
         });
     }
 
@@ -180,6 +175,10 @@ class IsometricEngineeringService
             }
         }
         // Old project-wide estimates must not be added to ISO-derived volumes a second time.
-        EngineeringBoq::query()->where('project_id', $drawing->project_id)->where('source', 'AUTO')->update(['needs_review' => true]);
+        EngineeringBoq::query()
+            ->where('project_id', $drawing->project_id)
+            ->where('source', 'AUTO')
+            ->where('needs_review', false)
+            ->update(['needs_review' => true]);
     }
 }

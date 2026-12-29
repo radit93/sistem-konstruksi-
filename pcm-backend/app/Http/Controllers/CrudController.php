@@ -2833,13 +2833,16 @@ class CrudController extends Controller
      */
     private function syncDrawingTotals(Drawing $drawing): void
     {
+        $maps = WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'dia_inch']);
         $perSpool = [];
-        foreach (WeldingMap::query()->where('drawing_id', $drawing->id)->pluck('spool_no') as $spool) {
-            $perSpool[trim((string) $spool)] = ($perSpool[trim((string) $spool)] ?? 0) + 1;
+        foreach ($maps as $map) {
+            $spool = trim((string) $map->spool_no);
+            if ($spool !== '') {
+                $perSpool[$spool] = ($perSpool[$spool] ?? 0) + 1;
+            }
         }
-        unset($perSpool['']);
         uksort($perSpool, 'strnatcasecmp');
-        $totals = app(IsometricDetailData::class)->build([], WeldingMap::query()->where('drawing_id', $drawing->id)->get(['spool_no', 'dia_inch']));
+        $totals = app(IsometricDetailData::class)->build([], $maps);
 
         $drawing->forceFill([
             'spool_data' => array_map(fn (string $spool, int $count) => ['spool_no' => $spool, 'joints_count' => $count], array_keys($perSpool), $perSpool),

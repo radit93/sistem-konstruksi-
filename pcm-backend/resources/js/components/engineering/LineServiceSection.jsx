@@ -6,8 +6,16 @@ import { defaultProjectId, useProjectFilter } from './projectScope';
 import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
 import { LineServiceFormModal } from './LineServiceFormModal';
 
-export function LineServiceSection({ user, projects = [], activeProject = null, activeProjectId = '', onToast }) {
-    const [lines, setLines] = useState([]);
+export function LineServiceSection({
+    user,
+    projects = [],
+    activeProject = null,
+    activeProjectId = '',
+    initialLines = [],
+    onLinesChange,
+    onToast,
+}) {
+    const [lines, setLines] = useState(() => (Array.isArray(initialLines) ? initialLines : []));
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const [filterProject] = useProjectFilter(activeProjectId);
@@ -16,21 +24,35 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
 
     const canEdit = can(user, 'drawing.write');
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
+    useEffect(() => {
+        if (Array.isArray(initialLines) && initialLines.length > 0) {
+            setLines((prev) => (prev.length > 0 ? prev : initialLines));
+        }
+    }, [initialLines]);
+
+    const applyLines = useCallback((updater) => {
+        setLines((prev) => {
+            const next = typeof updater === 'function' ? updater(prev) : updater;
+            onLinesChange?.(next);
+            return next;
+        });
+    }, [onLinesChange]);
+
+    const loadData = useCallback(async ({ silent = false } = {}) => {
+        if (!silent) setLoading((prev) => prev || lines.length === 0);
         try {
             const data = await api.get('/line-services');
-            setLines(Array.isArray(data) ? data : []);
+            applyLines(Array.isArray(data) ? data : []);
         } catch (err) {
             notify(err.message || 'Gagal memuat line service.');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [applyLines, lines.length]);
 
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        loadData({ silent: initialLines.length > 0 });
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const filteredLines = useMemo(() => {
         const q = search.toLowerCase();
@@ -54,8 +76,8 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
         if (!(await confirmDelete('Hapus Line Service ini?'))) return;
         try {
             await api.delete(`/line-services/${id}`);
+            applyLines((prev) => prev.filter((row) => row.id !== id));
             if (onToast) onToast('Line Service berhasil dihapus.');
-            loadData();
         } catch (err) {
             alert(err.message || 'Gagal menghapus Line Service.');
         }
@@ -209,11 +231,20 @@ export function LineServiceSection({ user, projects = [], activeProject = null, 
                 show={showModal}
                 editingItem={editingItem}
                 projectId={defaultProjectId(activeProjectId, filterProject, projects)}
-                onSaved={(_saved, isCreated) => {
+                onSaved={(saved, isCreated) => {
+                    if (saved?.id) {
+                        applyLines((prev) => {
+                            const idx = prev.findIndex((row) => String(row.id) === String(saved.id));
+                            return idx >= 0
+                                ? [...prev.slice(0, idx), saved, ...prev.slice(idx + 1)]
+                                : [...prev, saved];
+                        });
+                    } else {
+                        loadData({ silent: true });
+                    }
                     if (onToast) {
                         onToast(isCreated ? 'Line Service berhasil ditambahkan.' : 'Line Service berhasil diperbarui.');
                     }
-                    loadData();
                 }}
                 onClose={() => setShowModal(false)}
             />

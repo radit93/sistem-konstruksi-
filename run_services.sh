@@ -24,7 +24,7 @@ done
 # Start Laravel serve
 echo "Starting Laravel serve on port 8001..."
 cd /home/neixcyll/pcm-dashboard/pcm-backend
-setsid php artisan serve --host=127.0.0.1 --port=8001 >> /home/neixcyll/pcm-dashboard/laravel_serve.log 2>&1 &
+PHP_CLI_SERVER_WORKERS=4 setsid php artisan serve --host=127.0.0.1 --port=8001 >> /home/neixcyll/pcm-dashboard/laravel_serve.log 2>&1 &
 
 # Wait for Laravel
 for i in {1..30}; do

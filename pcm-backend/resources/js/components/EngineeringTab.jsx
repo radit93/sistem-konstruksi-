@@ -1053,7 +1053,8 @@ export function EngineeringTab({
             setEditingDrawing(null);
             setDrawingFile(null);
             setDrawingForm(emptyDrawingForm());
-            if (onReload) await onReload(editingDrawing ? 'Drawing berhasil diperbarui.' : 'Drawing baru berhasil ditambahkan.');
+            // Tutup modal segera lalu segarkan daftar di latar belakang agar simpan terasa responsif.
+            if (onReload) void onReload(editingDrawing ? 'Drawing berhasil diperbarui.' : 'Drawing baru berhasil ditambahkan.');
             if (failedSheets.length > 0) {
                 alert(`Sheet 1 tersimpan, tetapi sheet berikut gagal dibuat:\n${failedSheets.join('\n')}`);
             }
@@ -1563,7 +1564,15 @@ export function EngineeringTab({
                 ============================================================ */}
             <Suspense fallback={<EngSubFallback />}>
             {activeEngTab === 'line_service' && !isProjectMissing && (
-                <LineServiceSection user={user} projects={projects} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <LineServiceSection
+                    user={user}
+                    projects={projects}
+                    activeProject={activeProject}
+                    activeProjectId={selectedProjectId}
+                    initialLines={lineServices}
+                    onLinesChange={setLineServices}
+                    onToast={notify}
+                />
             )}
 
             {activeEngTab === 'drawing_ga' && !isProjectMissing && (
@@ -1602,14 +1611,14 @@ export function EngineeringTab({
                 MODUL 3: Welding Map (ENG-002 / ENG-009)
                 ============================================================ */}
             {activeEngTab === 'welding_map' && !isProjectMissing && (
-                <WeldingMapSection onOpenDrawing={handleOpenEditDrawing} user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <WeldingMapSection onOpenDrawing={handleOpenEditDrawing} user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={notify} />
             )}
 
             {/* ============================================================
                 MODUL 4: Bill of Quantity / BOQ (ENG-003 / ENG-010)
                 ============================================================ */}
             {activeEngTab === 'boq' && !isProjectMissing && (
-                <BoqSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <BoqSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={notify} />
             )}
 
             {/* ============================================================
@@ -1621,6 +1630,7 @@ export function EngineeringTab({
                     user={user}
                     projects={projects}
                     drawings={drawings}
+                    materialStandards={materialStandards}
                     pipeStandards={pipeStandards}
                     systemParameters={systemParameters}
                     onMasterAdded={(kind, saved) => (kind === 'material'
@@ -1628,7 +1638,7 @@ export function EngineeringTab({
                         : setPipeStandards((prev) => [...prev, saved]))}
                     activeProject={activeProject}
                     activeProjectId={selectedProjectId}
-                    onToast={onReload}
+                    onToast={notify}
                 />
             )}
 
@@ -1638,7 +1648,7 @@ export function EngineeringTab({
             {(activeEngTab === 'material_standard' || activeEngTab === 'material_pipe' || activeEngTab === 'material_fitting' || activeEngTab === 'material_additional' || activeEngTab === 'pipe_standard' || activeEngTab === 'pipe_schedule' || activeEngTab === 'pipe_table' || activeEngTab === 'fitting_table') && (
                 <MaterialStandardSection
                     user={user}
-                    onToast={onReload}
+                    onToast={(msg) => onReload?.(msg, { withMasters: true })}
                     initialView={['material_standard', 'material_pipe', 'material_fitting', 'material_additional'].includes(activeEngTab) ? 'material' : 'pipe'}
                     activeSection={activeEngTab}
                 />
@@ -1648,7 +1658,7 @@ export function EngineeringTab({
                 MODUL 7: Document Control (ENG-006 / ENG-013)
                 ============================================================ */}
             {activeEngTab === 'document_control' && !isProjectMissing && (
-                <DocumentControlSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={onReload} />
+                <DocumentControlSection user={user} projects={projects} drawings={drawings} activeProject={activeProject} activeProjectId={selectedProjectId} onToast={notify} />
             )}
             </Suspense>
 

@@ -223,6 +223,7 @@ const compareSizeValues = (aSize, bSize) => (
 
 const summarizeQtyTotals = (rows, isProjectView) => {
     const byUnit = new Map();
+    const byItemUnit = new Map();
     let totalWeight = null;
     let totalPrice = 0;
     let pendingRows = 0;
@@ -230,6 +231,7 @@ const summarizeQtyTotals = (rows, isProjectView) => {
     rows.forEach((row) => {
         const qty = parseFloat(isProjectView ? row.totalQty : row.qty) || 0;
         const unit = normalizeUnitCode(row.unit);
+        const itemName = String(row.component_type || row.description || 'Material').trim() || 'Material';
         const w = isProjectView ? row.totalWeight : row.weight_kg;
         if (w != null && w !== '') {
             totalWeight = (totalWeight ?? 0) + (parseFloat(w) || 0);
@@ -244,6 +246,11 @@ const summarizeQtyTotals = (rows, isProjectView) => {
             return;
         }
         byUnit.set(unit, (byUnit.get(unit) || 0) + qty);
+        const itemKey = `${itemName}||${unit}`;
+        if (!byItemUnit.has(itemKey)) {
+            byItemUnit.set(itemKey, { item: itemName, unit, qty: 0 });
+        }
+        byItemUnit.get(itemKey).qty += qty;
     });
 
     const unitTotals = Array.from(byUnit.entries())
@@ -257,8 +264,49 @@ const summarizeQtyTotals = (rows, isProjectView) => {
             return naturalCompare(a.unit, b.unit);
         });
 
-    return { unitTotals, totalWeight, totalPrice, pendingRows };
+    const itemTotals = Array.from(byItemUnit.values()).sort((a, b) => (
+        naturalCompare(a.item, b.item) || naturalCompare(a.unit, b.unit)
+    ));
+
+    return { unitTotals, itemTotals, totalWeight, totalPrice, pendingRows };
 };
+
+function BomQtyFooter({ totals, colSpan }) {
+    return (
+        <tfoot>
+            <tr className="bg-light" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
+                <td colSpan={colSpan} className="px-4 py-3">
+                    <div className="d-flex justify-content-end align-items-baseline gap-2" style={{ fontSize: '0.95rem' }}>
+                        <span className="fw-bold text-dark text-nowrap">TOTAL QTY :</span>
+                        <div className="text-start">
+                            {totals.itemTotals.length > 0 ? (
+                                totals.itemTotals.map((t) => (
+                                    <div key={`${t.item}|${t.unit}`} className="text-nowrap">
+                                        <span className="fw-semibold text-dark">{t.item}</span>
+                                        <span className="text-muted mx-1">:</span>
+                                        <strong className="text-primary">{fmtBomNum(t.qty)} {t.unit}</strong>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="text-muted fw-normal">Belum ada qty terisi</div>
+                            )}
+                            {totals.totalWeight != null && (
+                                <div className="text-muted fw-semibold" style={{ fontSize: '0.825rem' }}>
+                                    Total Berat : {totals.totalWeight.toFixed(1)} kg
+                                </div>
+                            )}
+                            {SHOW_ENGINEERING_COST && totals.totalPrice > 0 && (
+                                <div className="text-primary fw-bold" style={{ fontSize: '0.9rem' }}>
+                                    Total Biaya : {formatRupiah(totals.totalPrice)}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        </tfoot>
+    );
+}
 
 function ColumnFilterHeader({
     label,
@@ -475,6 +523,7 @@ export function BomSection({
     user,
     projects = [],
     drawings = [],
+    materialStandards: materialStandardsProp = [],
     pipeStandards: pipeStandardsProp = [],
     systemParameters: systemParametersProp = [],
     onMasterAdded,
@@ -482,10 +531,11 @@ export function BomSection({
     onToast,
 }) {
     const [bomList, setBomList] = useState([]);
-    const [standards, setStandards] = useState([]);
+    const [localStandards, setLocalStandards] = useState([]);
     const [localPipeStandards, setLocalPipeStandards] = useState([]);
     const [localSystemParams, setLocalSystemParams] = useState([]);
     const [masterDialog, setMasterDialog] = useState(null); // { kind: 'item'|'size'|'schedule', nps }
+    const standards = materialStandardsProp.length ? materialStandardsProp : localStandards;
     const pipeStandards = pipeStandardsProp.length ? pipeStandardsProp : localPipeStandards;
     const systemParameters = systemParametersProp.length ? systemParametersProp : localSystemParams;
     const [loading, setLoading] = useState(false);
@@ -530,8 +580,8 @@ export function BomSection({
 
     const canEdit = can(user, 'drawing.write');
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
+    const loadData = useCallback(async ({ silent = false } = {}) => {
+        if (!silent) setLoading((prev) => prev || bomList.length === 0);
         try {
             const params = new URLSearchParams();
             if (activeProjectId && activeProjectId !== 'ALL') {
@@ -545,7 +595,7 @@ export function BomSection({
         } finally {
             setLoading(false);
         }
-    }, [activeProjectId]);
+    }, [activeProjectId, bomList.length]);
 
     useEffect(() => {
         loadData();
@@ -572,11 +622,11 @@ export function BomSection({
     useEffect(() => {
         let active = true;
 
-        api.get('/material-standards')
-            .then((data) => {
-                if (active) setStandards(Array.isArray(data) ? data : []);
-            })
-            .catch((err) => notify(err.message || 'Gagal memuat master material.'));
+        if (!materialStandardsProp.length) {
+            api.get('/material-standards')
+                .then((data) => { if (active) setLocalStandards(Array.isArray(data) ? data : []); })
+                .catch((err) => notify(err.message || 'Gagal memuat master material.'));
+        }
 
         if (!pipeStandardsProp.length) {
             api.get('/pipe-standards')
@@ -592,7 +642,7 @@ export function BomSection({
         return () => {
             active = false;
         };
-    }, [pipeStandardsProp.length, systemParametersProp.length]);
+    }, [materialStandardsProp.length, pipeStandardsProp.length, systemParametersProp.length]);
 
     const standardOptions = useMemo(() => (
         (standards || [])
@@ -879,17 +929,6 @@ export function BomSection({
         || filterSpecs !== 'ALL'
     );
 
-    const activeFilterLabel = useMemo(() => {
-        const parts = [];
-        if (selectedDrawing) parts.push(drawingLabel(selectedDrawing));
-        if (filterType !== 'ALL') parts.push(filterType);
-        if (filterSize !== 'ALL') parts.push(filterSize);
-        if (filterSch !== 'ALL') parts.push(filterSch);
-        if (filterClass !== 'ALL') parts.push(filterClass);
-        if (filterSpecs !== 'ALL') parts.push(filterSpecs);
-        return parts.join(' · ');
-    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs]);
-
     const activeProjectObj = useMemo(() => {
         const targetId = isProjectLocked(activeProjectId) ? activeProjectId : filterProject;
         if (!targetId || targetId === 'ALL') return null;
@@ -1113,14 +1152,21 @@ export function BomSection({
         setFormLoading(true);
         try {
             if (editingItem) {
-                await api.put(`/bill-of-materials/${editingItem.id}`, payload);
+                const saved = await api.put(`/bill-of-materials/${editingItem.id}`, payload);
+                if (saved?.id) {
+                    setBomList((prev) => prev.map((row) => (String(row.id) === String(saved.id) ? { ...row, ...saved } : row)));
+                }
                 if (onToast) onToast('Item BOM / MTO berhasil diperbarui.');
             } else {
-                await api.post('/bill-of-materials', payload);
+                const saved = await api.post('/bill-of-materials', payload);
+                if (saved?.id) {
+                    setBomList((prev) => [saved, ...prev]);
+                } else {
+                    void loadData({ silent: true });
+                }
                 if (onToast) onToast('Item BOM / MTO berhasil ditambahkan.');
             }
             setShowModal(false);
-            loadData();
         } catch (err) {
             setFormError(err.message || 'Gagal menyimpan data BOM.');
         } finally {
@@ -1133,8 +1179,8 @@ export function BomSection({
         setDeleteError('');
         try {
             await api.del(`/bill-of-materials/${id}`);
+            setBomList((prev) => prev.filter((row) => String(row.id) !== String(id)));
             if (onToast) onToast('Item BOM berhasil dihapus.');
-            loadData();
         } catch (err) {
             setDeleteError(err.message || 'Gagal menghapus data.');
         }
@@ -1404,13 +1450,6 @@ export function BomSection({
                                                 <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                     {row.component_type || '-'}
                                                 </div>
-                                                {row.drawingCount > 0 && (
-                                                    <div className="text-muted text-truncate" style={{ fontSize: '0.8rem', maxWidth: 260 }} title={row.isometricSummary}>
-                                                        {row.drawingCount === 1
-                                                            ? (row.isometricSortKey || '1 ISO')
-                                                            : `${row.drawingCount} Isometric${row.isometricSummary ? ` · ${row.isometricSummary}` : ''}`}
-                                                    </div>
-                                                )}
                                             </td>
                                             <td className="text-center fw-bold text-dark text-nowrap" style={{ fontSize: '0.975rem', fontVariantNumeric: 'tabular-nums' }}>
                                                 {row.size || '-'}
@@ -1457,34 +1496,7 @@ export function BomSection({
                                 )}
                             </tbody>
                             {!loading && hasActiveFilters && filteredProjectBom.length > 0 && (
-                                <tfoot>
-                                    <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
-                                        <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>
-                                            TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
-                                        </td>
-                                        <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>
-                                            {projectQtyTotals.unitTotals.length > 0 ? (
-                                                projectQtyTotals.unitTotals.map((t) => (
-                                                    <div key={t.unit} className="text-nowrap">
-                                                        {fmtBomNum(t.qty)} {t.unit}
-                                                    </div>
-                                                ))
-                                            ) : (
-                                                <span className="text-muted fw-normal">Belum ada qty terisi</span>
-                                            )}
-                                            {projectQtyTotals.totalWeight != null && (
-                                                <div className="text-muted fw-semibold" style={{ fontSize: '0.825rem' }}>
-                                                    {projectQtyTotals.totalWeight.toFixed(1)} kg
-                                                </div>
-                                            )}
-                                        </td>
-                                        {SHOW_ENGINEERING_COST && (
-                                            <td className="py-3 text-end text-primary text-nowrap" style={{ fontSize: '0.975rem' }}>
-                                                {projectQtyTotals.totalPrice ? formatRupiah(projectQtyTotals.totalPrice) : '-'}
-                                            </td>
-                                        )}
-                                    </tr>
-                                </tfoot>
+                                <BomQtyFooter totals={projectQtyTotals} colSpan={SHOW_ENGINEERING_COST ? 7 : 6} />
                             )}
                         </table>
                     </div>
@@ -1539,11 +1551,6 @@ export function BomSection({
                                             <div className="fw-semibold text-dark" style={{ fontSize: '0.975rem' }}>
                                                 {b.component_type || b.description || '-'}
                                             </div>
-                                            {!selectedDrawing && b._isoLabel && (
-                                                <div className="text-muted" style={{ fontSize: '0.8rem' }}>
-                                                    {[b._isoLabel, b.spool_no].filter(Boolean).join(' · ')}
-                                                </div>
-                                            )}
                                             {b.needs_review && (
                                                 <div className="mt-0.5">
                                                     <span
@@ -1619,35 +1626,7 @@ export function BomSection({
                             )}
                         </tbody>
                         {!loading && hasActiveFilters && filteredBom.length > 0 && (
-                            <tfoot>
-                                <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
-                                    <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>
-                                        TOTAL QTY{activeFilterLabel ? ` (${activeFilterLabel})` : ''} :
-                                    </td>
-                                    <td className="py-3 text-start text-primary" style={{ fontSize: '0.975rem' }}>
-                                        {isoQtyTotals.unitTotals.length > 0 ? (
-                                            isoQtyTotals.unitTotals.map((t) => (
-                                                <div key={t.unit} className="text-nowrap">
-                                                    {fmtBomNum(t.qty)} {t.unit}
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <span className="text-muted fw-normal">Belum ada qty terisi</span>
-                                        )}
-                                        {isoQtyTotals.totalWeight != null && (
-                                            <div className="text-muted fw-semibold" style={{ fontSize: '0.825rem' }}>
-                                                {isoQtyTotals.totalWeight.toFixed(1)} kg
-                                            </div>
-                                        )}
-                                    </td>
-                                    {SHOW_ENGINEERING_COST && (
-                                        <td className="py-3 text-end text-primary text-nowrap" style={{ fontSize: '0.975rem' }}>
-                                            {isoQtyTotals.totalPrice ? formatRupiah(isoQtyTotals.totalPrice) : '-'}
-                                        </td>
-                                    )}
-                                    {canEdit && <td />}
-                                </tr>
-                            </tfoot>
+                            <BomQtyFooter totals={isoQtyTotals} colSpan={(SHOW_ENGINEERING_COST ? 7 : 6) + (canEdit ? 1 : 0)} />
                         )}
                     </table>
                 </div>

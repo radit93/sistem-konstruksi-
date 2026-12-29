@@ -376,18 +376,6 @@ function ColumnFilterHeader({
                         <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569' }}>
                             Filter {label}
                         </span>
-                        {isFiltered && (
-                            <button
-                                type="button"
-                                className="pcm-th-filter-reset"
-                                onClick={() => {
-                                    onChangeFilter('ALL');
-                                    setOpenMenuKey(null);
-                                }}
-                            >
-                                Reset
-                            </button>
-                        )}
                     </div>
                     {options.length > 5 && (
                         <div className="mb-2">
@@ -905,17 +893,6 @@ export function BomSection({
         || filterClass !== 'ALL'
         || filterSpecs !== 'ALL'
     );
-
-    const resetAllFilters = () => {
-        setSearch('');
-        setFilterDrawing('ALL');
-        setFilterType('ALL');
-        setFilterSize('ALL');
-        setFilterSch('ALL');
-        setFilterClass('ALL');
-        setFilterSpecs('ALL');
-        setOpenHeaderMenu(null);
-    };
 
     const activeFilterLabel = useMemo(() => {
         const parts = [];
@@ -1453,16 +1430,6 @@ export function BomSection({
                         </option>
                     ))}
                 </PcmSelect>
-                {hasActiveFilters && (
-                    <button
-                        type="button"
-                        className="btn btn-outline-secondary btn-sm fw-semibold"
-                        onClick={resetAllFilters}
-                        title="Reset semua filter"
-                    >
-                        Reset
-                    </button>
-                )}
             </div>
 
             {/* Table */}

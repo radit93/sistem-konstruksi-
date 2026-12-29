@@ -1354,6 +1354,44 @@ html[data-placement=horizontal] .nav-container .logo .img {
     color: #ffffff !important;
 }
 
+/* Tombol Ekspor Excel / CSV di seluruh aplikasi memakai hijau Excel (#15803d). */
+.btn-success,
+.pcm-btn-export {
+    background-color: #15803d !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+}
+
+.btn-success:hover:not(:disabled):not(.disabled),
+.pcm-btn-export:hover:not(:disabled):not(.disabled) {
+    background-color: #166534 !important;
+    border-color: #166534 !important;
+    color: #ffffff !important;
+}
+
+.btn-success:focus-visible,
+.pcm-btn-export:focus-visible {
+    box-shadow: 0 0 0 .2rem rgba(21, 128, 61, .30) !important;
+    outline: none !important;
+}
+
+.btn-success:active:not(:disabled):not(.disabled),
+.pcm-btn-export:active:not(:disabled):not(.disabled) {
+    background-color: #166534 !important;
+    border-color: #166534 !important;
+    color: #ffffff !important;
+}
+
+.btn-success:disabled,
+.btn-success.disabled,
+.pcm-btn-export:disabled,
+.pcm-btn-export.disabled {
+    background-color: #15803d !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+    opacity: .55;
+}
+
 .btn-outline-primary {
     color: #1e3a8a !important;
     border-color: #1e3a8a !important;

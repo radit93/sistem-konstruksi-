@@ -504,21 +504,6 @@ export function BomSection({
     const [generating, setGenerating] = useState(false);
     const [selectedGenDrawingId, setSelectedGenDrawingId] = useState('');
     const [showGenModal, setShowGenModal] = useState(false);
-    const [showClassModal, setShowClassModal] = useState(false);
-    const [templates, setTemplates] = useState([]);
-    const [templateLoading, setTemplateLoading] = useState(false);
-    const [templateError, setTemplateError] = useState('');
-    const [templateForm, setTemplateForm] = useState({
-        piping_class: 'A1A',
-        component_type: 'Pipe',
-        description: '',
-        default_rating_sch: '',
-        material_spec: '',
-        material_standard_id: '',
-        unit: 'pcs',
-        ratio_formula: 1,
-        basis: 'PER_JOINT',
-    });
     const [formLoading, setFormLoading] = useState(false);
     const [formError, setFormError] = useState('');
     const [deleteError, setDeleteError] = useState('');
@@ -1182,58 +1167,6 @@ export function BomSection({
         }
     };
 
-    const loadTemplates = useCallback(async () => {
-        setTemplateLoading(true);
-        try {
-            const data = await api.get('/piping-class-templates');
-            setTemplates(Array.isArray(data) ? data : []);
-        } catch (err) {
-            notify(err.message || 'Gagal memuat template piping class.');
-        } finally {
-            setTemplateLoading(false);
-        }
-    }, []);
-
-    const handleSaveTemplate = async (e) => {
-        e.preventDefault();
-        setTemplateError('');
-
-        if (!templateForm.piping_class.trim() || !templateForm.component_type.trim() || !templateForm.description.trim()) {
-            setTemplateError('Piping class, jenis komponen, dan deskripsi wajib diisi.');
-            return;
-        }
-
-        try {
-            await api.post('/piping-class-templates', {
-                ...templateForm,
-                material_standard_id: templateForm.material_standard_id || null,
-                ratio_formula: parseFloat(templateForm.ratio_formula) || 0,
-            });
-            if (onToast) onToast('Template komponen piping class berhasil ditambahkan.');
-            setTemplateForm((prev) => ({ ...prev, description: '', material_spec: '', default_rating_sch: '' }));
-            loadTemplates();
-        } catch (err) {
-            setTemplateError(err.message || 'Gagal menyimpan template komponen.');
-        }
-    };
-
-    const handleDeleteTemplate = async (id) => {
-        if (!window.confirm('Hapus template komponen ini dari piping class?')) return;
-        try {
-            await api.del(`/piping-class-templates/${id}`);
-            if (onToast) onToast('Template komponen berhasil dihapus.');
-            loadTemplates();
-        } catch (err) {
-            alert(err.message || 'Gagal menghapus template komponen.');
-        }
-    };
-
-    const handleOpenClassModal = () => {
-        setTemplateError('');
-        setShowClassModal(true);
-        loadTemplates();
-    };
-
     return (
         <div>
             {/* Header & Action Toolbar */}
@@ -1248,18 +1181,9 @@ export function BomSection({
                     <div className="d-flex flex-wrap gap-2">
                         <button
                             type="button"
-                            className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2"
-                            style={{ borderRadius: '6px' }}
-                            onClick={handleOpenClassModal}
-                        >
-                            Master Piping Class
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"
-                            style={{ borderRadius: '6px' }}
+                            className="btn btn-success btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-2 pcm-btn-export"
                             onClick={exportCsvMto}
-                            title="Ekspor daftar kebutuhan material ke CSV untuk Purchasing"
+                            title="Ekspor daftar kebutuhan material ke Excel (CSV) untuk Purchasing"
                         >
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -1728,192 +1652,6 @@ export function BomSection({
                     </table>
                 </div>
             </div>
-            )}
-
-            {/* Modal Master Piping Class */}
-            {showClassModal && (
-                <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1060 }}>
-                    <div className="modal-dialog modal-dialog-centered modal-xl">
-                        <div className="modal-content border-0 shadow">
-                            <div className="modal-header">
-                                <div>
-                                    <h5 className="modal-title fw-bold">Master Komponen Piping Class</h5>
-                                    <div className="text-muted small">
-                                        Template ini menjadi dasar perhitungan otomatis BOM/MTO dari isometrik drawing.
-                                    </div>
-                                </div>
-                                <button type="button" className="btn-close" onClick={() => setShowClassModal(false)}></button>
-                            </div>
-                            <div className="modal-body">
-                                {templateError && (
-                                    <div className="alert alert-danger py-2 small mb-3">{templateError}</div>
-                                )}
-
-                                <form onSubmit={handleSaveTemplate} className="row g-2 align-items-end mb-4">
-                                    <div className="col-6 col-md-2">
-                                        <label className="form-label small fw-bold mb-1">Piping Class *</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-sm"
-                                            placeholder="A1A"
-                                            value={templateForm.piping_class}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, piping_class: e.target.value })}
-                                            required
-                                        />
-                                    </div>
-                                    <div className="col-6 col-md-3">
-                                        <label className="form-label small fw-bold mb-1">Component Type *</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-sm"
-                                            placeholder="Elbow 90 LR"
-                                            value={templateForm.component_type}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, component_type: e.target.value })}
-                                            required
-                                        />
-                                    </div>
-                                    <div className="col-12 col-md-4">
-                                        <label className="form-label small fw-bold mb-1">Description *</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-sm"
-                                            placeholder="Elbow 90 Deg Long Radius BW ASTM A234 WPB"
-                                            value={templateForm.description}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, description: e.target.value })}
-                                            required
-                                        />
-                                    </div>
-                                    <div className="col-6 col-md-2">
-                                        <label className="form-label small fw-bold mb-1">Rating / Sch</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-sm"
-                                            placeholder="Sch 40"
-                                            value={templateForm.default_rating_sch}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, default_rating_sch: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="col-6 col-md-3">
-                                        <label className="form-label small fw-bold mb-1">Material Spec</label>
-                                        <input
-                                            type="text"
-                                            className="form-control form-control-sm"
-                                            placeholder="ASTM A234 WPB"
-                                            value={templateForm.material_spec}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, material_spec: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="col-12 col-md-3">
-                                        <label className="form-label small fw-bold mb-1">Material Standard Code</label>
-                                        <PcmSelect
-                                            value={templateForm.material_standard_id}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, material_standard_id: e.target.value })}
-                                        >
-                                            <option value="">Tanpa kode standar</option>
-                                            {standards.map((standard) => (
-                                                <option key={standard.id} value={standard.id}>
-                                                    {standard.code}
-                                                </option>
-                                            ))}
-                                        </PcmSelect>
-                                    </div>
-                                    <div className="col-6 col-md-2">
-                                        <label className="form-label small fw-bold mb-1">Unit</label>
-                                        <PcmSelect
-                                            value={templateForm.unit}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, unit: e.target.value })}
-                                        >
-                                            {unitOptions.map((u) => (
-                                                <option key={u.value} value={u.value}>{u.label}</option>
-                                            ))}
-                                        </PcmSelect>
-                                    </div>
-                                    <div className="col-6 col-md-2">
-                                        <label className="form-label small fw-bold mb-1">Calculation Basis</label>
-                                        <PcmSelect
-                                            value={templateForm.basis}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, basis: e.target.value })}
-                                        >
-                                            <option value="PER_JOINT">Per Joint</option>
-                                            <option value="PER_DI">Per Dia-Inch</option>
-                                            <option value="FIXED">Fixed</option>
-                                        </PcmSelect>
-                                    </div>
-                                    <div className="col-6 col-md-2">
-                                        <label className="form-label small fw-bold mb-1">Ratio</label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            className="form-control form-control-sm"
-                                            value={templateForm.ratio_formula}
-                                            onChange={(e) => setTemplateForm({ ...templateForm, ratio_formula: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="col-6 col-md-2">
-                                        <button type="submit" className="btn btn-primary btn-sm fw-bold w-100">
-                                            + Tambah
-                                        </button>
-                                    </div>
-                                </form>
-
-                                <div className="table-responsive" style={{ maxHeight: '320px' }}>
-                                    <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                                        <thead className="table-light text-uppercase text-muted" style={{ fontSize: '0.7rem' }}>
-                                            <tr>
-                                                <th>Class</th>
-                                                <th>Component</th>
-                                                <th>Description</th>
-                                                <th>Sch / Rating</th>
-                                                <th>Material</th>
-                                                <th>Unit</th>
-                                                <th>Basis</th>
-                                                <th>Ratio</th>
-                                                <th className="text-center">Aksi</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {templateLoading ? (
-                                                <tr>
-                                                    <td colSpan={9} className="text-center py-3 text-muted">Memuat template...</td>
-                                                </tr>
-                                            ) : templates.length === 0 ? (
-                                                <tr>
-                                                    <td colSpan={9} className="text-center py-3 text-muted">
-                                                        Belum ada template. Tambahkan komponen di atas agar generate BOM memakai master ini.
-                                                    </td>
-                                                </tr>
-                                            ) : (
-                                                templates.map((template) => (
-                                                    <tr key={template.id}>
-                                                        <td className="font-monospace fw-semibold">{template.piping_class}</td>
-                                                        <td>{template.component_type}</td>
-                                                        <td className="small">{template.description}</td>
-                                                        <td className="small">{template.default_rating_sch || '-'}</td>
-                                                        <td className="small">{template.material_spec || '-'}</td>
-                                                        <td>{template.unit}</td>
-                                                        <td className="small">{template.basis}</td>
-                                                        <td>{parseFloat(template.ratio_formula).toFixed(2)}</td>
-                                                        <td className="text-center text-nowrap pcm-action-cell">
-                                                            <ActionGroup>
-                                                                <DeleteAction onClick={() => handleDeleteTemplate(template.id)} title="Hapus" />
-                                                            </ActionGroup>
-                                                        </td>
-                                                    </tr>
-                                                ))
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <div className="modal-footer">
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowClassModal(false)}>
-                                    Tutup
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
             )}
 
             {/* Modal Generate BOM Otomatis */}

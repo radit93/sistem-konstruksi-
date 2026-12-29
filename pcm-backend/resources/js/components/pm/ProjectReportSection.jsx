@@ -473,17 +473,17 @@ export function ProjectReportSection({
                         <div className="d-flex flex-wrap align-items-center gap-2">
                             <span className="text-muted small fw-semibold">Export CSV:</span>
                             {canViewScope && (
-                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportScopesCsv}>
+                                <button type="button" className="btn btn-success btn-sm fw-bold px-3 py-2 pcm-btn-export" onClick={exportScopesCsv}>
                                     Progres
                                 </button>
                             )}
                             {canViewMaterial && (
-                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportMaterialCsv}>
+                                <button type="button" className="btn btn-success btn-sm fw-bold px-3 py-2 pcm-btn-export" onClick={exportMaterialCsv}>
                                     Material
                                 </button>
                             )}
                             {canViewJoints && (
-                                <button type="button" className="btn btn-outline-secondary btn-sm fw-semibold px-3 py-2" style={{ borderRadius: 'var(--pcm-radius-control)' }} onClick={exportJointsCsv}>
+                                <button type="button" className="btn btn-success btn-sm fw-bold px-3 py-2 pcm-btn-export" onClick={exportJointsCsv}>
                                     Welding
                                 </button>
                             )}

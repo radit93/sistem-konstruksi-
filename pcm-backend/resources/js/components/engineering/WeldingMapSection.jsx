@@ -426,8 +426,8 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
                 <button
                     type="button"
-                    className="btn btn-primary btn-sm fw-bold px-3 flex-shrink-0"
-                    style={{ whiteSpace: 'nowrap', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a' }}
+                    className="btn btn-success btn-sm fw-bold px-3 flex-shrink-0 pcm-btn-export"
+                    style={{ whiteSpace: 'nowrap' }}
                     disabled={busy || loading || !activeProjectId}
                     aria-busy={busy}
                     onClick={download}

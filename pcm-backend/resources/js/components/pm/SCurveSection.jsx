@@ -684,7 +684,7 @@ export function SCurveSection({
                                 </div>
                                 <button
                                     type="button"
-                                    className="btn btn-outline-secondary btn-sm fw-semibold"
+                                    className="btn btn-success btn-sm fw-bold pcm-btn-export"
                                     onClick={exportCsv}
                                     disabled={!curveModel}
                                 >

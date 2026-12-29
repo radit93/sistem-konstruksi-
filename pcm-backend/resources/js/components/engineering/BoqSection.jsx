@@ -459,8 +459,7 @@ export function BoqSection({ projects = [], drawings = [], activeProjectId = '' 
                 <div className="d-flex flex-wrap align-items-center gap-2">
                     <button
                         type="button"
-                        className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-1.5"
-                        style={{ borderRadius: '6px' }}
+                        className="btn btn-success btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-2 pcm-btn-export"
                         onClick={exportCsv}
                     >
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

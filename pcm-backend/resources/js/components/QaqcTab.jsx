@@ -174,7 +174,7 @@ export function QaqcTab({
                 <QcSearch value={search} onChange={setSearch} placeholder="Cari nomor drawing, line no, judul..." />
                 <button
                     type="button"
-                    className="btn btn-outline-primary btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-2"
+                    className="btn btn-success btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-2 pcm-btn-export"
                     onClick={downloadIsoReport}
                     disabled={isoReportBusy}
                     aria-busy={isoReportBusy}

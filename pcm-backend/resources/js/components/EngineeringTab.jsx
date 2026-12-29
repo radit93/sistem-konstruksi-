@@ -1440,11 +1440,12 @@ export function EngineeringTab({
                         {selectedProjectId && selectedProjectId !== 'unassigned' && (
                             <button
                                 type="button"
-                                className="btn btn-outline-secondary btn-sm fw-bold px-3 py-2 text-nowrap"
+                                className="btn btn-success btn-sm fw-bold px-3 py-2 text-nowrap d-inline-flex align-items-center gap-2 pcm-btn-export"
                                 onClick={downloadIsoReport}
                                 disabled={isoReportBusy}
                                 title="Unduh laporan ISO project ke Excel"
                             >
+                                {isoReportBusy && <span className="spinner-border spinner-border-sm" aria-hidden="true" />}
                                 {isoReportBusy ? 'Membuat Excel...' : 'Laporan Project'}
                             </button>
                         )}

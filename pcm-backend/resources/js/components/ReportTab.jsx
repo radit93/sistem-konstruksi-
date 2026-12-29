@@ -70,10 +70,10 @@ export function ReportTab({ overview, joints, stockMoves, scopes, user }) {
                     </p>
                 </div>
                 <div className="d-flex gap-2">
-                    <button onClick={exportJointsCsv} className="btn btn-outline-success btn-sm">
+                    <button onClick={exportJointsCsv} className="btn btn-success btn-sm fw-bold pcm-btn-export">
                         <i className="cs-file-text me-1"></i> Ekspor CSV Joint
                     </button>
-                    <button onClick={exportMaterialCsv} className="btn btn-outline-warning text-dark btn-sm">
+                    <button onClick={exportMaterialCsv} className="btn btn-success btn-sm fw-bold pcm-btn-export">
                         <i className="cs-archive me-1"></i> Ekspor CSV Material
                     </button>
                     <button onClick={() => window.print()} className="btn btn-primary btn-sm">

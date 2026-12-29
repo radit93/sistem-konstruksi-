@@ -827,7 +827,7 @@ export function MaterialReportsSection({
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setReloadToken((value) => value + 1)} disabled={loading}>
                                 {loading ? 'Memuat...' : 'Muat Ulang'}
                             </button>
-                            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={handleExportCsv} disabled={loading || !report.rows?.length}>
+                            <button type="button" className="btn btn-success btn-sm fw-bold pcm-btn-export" onClick={handleExportCsv} disabled={loading || !report.rows?.length}>
                                 Export CSV
                             </button>
                             <button type="button" className="btn btn-primary btn-sm px-3" onClick={() => window.print()} disabled={!canPrint}>

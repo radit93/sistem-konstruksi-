@@ -1480,15 +1480,24 @@ html[data-placement=horizontal] .nav-container .logo .img {
     line-height: 1 !important;
     cursor: pointer;
     text-decoration: none !important;
-    transition: filter .15s ease;
+    transition: transform .14s cubic-bezier(.22, 1, .36, 1), box-shadow .14s cubic-bezier(.22, 1, .36, 1), filter .15s ease;
 }
 
-.pcm-btn-primary-inline:hover:not(:disabled),
+.pcm-btn-primary-inline:hover:not(:disabled) {
+    background: #1e3a8a !important;
+    border-color: #1e3a8a !important;
+    color: #ffffff !important;
+    filter: brightness(0.92);
+    transform: translateY(-1px);
+}
+
 .pcm-btn-primary-inline:active:not(:disabled) {
     background: #1e3a8a !important;
     border-color: #1e3a8a !important;
     color: #ffffff !important;
     filter: brightness(0.88);
+    transform: translateY(1px) scale(.95);
+    box-shadow: inset 0 2px 4px rgba(15, 23, 42, .24) !important;
 }
 
 .pcm-btn-primary-inline:focus-visible {
@@ -1518,15 +1527,24 @@ html[data-placement=horizontal] .nav-container .logo .img {
     line-height: 1 !important;
     cursor: pointer;
     text-decoration: none !important;
-    transition: filter .15s ease;
+    transition: transform .14s cubic-bezier(.22, 1, .36, 1), box-shadow .14s cubic-bezier(.22, 1, .36, 1), filter .15s ease;
 }
 
-.pcm-btn-delete-inline:hover:not(:disabled),
+.pcm-btn-delete-inline:hover:not(:disabled) {
+    background: #b91c1c !important;
+    border-color: #b91c1c !important;
+    color: #ffffff !important;
+    filter: brightness(0.92);
+    transform: translateY(-1px);
+}
+
 .pcm-btn-delete-inline:active:not(:disabled) {
     background: #b91c1c !important;
     border-color: #b91c1c !important;
     color: #ffffff !important;
     filter: brightness(0.88);
+    transform: translateY(1px) scale(.95);
+    box-shadow: inset 0 2px 4px rgba(15, 23, 42, .24) !important;
 }
 
 .pcm-btn-delete-inline:focus-visible {
@@ -4313,12 +4331,13 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     line-height: 1 !important;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color .15s ease, color .15s ease, filter .15s ease;
+    transition: transform .14s cubic-bezier(.22, 1, .36, 1), box-shadow .14s cubic-bezier(.22, 1, .36, 1), background-color .14s ease, color .14s ease, filter .14s ease;
 }
 
 .pcm-icon-action svg {
     display: block;
     flex: 0 0 auto;
+    transition: transform .14s cubic-bezier(.22, 1, .36, 1);
 }
 
 /* Palet website: tombol penuh warna — ubah = biru sidebar (#1e3a8a), hapus = merah (#b91c1c).
@@ -4339,7 +4358,9 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     border-color: var(--pcm-primary) !important;
     background: var(--pcm-primary) !important;
     color: #ffffff !important;
-    filter: brightness(0.88);
+    filter: brightness(0.92);
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(30, 58, 138, .22);
 }
 
 .pcm-icon-action--edit:active:not(:disabled) {
@@ -4347,13 +4368,17 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     background: #ffffff !important;
     color: var(--pcm-primary) !important;
     filter: none;
+    transform: scale(.90);
+    box-shadow: inset 0 2px 4px rgba(30, 58, 138, .18);
 }
 
 .pcm-icon-action--delete:hover:not(:disabled) {
     border-color: var(--pcm-danger) !important;
     background: var(--pcm-danger) !important;
     color: #ffffff !important;
-    filter: brightness(0.88);
+    filter: brightness(0.92);
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(185, 28, 28, .24);
 }
 
 .pcm-icon-action--delete:active:not(:disabled) {
@@ -4361,6 +4386,8 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     background: #ffffff !important;
     color: var(--pcm-danger) !important;
     filter: none;
+    transform: scale(.90);
+    box-shadow: inset 0 2px 4px rgba(185, 28, 28, .18);
 }
 
 .pcm-icon-action--delete:focus-visible {
@@ -4414,7 +4441,13 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     font-weight: 700;
     line-height: 1.2;
     cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    transition: transform .14s cubic-bezier(.22, 1, .36, 1), background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.pcm-table thead th .pcm-th-filter-btn:active,
+.pcm-th-filter-btn:active {
+    transform: scale(.94);
+    background: rgba(30, 58, 138, .12);
 }
 
 .pcm-th-filter-btn .pcm-th-filter-icon {
@@ -4490,7 +4523,11 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     font-weight: 500;
     text-align: left;
     cursor: pointer;
-    transition: background-color .12s ease, color .12s ease;
+    transition: transform .12s cubic-bezier(.22, 1, .36, 1), background-color .12s ease, color .12s ease;
+}
+
+.pcm-th-filter-opt:active {
+    transform: scale(.985);
 }
 
 .pcm-th-filter-opt:hover {
@@ -5443,6 +5480,35 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
     outline-offset: 2px;
 }
 
+/* Animasi tekan tombol yang terasa berisi dan responsif di seluruh UI,
+   tanpa menggeser lebar baris maupun mengubah warna semantik (.btn-danger tetap merah). */
+:is(.btn, .pcm-btn, [role="tab"], .pcm-tabbar button):not(.btn-link):not(.btn-close):not(.accordion-button):not(.nav-link):not(.pcm-icon-action):not(.pcm-reload-btn):not(.pcm-page-nav-btn) {
+    transition:
+        transform .14s cubic-bezier(.22, 1, .36, 1),
+        box-shadow .14s cubic-bezier(.22, 1, .36, 1),
+        background-color .15s ease,
+        border-color .15s ease,
+        color .15s ease,
+        filter .15s ease;
+}
+
+:is(.btn, .pcm-btn, [role="tab"], .pcm-tabbar button):not(.btn-link):not(.btn-close):not(.accordion-button):not(.nav-link):not(.pcm-icon-action):not(.pcm-reload-btn):not(.pcm-page-nav-btn):not(:disabled):not(.disabled):hover {
+    transform: translateY(-1px);
+}
+
+:is(.btn, .pcm-btn, [role="tab"], .pcm-tabbar button):not(.btn-link):not(.btn-close):not(.accordion-button):not(.nav-link):not(.pcm-icon-action):not(.pcm-reload-btn):not(.pcm-page-nav-btn):not(:disabled):not(.disabled):active {
+    transform: translateY(1px) scale(.965);
+}
+
+:is(.btn-primary, .btn-secondary, .btn-success, .btn-warning, .btn-dark):not(:disabled):not(.disabled):active {
+    box-shadow: inset 0 2px 5px rgba(15, 23, 42, .26) !important;
+    filter: brightness(.93);
+}
+
+:is(.btn-outline-primary, .btn-outline-secondary, .pcm-btn):not(:disabled):not(.disabled):active {
+    box-shadow: inset 0 2px 4px rgba(15, 23, 42, .16) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
     #root *,
     #root *::before,
@@ -5450,6 +5516,7 @@ html[data-placement=vertical] .nav-container .nav-content .menu-container .menu 
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0s !important;
+        transform: none !important;
         scroll-behavior: auto !important;
     }
 }

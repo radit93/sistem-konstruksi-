@@ -1381,7 +1381,8 @@ html[data-placement=horizontal] .nav-container .logo .img {
 }
 
 /* Tombol Ekspor Excel / CSV: normal = border hitam + latar transparan;
-   saat diklik (:active) = muncul warna hijau Excel (#15803d) + teks/ikon putih. */
+   saat hover = muncul warna hijau Excel (#15803d) + teks/ikon putih;
+   saat diklik (:active) = hijau lebih gelap (#166534). */
 .btn.pcm-btn-export,
 .pcm-btn-export {
     background-color: transparent !important;
@@ -1391,9 +1392,9 @@ html[data-placement=horizontal] .nav-container .logo .img {
 
 .btn.pcm-btn-export:hover:not(:disabled):not(.disabled),
 .pcm-btn-export:hover:not(:disabled):not(.disabled) {
-    background-color: rgba(15, 23, 42, .06) !important;
-    border-color: #0f172a !important;
-    color: #0f172a !important;
+    background-color: #15803d !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
 }
 
 .btn.pcm-btn-export:focus-visible,
@@ -1404,8 +1405,8 @@ html[data-placement=horizontal] .nav-container .logo .img {
 
 .btn.pcm-btn-export:active:not(:disabled):not(.disabled),
 .pcm-btn-export:active:not(:disabled):not(.disabled) {
-    background-color: #15803d !important;
-    border-color: #15803d !important;
+    background-color: #166534 !important;
+    border-color: #166534 !important;
     color: #ffffff !important;
     filter: none !important;
 }
@@ -3312,6 +3313,60 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     border-radius: 0 8px 8px 0;
 }
 
+/* Container ringkasan perbandingan Total DI Joint vs Total DI Specs (Welding Map) */
+.wm-di-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid #e2e8f0;
+    border-radius: var(--pcm-radius-card);
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+}
+
+.wm-di-summary__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .75rem 1rem;
+    min-width: 0;
+}
+
+.wm-di-summary__meta {
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.wm-di-summary__item + .wm-di-summary__item {
+    border-left: 1px solid #e2e8f0;
+}
+
+.wm-di-summary__value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0f172a;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.wm-di-summary__value--primary {
+    color: #1e3a8a;
+}
+
+@media (max-width: 575.98px) {
+    .wm-di-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wm-di-summary__item + .wm-di-summary__item {
+        border-left: 0;
+        border-top: 1px solid #e2e8f0;
+    }
+}
+
 .wm-form-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4436,6 +4491,69 @@ main .table-responsive > .table:not(.pcm-table) > tbody > tr > td {
     filter: none;
     transform: scale(.90);
     box-shadow: inset 0 2px 4px rgba(30, 58, 138, .18);
+}
+
+/* Tombol ikon mata transparan saat idle (mis. Lihat File), menjadi biru (#1e3a8a) saat hover. */
+.pcm-icon-action--ghost {
+    border-color: transparent !important;
+    background: transparent !important;
+    color: var(--pcm-ink) !important;
+}
+
+.pcm-icon-action--ghost:hover:not(:disabled) {
+    border-color: var(--pcm-primary) !important;
+    background: var(--pcm-primary) !important;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(30, 58, 138, .22);
+}
+
+.pcm-icon-action--ghost:active:not(:disabled) {
+    border-color: var(--pcm-primary) !important;
+    background: #ffffff !important;
+    color: var(--pcm-primary) !important;
+    filter: none;
+    transform: scale(.90);
+    box-shadow: inset 0 2px 4px rgba(30, 58, 138, .18);
+}
+
+/* Tombol Lihat File (ikon mata + teks): transparan saat idle, biru (#1e3a8a) saat hover. */
+.table .btn.pcm-btn-file,
+.table button.pcm-btn-file,
+.btn.pcm-btn-file,
+.pcm-btn-file {
+    height: 2rem;
+    min-height: 2rem;
+    padding: 0 .65rem !important;
+    gap: .5rem !important;
+    border: 1px solid transparent !important;
+    border-radius: var(--pcm-radius-control);
+    background-color: transparent !important;
+    color: var(--pcm-ink) !important;
+    font-size: .8125rem;
+    white-space: nowrap;
+}
+
+.btn.pcm-btn-file:hover:not(:disabled):not(.disabled),
+.pcm-btn-file:hover:not(:disabled):not(.disabled) {
+    border-color: var(--pcm-primary) !important;
+    background-color: var(--pcm-primary) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 8px rgba(30, 58, 138, .22);
+}
+
+.btn.pcm-btn-file:focus-visible,
+.pcm-btn-file:focus-visible {
+    outline: 2px solid var(--pcm-primary);
+    outline-offset: 2px;
+}
+
+.btn.pcm-btn-file:active:not(:disabled):not(.disabled),
+.pcm-btn-file:active:not(:disabled):not(.disabled) {
+    border-color: var(--pcm-primary) !important;
+    background-color: #ffffff !important;
+    color: var(--pcm-primary) !important;
+    filter: none !important;
 }
 
 .pcm-icon-action--delete:hover:not(:disabled) {

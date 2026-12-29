@@ -6093,6 +6093,15 @@ class CrudController extends Controller
             }
         }
 
+        if ($res === 'line-services') {
+            if (array_key_exists('insulation', $data) && $data['insulation'] === null) {
+                $data['insulation'] = '';
+            }
+            if (array_key_exists('test_medium', $data) && $data['test_medium'] === null) {
+                $data['test_medium'] = 'Hydrostatic (Water)';
+            }
+        }
+
         return $data;
     }
 

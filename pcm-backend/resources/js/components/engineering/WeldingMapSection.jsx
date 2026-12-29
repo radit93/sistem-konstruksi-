@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { can } from '../../auth';
-import { ProjectPageHead } from '../ui/PageLayout';
+import { ActionGroup, EditAction, ViewAction } from '../ActionIcons';
 import { TablePagination } from '../qaqc/QcLayout';
 import { PcmSelect } from '../SearchSelect';
 import { naturalCompare } from './materialCascade';
@@ -268,101 +268,129 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
 
     return (
         <div>
-            <ProjectPageHead
-                module="Engineering"
-                section="Welding Map"
-                project={project}
-                note="Joint berasal dari Isometric. Perubahan dilakukan pada drawing pemiliknya."
-            />
-
-            {/* 2 Kotak Ringkas: Total Joint Project & Total Joint per ISO */}
-            <div className="row g-3 mb-3">
-                <div className="col-12 col-md-6">
-                    <div className="pcm-card p-3 h-100">
-                        <div className="pcm-cell-sub">Total Joint Project</div>
-                        <div className="d-flex align-items-baseline justify-content-between gap-2 mt-1">
-                            <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-                                {projectJointSummary.total} Joint
-                            </div>
-                            <div className="fw-semibold" style={{ color: '#1e3a8a', fontVariantNumeric: 'tabular-nums' }}>
-                                {fmtDi(projectJointSummary.di)} DI
-                            </div>
-                        </div>
-                        <div className="pcm-cell-sub mt-1">
-                            Shop {projectJointSummary.shop} · Field {projectJointSummary.field} · {projectJointSummary.isoCount} Isometric
-                        </div>
-                    </div>
+            {/* Header & Action Toolbar (seragam dengan BOQ & BOM) */}
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div>
+                    <h2 className="h4 fw-bold text-dark mb-1">Welding Map</h2>
+                    <p className="pcm-cell-sub mb-0">
+                        Joint berasal dari Isometric. Perubahan dilakukan pada drawing pemiliknya.
+                    </p>
                 </div>
-                <div className="col-12 col-md-6">
-                    <div className="pcm-card p-3 h-100">
-                        <div className="pcm-cell-sub">Total Joint per ISO</div>
-                        <div className="d-flex align-items-baseline justify-content-between gap-2 mt-1">
-                            <div className="fs-4 fw-bold" style={{ color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
-                                {selectedIsoObj ? `${sortedJoints.length} Joint` : `${isoSizeSummary.length} Isometric`}
-                            </div>
-                            <div className="fw-semibold" style={{ color: '#1e3a8a', fontVariantNumeric: 'tabular-nums' }}>
-                                {fmtDi(activeJointDi)} DI
-                            </div>
-                        </div>
-                        <div className="pcm-cell-sub mt-1 text-truncate">
-                            {selectedIsoObj
-                                ? `${selectedIsoObj.drawing_no} (${selectedIsoObj.sheet || '-'})`
-                                : `${sortedJoints.length} joint terfilter · Pilih ISO di filter atau tab Total DI per ISO`}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Navigasi 3 Tab: 1. Joint | 2. Total Joint per ISO | 3. Ringkasan Specs Project */}
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <div className="d-flex flex-wrap align-items-center gap-2" role="tablist" aria-label="Tampilan Welding Map">
+                <div className="d-flex flex-wrap align-items-center gap-2">
                     <button
                         type="button"
-                        role="tab"
-                        aria-selected={view === 'joints'}
-                        style={tabButtonStyle(view === 'joints')}
-                        onClick={() => switchView('joints')}
+                        className="btn btn-success btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center gap-2 pcm-btn-export"
+                        disabled={busy || loading || !activeProjectId}
+                        aria-busy={busy}
+                        onClick={download}
                     >
-                        Daftar Joint ({sortedJoints.length})
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={view === 'iso'}
-                        style={tabButtonStyle(view === 'iso')}
-                        onClick={() => switchView('iso')}
-                    >
-                        Total DI per ISO ({isoSizeSummary.length})
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={view === 'specs'}
-                        style={tabButtonStyle(view === 'specs')}
-                        onClick={() => switchView('specs')}
-                    >
-                        Specs Material Project ({fmtDi(totalProjectSpecDi)} DI)
-                    </button>
-                </div>
-
-                <div className="d-flex align-items-center gap-3 pcm-cell-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    <span>Total DI Joint: <strong style={{ color: '#0f172a' }}>{fmtDi(activeJointDi)} DI</strong></span>
-                    <span>Total DI Specs: <strong style={{ color: '#1e3a8a' }}>{fmtDi(totalProjectSpecDi)} DI</strong></span>
-                </div>
-            </div>
-
-            {/* Toolbar seragam dengan halaman lain (PcmSelect + pcm-search, tinggi 40px sebaris) */}
-            <div className="pcm-toolbar wm-toolbar mb-3" style={{ flexWrap: 'wrap', alignItems: 'center', gap: '0.625rem' }}>
-                <div className="pcm-search" style={{ flex: '1 1 220px', minWidth: 200, maxWidth: 'none' }}>
-                    <span className="pcm-search__icon">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="11" cy="11" r="8" />
-                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
                         </svg>
-                    </span>
+                        {busy ? 'Membuat Excel...' : 'Laporan Welding Map'}
+                    </button>
+                </div>
+            </div>
+
+            {/* Navigasi 3 Tab: 1. Joint | 2. Total DI per ISO | 3. Ringkasan Specs Project */}
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-3" role="tablist" aria-label="Tampilan Welding Map">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'joints'}
+                    style={tabButtonStyle(view === 'joints')}
+                    onClick={() => switchView('joints')}
+                >
+                    Daftar Joint ({sortedJoints.length})
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'iso'}
+                    style={tabButtonStyle(view === 'iso')}
+                    onClick={() => switchView('iso')}
+                >
+                    Total DI per ISO ({isoSizeSummary.length})
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === 'specs'}
+                    style={tabButtonStyle(view === 'specs')}
+                    onClick={() => switchView('specs')}
+                >
+                    Specs Material Project ({fmtDi(totalProjectSpecDi)} DI)
+                </button>
+            </div>
+
+            {/* Summary Metric Cards (4 kartu pcm-tile seragam dengan BOQ & BOM) */}
+            <div className="row g-3 mb-3">
+                <div className="col-6 col-md-3">
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Volume DI</span>
+                        <strong className="pcm-tile__value pcm-tile__value--primary">{fmtDi(projectJointSummary.di)}</strong>
+                        <span className="pcm-tile__unit">Dia-Inch project</span>
+                    </div>
+                </div>
+                <div className="col-6 col-md-3">
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Joint Project</span>
+                        <strong className="pcm-tile__value text-success">{projectJointSummary.total}</strong>
+                        <span className="pcm-tile__unit">Shop {projectJointSummary.shop} · Field {projectJointSummary.field}</span>
+                    </div>
+                </div>
+                <div className="col-6 col-md-3">
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">Total Isometric</span>
+                        <strong className="pcm-tile__value text-dark">{projectJointSummary.isoCount}</strong>
+                        <span className="pcm-tile__unit">drawings</span>
+                    </div>
+                </div>
+                <div className="col-6 col-md-3">
+                    <div className="pcm-tile">
+                        <span className="pcm-tile__label">{selectedIsoObj ? 'Joint ISO Terpilih' : 'Joint Terfilter'}</span>
+                        <strong className="pcm-tile__value">{sortedJoints.length}</strong>
+                        <span className="pcm-tile__unit">{selectedIsoObj ? `${selectedIsoObj.drawing_no} (${fmtDi(activeJointDi)} DI)` : `${fmtDi(activeJointDi)} DI`}</span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Container Perbandingan Total DI Joint vs Total DI Specs */}
+            <div className="wm-di-summary mb-3" data-testid="wm-di-summary-container">
+                <div className="wm-di-summary__item">
+                    <div className="wm-di-summary__meta">
+                        <span className="pcm-tile__label mb-0">Total DI Joint</span>
+                        <div className="pcm-cell-sub text-truncate">
+                            {view === 'iso'
+                                ? `${isoSizeSummary.length} Isometric aktif`
+                                : `${sortedJoints.length} joint pada filter aktif`}
+                        </div>
+                    </div>
+                    <strong className="pcm-code wm-di-summary__value flex-shrink-0">
+                        {fmtDi(activeJointDi)} DI
+                    </strong>
+                </div>
+                <div className="wm-di-summary__item">
+                    <div className="wm-di-summary__meta">
+                        <span className="pcm-tile__label mb-0">Total DI Specs</span>
+                        <div className="pcm-cell-sub text-truncate">
+                            {projectSpecsSummary.length} grup material project
+                        </div>
+                    </div>
+                    <strong className="pcm-code wm-di-summary__value wm-di-summary__value--primary flex-shrink-0">
+                        {fmtDi(totalProjectSpecDi)} DI
+                    </strong>
+                </div>
+            </div>
+
+            {/* Filter Toolbar (seragam .pcm-filter-bar dengan BOQ, BOM, & Document Control) */}
+            <div className="pcm-filter-bar">
+                <div className="pcm-filter-search">
                     <input
                         id="wm-search"
-                        className="form-control form-control-sm pcm-filter-input w-100"
+                        className="form-control form-control-sm"
                         type="search"
                         placeholder={view === 'joints'
                             ? 'Cari spool, joint, atau material...'
@@ -378,9 +406,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                 {view !== 'specs' && (
                     <PcmSelect
                         id="wm-iso"
-                        className="wm-toolbar__iso"
                         value={drawing || 'ALL'}
                         onChange={(e) => { setDrawing(e.target.value === 'ALL' ? '' : e.target.value); setPage(1); }}
+                        style={{ width: 'auto', minWidth: 220 }}
                         ariaLabel="Filter Isometric / Sheet"
                         searchable
                         clearable={Boolean(drawing)}
@@ -397,9 +425,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                     <>
                         <PcmSelect
                             id="wm-location"
-                            className="wm-toolbar__loc"
                             value={location || 'ALL'}
                             onChange={(e) => { setLocation(e.target.value === 'ALL' ? '' : e.target.value); setPage(1); }}
+                            style={{ width: 'auto' }}
                             ariaLabel="Filter Lokasi"
                             searchable={false}
                             clearable={Boolean(location)}
@@ -410,9 +438,9 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         </PcmSelect>
                         <PcmSelect
                             id="wm-sort"
-                            className="wm-toolbar__sort"
                             value={sortBy}
                             onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
+                            style={{ width: 'auto' }}
                             ariaLabel="Urutkan Ukuran"
                             searchable={false}
                             clearable={false}
@@ -423,17 +451,6 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                         </PcmSelect>
                     </>
                 )}
-
-                <button
-                    type="button"
-                    className="btn btn-success btn-sm fw-bold px-3 flex-shrink-0 pcm-btn-export"
-                    style={{ whiteSpace: 'nowrap' }}
-                    disabled={busy || loading || !activeProjectId}
-                    aria-busy={busy}
-                    onClick={download}
-                >
-                    {busy ? 'Membuat Excel...' : 'Laporan Welding Map'}
-                </button>
             </div>
 
             {error && <div role="alert" className="alert alert-danger">{error}</div>}
@@ -474,7 +491,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     </th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Lokasi</span></th>
-                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -502,16 +519,14 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                             {fmtDi(m.dia_inch)} DI
                                         </td>
                                         <td className="text-dark" style={{ fontSize: '0.975rem' }}>{m.location}</td>
-                                        <td>
+                                        <td className="text-center text-nowrap pcm-action-cell">
                                             {can(user, 'drawing.write') && drawings.some((d) => d.id === m.drawing_id) ? (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-outline-primary btn-sm"
-                                                    style={{ fontSize: '0.85rem' }}
-                                                    onClick={() => onOpenDrawing?.(drawings.find((d) => d.id === m.drawing_id))}
-                                                >
-                                                    Buka Isometric
-                                                </button>
+                                                <ActionGroup>
+                                                    <EditAction
+                                                        onClick={() => onOpenDrawing?.(drawings.find((d) => d.id === m.drawing_id))}
+                                                        title="Buka Isometric"
+                                                    />
+                                                </ActionGroup>
                                             ) : (
                                                 <span className="text-muted" style={{ fontSize: '0.875rem' }}>{m.drawing_id ? 'Mode baca' : 'ISO belum tertaut'}</span>
                                             )}
@@ -541,7 +556,7 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Rincian per Ukuran</span></th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Joint</span></th>
                                     <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Total Dia-Inch</span></th>
-                                    <th className="py-3"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
+                                    <th className="py-3 text-center"><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -569,16 +584,14 @@ export function WeldingMapSection({ user, projects = [], drawings = [], activePr
                                         <td className="fw-bold pcm-code" style={{ fontVariantNumeric: 'tabular-nums', color: '#1e3a8a', whiteSpace: 'nowrap', fontSize: '1rem' }}>
                                             {fmtDi(row.total_di)} DI
                                         </td>
-                                        <td>
+                                        <td className="text-center text-nowrap pcm-action-cell">
                                             {row.drawing_id ? (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-outline-primary btn-sm"
-                                                    style={{ fontSize: '0.85rem' }}
-                                                    onClick={() => openIsoJoints(row.drawing_id)}
-                                                >
-                                                    Lihat Joint
-                                                </button>
+                                                <ActionGroup>
+                                                    <ViewAction
+                                                        onClick={() => openIsoJoints(row.drawing_id)}
+                                                        title="Lihat Joint"
+                                                    />
+                                                </ActionGroup>
                                             ) : (
                                                 <span className="text-muted">-</span>
                                             )}

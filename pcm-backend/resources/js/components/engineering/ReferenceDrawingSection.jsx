@@ -8,7 +8,7 @@ import { TablePagination } from '../qaqc/QcLayout';
 import { FilePreviewModal } from './FilePreviewModal';
 import { SearchSelect, PcmSelect } from '../SearchSelect';
 import { buildPlantAreaOptions } from '../masterParameters';
-import { ActionGroup, DeleteAction, EditAction } from '../ActionIcons';
+import { ActionGroup, DeleteAction, EditAction, ViewAction } from '../ActionIcons';
 
 const TYPE_META = {
     GA: {
@@ -282,18 +282,11 @@ export function ReferenceDrawingSection({
                                         </td>
                                         <td className="text-center">
                                             {d.scan_path ? (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
-                                                    style={{ height: '2rem', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
+                                                <ViewAction
+                                                    label="Lihat File"
+                                                    title="Lihat File"
                                                     onClick={() => setPreviewDrawing(d)}
-                                                    title="Lihat berkas drawing"
-                                                >
-                                                    <svg className="pcm-i pcm-i--sm" {...SVG_PROPS}>
-                                                        <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                                    </svg>
-                                                    <span>Lihat File</span>
-                                                </button>
+                                                />
                                             ) : (
                                                 <span className="pcm-cell-sub">Tanpa file</span>
                                             )}

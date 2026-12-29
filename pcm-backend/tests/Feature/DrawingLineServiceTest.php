@@ -138,4 +138,27 @@ class DrawingLineServiceTest extends TestCase
 
         $this->assertFalse(Drawing::where('drawing_no', self::DRAWING_NO)->exists());
     }
+
+    public function test_line_service_accepts_blank_insulation(): void
+    {
+        $token = $this->token();
+        $created = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/line-services', [
+                'project_id' => Project::query()->value('id'),
+                'line_no' => self::LINE_NO,
+                'service_name' => 'Fuel Gas Header',
+                'insulation' => '',
+                'test_medium' => '',
+            ])->assertCreated();
+
+        $id = $created->json('id');
+        $this->assertSame('', LineService::whereKey($id)->value('insulation'));
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->putJson("/api/line-services/{$id}", [
+                'insulation' => null,
+            ])->assertOk();
+
+        $this->assertSame('', LineService::whereKey($id)->value('insulation'));
+    }
 }

@@ -40,27 +40,61 @@ function TrashIcon() {
     );
 }
 
-function ActionIcon({ kind, title, onClick, disabled = false, className = '' }) {
+function EyeIcon() {
+    return (
+        <svg {...SVG_PROPS}>
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
+        </svg>
+    );
+}
+
+const ACTION_ICONS = {
+    edit: PencilIcon,
+    delete: TrashIcon,
+    view: EyeIcon,
+};
+
+function ActionIcon({ kind, styleKind = kind, title, onClick, disabled = false, className = '' }) {
+    const Icon = ACTION_ICONS[kind] || PencilIcon;
     return (
         <button
             type="button"
-            className={`pcm-icon-action pcm-icon-action--${kind}${className ? ` ${className}` : ''}`}
+            className={`pcm-icon-action pcm-icon-action--${styleKind}${className ? ` ${className}` : ''}`}
             title={title}
             aria-label={title}
             onClick={onClick}
             disabled={disabled}
         >
-            {kind === 'delete' ? <TrashIcon /> : <PencilIcon />}
+            <Icon />
         </button>
     );
 }
 
 export function EditAction({ title = 'Ubah', ...props }) {
-    return <ActionIcon kind="edit" title={title} {...props} />;
+    return <ActionIcon kind="edit" styleKind="edit" title={title} {...props} />;
+}
+
+export function ViewAction({ title = 'Lihat', variant = 'edit', label = '', className = '', ...props }) {
+    if (label) {
+        return (
+            <button
+                type="button"
+                className={`btn btn-sm fw-semibold d-inline-flex align-items-center gap-2 pcm-btn-file${className ? ` ${className}` : ''}`}
+                title={title}
+                aria-label={title}
+                {...props}
+            >
+                <EyeIcon />
+                <span>{label}</span>
+            </button>
+        );
+    }
+    return <ActionIcon kind="view" styleKind={variant === 'ghost' ? 'ghost' : 'edit'} title={title} className={className} {...props} />;
 }
 
 export function DeleteAction({ title = 'Hapus', ...props }) {
-    return <ActionIcon kind="delete" title={title} {...props} />;
+    return <ActionIcon kind="delete" styleKind="delete" title={title} {...props} />;
 }
 
 /* Pembungkus isi sel Aksi: jarak antar tombol sama di semua tabel. */

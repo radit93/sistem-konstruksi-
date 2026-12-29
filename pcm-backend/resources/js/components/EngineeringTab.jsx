@@ -10,7 +10,8 @@ import { formatDateId, localDate, toDateInput } from '../dates';
 import { can } from '../auth';
 import { confirmDelete, showAlert } from '../confirm';
 import { IsometricDetailSummary } from './engineering/IsometricDetailSummary';
-import { IsometricMaterials, findDuplicateIsoMaterials } from './engineering/IsometricMaterials';
+import { AddLink, IsometricMaterials, findDuplicateIsoMaterials } from './engineering/IsometricMaterials';
+import { LineServiceFormModal } from './engineering/LineServiceFormModal';
 import { PipeScheduleSection } from './engineering/PipeScheduleSection';
 import { FilePreviewModal } from './engineering/FilePreviewModal';
 import {
@@ -53,7 +54,7 @@ import { fitupSpecKey } from './engineering/FitupSpecPicker';
 import { SearchSelect, PcmSelect } from './SearchSelect';
 import { buildPlantAreaOptions } from './masterParameters';
 import { ProjectGuard } from './ProjectGuard';
-import { ActionGroup, DeleteAction, EditAction } from './ActionIcons';
+import { ActionGroup, DeleteAction, EditAction, ViewAction } from './ActionIcons';
 import { ProjectSummaryHeader } from './ui/PageLayout';
 
 const mergeMasterList = (prev, saved) => {
@@ -406,6 +407,8 @@ export function EngineeringTab({
 
     // Modal Drawing
     const [showDrawingModal, setShowDrawingModal] = useState(false);
+    const [showLineServiceModal, setShowLineServiceModal] = useState(false);
+    useEffect(() => { if (!showDrawingModal) setShowLineServiceModal(false); }, [showDrawingModal]);
     const [selectedDrawing, setSelectedDrawing] = useState(null);
     // Modal detail isometrik: tab aktif + data terkait dari /drawings/{id}/detail.
     const [detailTab, setDetailTab] = useState('summary');
@@ -1528,16 +1531,11 @@ export function EngineeringTab({
                                                 </td>
                                                 <td className="text-center" onClick={(e) => e.stopPropagation()}>
                                                     {d.scan_path ? (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-primary btn-sm px-3 py-0 d-inline-flex align-items-center gap-1"
-                                                            style={{ height: '2rem', backgroundColor: '#1e3a8a', borderColor: '#1e3a8a', color: '#ffffff' }}
+                                                        <ViewAction
+                                                            label="Lihat File"
+                                                            title="Lihat File"
                                                             onClick={() => openDrawingFile(d)}
-                                                            title="Lihat berkas drawing"
-                                                        >
-                                                            <IconFile size="sm" />
-                                                            <span>Lihat File</span>
-                                                        </button>
+                                                        />
                                                     ) : (
                                                         <span className="pcm-cell-sub">Tanpa file</span>
                                                     )}
@@ -1715,9 +1713,18 @@ export function EngineeringTab({
                                     <div className="pcm-form-section__title mb-2">2. Referensi Jalur Pipa (Line Service)</div>
                                     <div className="row g-3">
                                         <div className="col-12 col-md-6">
-                                            <label className="form-label pcm-form-label" htmlFor="pcm-dwg-service">
-                                                Line Service (Master Acuan) <span className="text-danger">*</span>
-                                            </label>
+                                            <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                                <label className="form-label pcm-form-label mb-0" htmlFor="pcm-dwg-service">
+                                                    Line Service (Master Acuan) <span className="text-danger">*</span>
+                                                </label>
+                                                {canEdit && (
+                                                    <AddLink
+                                                        label="+ Baru"
+                                                        title="Tambah Line Service Baru"
+                                                        onClick={() => setShowLineServiceModal(true)}
+                                                    />
+                                                )}
+                                            </div>
                                             <SearchSelect
                                                 value={drawingForm.create_line_service ? `new:${drawingForm.line_no}` : (drawingForm.line_service_id || '')}
                                                 onChange={(val) => {
@@ -2027,6 +2034,30 @@ export function EngineeringTab({
                     </div>
                 </div>
             )}
+
+            <LineServiceFormModal
+                show={showDrawingModal && showLineServiceModal}
+                projectId={selectedProjectId && selectedProjectId !== 'unassigned' ? selectedProjectId : (targetProjectId || '')}
+                initialLineNo={drawingForm.create_line_service ? drawingForm.line_no : ''}
+                onSaved={(saved) => {
+                    setLineServices((prev) => mergeMasterList(prev, saved));
+                    let autoDrawingNo = drawingForm.drawing_no;
+                    if (!autoDrawingNo && saved?.line_no && activeProject) {
+                        const cleanJob = (activeProject.job_no || 'PROJ').trim();
+                        autoDrawingNo = `${cleanJob}-ISO-${saved.line_no}`;
+                    }
+                    setDrawingForm((prev) => ({
+                        ...prev,
+                        line_service_id: saved?.id ? String(saved.id) : '',
+                        create_line_service: '',
+                        line_service: saved?.service_name || '',
+                        line_no: saved?.line_no || '',
+                        drawing_no: prev.drawing_no || autoDrawingNo || '',
+                    }));
+                    notify('Line Service berhasil ditambahkan.');
+                }}
+                onClose={() => setShowLineServiceModal(false)}
+            />
 
             {/* ============================================================
                 MODAL 2B: Kelola Fit-Up Specifications (Terpisah & Spesifik)

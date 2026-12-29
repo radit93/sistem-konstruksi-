@@ -344,18 +344,18 @@ function ColumnFilterHeader({
                 <svg
                     className="pcm-th-filter-icon"
                     viewBox="0 0 16 16"
-                    width="14"
-                    height="14"
+                    width="17"
+                    height="17"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="1.75"
+                    strokeWidth="1.9"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
                 >
-                    <path d="M2.5 4.25h11" />
-                    <path d="M4.5 8h7" />
-                    <path d="M6.5 11.75h3" />
+                    <path d="M2 3.75h12" />
+                    <path d="M4.25 8h7.5" />
+                    <path d="M6.5 12.25h3" />
                 </svg>
             </button>
             {isOpen && rect && createPortal(
@@ -1503,7 +1503,7 @@ export function BomSection({
                         <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                             <thead>
                                 <tr>
-                                    <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '22%' : '26%' }}>
                                         <ColumnFilterHeader label="Item" colKey="p-item" filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '9%' : '10%' }}>
@@ -1515,13 +1515,13 @@ export function BomSection({
                                     <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '12%' }}>
                                         <ColumnFilterHeader label="Class" colKey="p-class" filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
-                                    <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '21%' : '26%' }}>
                                         <ColumnFilterHeader label="Specs" colKey="p-specs" filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                     </th>
-                                    <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>
+                                    <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '13%' : '15%' }}>
                                         <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span>
                                     </th>
-                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                    {SHOW_ENGINEERING_COST && <th className="py-3 text-center" style={{ width: '14%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -1635,7 +1635,7 @@ export function BomSection({
                     <table className="table table-hover align-middle pcm-table mb-0" style={{ minWidth: SHOW_ENGINEERING_COST ? '960px' : '820px', fontSize: '0.975rem' }}>
                         <thead>
                             <tr>
-                                <th className="ps-3 py-3" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '20%' : '23%' }}>
                                     <ColumnFilterHeader label="Item" colKey="i-item" filterValue={filterType} onChangeFilter={setFilterType} options={typeOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '8%' : '9%' }}>
@@ -1647,13 +1647,13 @@ export function BomSection({
                                 <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '10%' : '11%' }}>
                                     <ColumnFilterHeader label="Class" colKey="i-class" filterValue={filterClass} onChangeFilter={setFilterClass} options={filterClassOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
-                                <th className="py-3" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '19%' : '24%' }}>
                                     <ColumnFilterHeader label="Specs" colKey="i-specs" filterValue={filterSpecs} onChangeFilter={setFilterSpecs} options={filterSpecsOptions} openMenuKey={openHeaderMenu} setOpenMenuKey={setOpenHeaderMenu} />
                                 </th>
-                                <th className="py-3 text-start" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>
+                                <th className="py-3 text-center" style={{ width: SHOW_ENGINEERING_COST ? '11%' : '13%' }}>
                                     <span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Qty</span>
                                 </th>
-                                {SHOW_ENGINEERING_COST && <th className="py-3 text-end" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
+                                {SHOW_ENGINEERING_COST && <th className="py-3 text-center" style={{ width: '13%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Estimated Cost</span></th>}
                                 {canEdit && <th className="py-3 text-center" style={{ width: '10%' }}><span style={{ fontSize: '0.95rem', fontWeight: 700 }}>Aksi</span></th>}
                             </tr>
                         </thead>

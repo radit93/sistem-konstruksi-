@@ -896,18 +896,15 @@ export function BomSection({
         [filteredBom]
     );
 
-    const activeFilterChips = useMemo(() => {
-        const chips = [];
-        if (selectedDrawing) chips.push({ key: 'drawing', label: `Isometric: ${drawingLabel(selectedDrawing)}`, clear: () => setFilterDrawing('ALL') });
-        if (filterType !== 'ALL') chips.push({ key: 'item', label: `Item: ${filterType}`, clear: () => setFilterType('ALL') });
-        if (filterSize !== 'ALL') chips.push({ key: 'size', label: `Size: ${filterSize}`, clear: () => setFilterSize('ALL') });
-        if (filterSch !== 'ALL') chips.push({ key: 'sch', label: `Sch: ${filterSch}`, clear: () => setFilterSch('ALL') });
-        if (filterClass !== 'ALL') chips.push({ key: 'class', label: `Class: ${filterClass}`, clear: () => setFilterClass('ALL') });
-        if (filterSpecs !== 'ALL') chips.push({ key: 'specs', label: `Specs: ${filterSpecs}`, clear: () => setFilterSpecs('ALL') });
-        return chips;
-    }, [selectedDrawing, filterType, filterSize, filterSch, filterClass, filterSpecs]);
-
-    const hasActiveFilters = Boolean(search.trim()) || activeFilterChips.length > 0;
+    const hasActiveFilters = (
+        Boolean(search.trim())
+        || filterDrawing !== 'ALL'
+        || filterType !== 'ALL'
+        || filterSize !== 'ALL'
+        || filterSch !== 'ALL'
+        || filterClass !== 'ALL'
+        || filterSpecs !== 'ALL'
+    );
 
     const resetAllFilters = () => {
         setSearch('');
@@ -1445,6 +1442,7 @@ export function BomSection({
                     style={{ width: 'auto', minWidth: 200 }}
                     ariaLabel="Filter Isometric Drawing"
                     searchable
+                    clearable={false}
                     menuAlign="right"
                     menuWidth={340}
                 >
@@ -1466,35 +1464,6 @@ export function BomSection({
                     </button>
                 )}
             </div>
-
-            {activeFilterChips.length > 0 && (
-                <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    {activeFilterChips.map((chip) => (
-                        <button
-                            key={chip.key}
-                            type="button"
-                            onClick={chip.clear}
-                            title="Klik untuk hapus filter ini"
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '4px 10px',
-                                borderRadius: 999,
-                                border: '1px solid #bfdbfe',
-                                background: '#eff6ff',
-                                color: '#1e3a8a',
-                                fontSize: '0.8rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                            }}
-                        >
-                            <span>{chip.label}</span>
-                            <span aria-hidden="true" style={{ fontWeight: 700, opacity: 0.75 }}>×</span>
-                        </button>
-                    ))}
-                </div>
-            )}
 
             {/* Table */}
             {view === 'project' ? (
@@ -1596,7 +1565,7 @@ export function BomSection({
                                     ))
                                 )}
                             </tbody>
-                            {!loading && filteredProjectBom.length > 0 && (
+                            {!loading && hasActiveFilters && filteredProjectBom.length > 0 && (
                                 <tfoot>
                                     <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
                                         <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>
@@ -1758,7 +1727,7 @@ export function BomSection({
                                 })
                             )}
                         </tbody>
-                        {!loading && filteredBom.length > 0 && (
+                        {!loading && hasActiveFilters && filteredBom.length > 0 && (
                             <tfoot>
                                 <tr className="bg-light fw-bold" style={{ borderTop: '2px solid #cbd5e1', fontVariantNumeric: 'tabular-nums' }}>
                                     <td className="pe-3 py-3 text-end text-dark" colSpan={5} style={{ fontSize: '0.975rem' }}>

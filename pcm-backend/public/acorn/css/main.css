@@ -1354,42 +1354,70 @@ html[data-placement=horizontal] .nav-container .logo .img {
     color: #ffffff !important;
 }
 
-/* Tombol Ekspor Excel / CSV di seluruh aplikasi memakai hijau Excel (#15803d). */
-.btn-success,
-.pcm-btn-export {
+.btn-success {
     background-color: #15803d !important;
     border-color: #15803d !important;
     color: #ffffff !important;
 }
 
 .btn-success:hover:not(:disabled):not(.disabled),
-.pcm-btn-export:hover:not(:disabled):not(.disabled) {
+.btn-success:active:not(:disabled):not(.disabled) {
     background-color: #166534 !important;
     border-color: #166534 !important;
     color: #ffffff !important;
 }
 
-.btn-success:focus-visible,
-.pcm-btn-export:focus-visible {
+.btn-success:focus-visible {
     box-shadow: 0 0 0 .2rem rgba(21, 128, 61, .30) !important;
     outline: none !important;
 }
 
-.btn-success:active:not(:disabled):not(.disabled),
-.pcm-btn-export:active:not(:disabled):not(.disabled) {
-    background-color: #166534 !important;
-    border-color: #166534 !important;
-    color: #ffffff !important;
-}
-
 .btn-success:disabled,
-.btn-success.disabled,
-.pcm-btn-export:disabled,
-.pcm-btn-export.disabled {
+.btn-success.disabled {
     background-color: #15803d !important;
     border-color: #15803d !important;
     color: #ffffff !important;
     opacity: .55;
+}
+
+/* Tombol Ekspor Excel / CSV: normal = border hitam + latar transparan;
+   saat diklik (:active) = muncul warna hijau Excel (#15803d) + teks/ikon putih. */
+.btn.pcm-btn-export,
+.pcm-btn-export {
+    background-color: transparent !important;
+    border-color: #0f172a !important;
+    color: #0f172a !important;
+}
+
+.btn.pcm-btn-export:hover:not(:disabled):not(.disabled),
+.pcm-btn-export:hover:not(:disabled):not(.disabled) {
+    background-color: rgba(15, 23, 42, .06) !important;
+    border-color: #0f172a !important;
+    color: #0f172a !important;
+}
+
+.btn.pcm-btn-export:focus-visible,
+.pcm-btn-export:focus-visible {
+    box-shadow: 0 0 0 .2rem rgba(21, 128, 61, .28) !important;
+    outline: none !important;
+}
+
+.btn.pcm-btn-export:active:not(:disabled):not(.disabled),
+.pcm-btn-export:active:not(:disabled):not(.disabled) {
+    background-color: #15803d !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+    filter: none !important;
+}
+
+.btn.pcm-btn-export:disabled,
+.btn.pcm-btn-export.disabled,
+.pcm-btn-export:disabled,
+.pcm-btn-export.disabled {
+    background-color: transparent !important;
+    border-color: #0f172a !important;
+    color: #0f172a !important;
+    opacity: .45;
 }
 
 .btn-outline-primary {
